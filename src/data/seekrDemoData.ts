@@ -171,7 +171,7 @@ export const DEMO_APPLICATIONS: JobApplication[] = [
     appliedDate: '2026-05-20',
     nextInterviewDate: '',
     reminder: 'none',
-    notes: 'No response for 4+ weeks following initial HR recruiter screen. Status set to Ghosted.',
+    notes: 'No response for 4+ weeks following initial HR recruiter screen. Status set to No reply.',
     createdAt: NOW - 80 * 86400000,
     updatedAt: NOW - 80 * 86400000
   },

@@ -182,7 +182,7 @@ export function NotificationCenter({ onViewAll, onNavigateToGhosted }: { onViewA
                             <p className={`text-xs ${n.unread ? 'font-bold text-[#121722]' : 'font-medium text-[#777c86]'}`}>
                               {n.title}
                             </p>
-                            {(n.title.toLowerCase().includes('ghosted') || n.type === 'status_update') && onNavigateToGhosted && (
+                            {(n.title.toLowerCase().includes('ghosted') || n.title.toLowerCase().includes('no reply') || n.type === 'status_update') && onNavigateToGhosted && (
                               <button
                                 type="button"
                                 onClick={(e) => {
@@ -192,7 +192,7 @@ export function NotificationCenter({ onViewAll, onNavigateToGhosted }: { onViewA
                                 }}
                                 className="text-[11px] font-semibold text-[#0068f9] hover:text-[#0051c2] hover:underline cursor-pointer bg-transparent border-0 p-0 transition-colors"
                               >
-                                View in Ghosted
+                                View in No reply
                               </button>
                             )}
                           </div>

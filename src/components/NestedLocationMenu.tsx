@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useRef } from "react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
-import { MapPin, ChevronRight, Check, Search, X } from "lucide-react";
+import { MapPin, ChevronRight, Check, Search, X, ChevronDown } from "lucide-react";
 import { cn, computeDropdownAlign, DropdownAlign } from "../lib/utils";
 
 interface NestedLocationMenuProps {
@@ -85,6 +85,14 @@ export function NestedLocationMenu({
     return "Location";
   };
 
+  const isActive = Boolean(continentFilter || countryFilter || cityFilter);
+
+  const handleClear = () => {
+    onSelectContinent("");
+    onSelectCountry("");
+    onSelectCity("");
+  };
+
   return (
     <DropdownMenu.Root onOpenChange={(open) => {
       if (open) {
@@ -94,12 +102,42 @@ export function NestedLocationMenu({
       }
     }}>
       <DropdownMenu.Trigger asChild>
-        <button ref={triggerRef} className={cn("flex items-center w-full sm:w-auto min-w-0 sm:min-w-[120px] sm:max-w-[180px] xl:max-w-[210px] h-[38px] bg-[#faf9f7] border border-[#efefef] rounded-lg text-[13px] font-medium px-4 focus:outline-none focus:ring-2 focus:ring-[#0068f9] shadow-2xs hover:bg-[#f3f2ef] transition-all cursor-pointer", className)}>
-          <MapPin className="text-[#a5a5a5] mr-2 shrink-0" size={15} />
-          <span className="text-[#121722] truncate flex-1 text-left">{getDisplayText()}</span>
-          <div className="text-[#a5a5a5] shrink-0 ml-1.5">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6"/></svg>
-          </div>
+        <button
+          ref={triggerRef}
+          type="button"
+          className={cn(
+            "flex items-center gap-2 rounded-lg px-4 shadow-2xs transition-colors h-[38px] w-full sm:w-auto max-w-full min-w-0 sm:max-w-[180px] xl:max-w-[210px] cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#0068f9]",
+            isActive
+              ? "bg-[#e8f1ff] text-[#0068f9] border border-[#0068f9]/30"
+              : "bg-white border border-[#efefef] hover:bg-[#faf9f7]",
+            className
+          )}
+        >
+          <span className={cn("shrink-0", isActive ? "" : "text-[#777c86]")}>
+            <MapPin size={14} />
+          </span>
+          <span className={cn("text-[13px] font-medium whitespace-nowrap truncate flex-1 text-left min-w-0", isActive ? "" : "text-[#121722]")}>
+            {getDisplayText()}
+          </span>
+          {isActive ? (
+            <div
+              role="button"
+              aria-label="Clear location filter"
+              onPointerDown={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+              }}
+              onClick={(e) => {
+                e.stopPropagation();
+                handleClear();
+              }}
+              className="hover:bg-black/10 rounded-[4px] p-0.5 -mr-1 transition-colors shrink-0 cursor-pointer"
+            >
+              <X size={14} />
+            </div>
+          ) : (
+            <ChevronDown size={14} className="shrink-0 text-[#777c86]" />
+          )}
         </button>
       </DropdownMenu.Trigger>
       
@@ -147,49 +185,68 @@ export function NestedLocationMenu({
                   No matching locations
                 </div>
               ) : (
-                searchResults.map((item, idx) => (
-                  <DropdownMenu.Item
-                    key={`${item.country}-${item.city}-${idx}`}
-                    className="flex items-center justify-between px-3 py-1.5 text-[13px] text-[#121722] rounded-[10px] cursor-pointer hover:bg-[#faf9f7] outline-none select-none transition-colors"
-                    onClick={() => {
-                      onSelectContinent(item.continent);
-                      onSelectCountry(item.country);
-                      onSelectCity(item.city);
-                      setSearchQuery("");
-                    }}
-                  >
-                    <span className="truncate pr-2 font-medium">{item.label}</span>
-                    {((item.city && countryFilter === item.country && cityFilter === item.city) ||
-                      (!item.city && countryFilter === item.country && !cityFilter)) && (
-                      <Check size={14} className="text-[#0068f9] shrink-0" />
-                    )}
-                  </DropdownMenu.Item>
-                ))
+                searchResults.map((item, idx) => {
+                  const isItemSelected =
+                    (item.city && countryFilter === item.country && cityFilter === item.city) ||
+                    (!item.city && countryFilter === item.country && !cityFilter);
+                  return (
+                    <DropdownMenu.Item
+                      key={`${item.country}-${item.city}-${idx}`}
+                      className={cn(
+                        "w-full flex items-center justify-between text-left px-3 py-1.5 rounded-[10px] text-[13px] font-medium transition-colors cursor-pointer outline-none select-none",
+                        isItemSelected
+                          ? "bg-[#e8f1ff] text-[#0068f9] font-semibold"
+                          : "text-[#121722] hover:bg-[#faf9f7]"
+                      )}
+                      onClick={() => {
+                        onSelectContinent(item.continent);
+                        onSelectCountry(item.country);
+                        onSelectCity(item.city);
+                        setSearchQuery("");
+                      }}
+                    >
+                      <span className="truncate pr-2">{item.label}</span>
+                      {isItemSelected && (
+                        <Check size={14} className="text-[#0068f9] shrink-0" />
+                      )}
+                    </DropdownMenu.Item>
+                  );
+                })
               )
             ) : (
               <>
                 <DropdownMenu.Item 
-                  className="flex items-center px-3 py-1.5 text-[13px] text-[#121722] rounded-[10px] cursor-pointer hover:bg-[#faf9f7] outline-none select-none font-medium"
+                  className={cn(
+                    "w-full flex items-center justify-between text-left px-3 py-1.5 rounded-[10px] text-[13px] font-medium transition-colors cursor-pointer outline-none select-none",
+                    !continentFilter
+                      ? "bg-[#e8f1ff] text-[#0068f9] font-semibold"
+                      : "text-[#121722] hover:bg-[#faf9f7]"
+                  )}
                   onClick={() => {
                     onSelectContinent("");
                     onSelectCountry("");
                     onSelectCity("");
                   }}
                 >
-                  All Locations
-                  {!continentFilter && <Check size={14} className="ml-auto text-[#0068f9]" />}
+                  <span className="truncate pr-2">All Locations</span>
+                  {!continentFilter && <Check size={14} className="text-[#0068f9] shrink-0" />}
                 </DropdownMenu.Item>
 
                 <DropdownMenu.Item 
-                  className="flex items-center px-3 py-1.5 text-[13px] text-[#121722] rounded-[10px] cursor-pointer hover:bg-[#faf9f7] outline-none select-none font-medium"
+                  className={cn(
+                    "w-full flex items-center justify-between text-left px-3 py-1.5 rounded-[10px] text-[13px] font-medium transition-colors cursor-pointer outline-none select-none",
+                    continentFilter === "Remote"
+                      ? "bg-[#e8f1ff] text-[#0068f9] font-semibold"
+                      : "text-[#121722] hover:bg-[#faf9f7]"
+                  )}
                   onClick={() => {
                     onSelectContinent("Remote");
                     onSelectCountry("");
                     onSelectCity("");
                   }}
                 >
-                  Remote
-                  {continentFilter === "Remote" && <Check size={14} className="ml-auto text-[#0068f9]" />}
+                  <span className="truncate pr-2">Remote</span>
+                  {continentFilter === "Remote" && <Check size={14} className="text-[#0068f9] shrink-0" />}
                 </DropdownMenu.Item>
                 
                 <DropdownMenu.Separator className="h-px bg-[#efefef] my-1 mx-2" />
@@ -201,18 +258,24 @@ export function NestedLocationMenu({
                     .sort();
                   
                   if (countries.length === 0) {
+                    const isContinentSelected = continentFilter === continent && !countryFilter;
                     return (
                       <DropdownMenu.Item 
                         key={continent}
-                        className="flex items-center px-3 py-1.5 text-[13px] text-[#121722] rounded-[10px] cursor-pointer hover:bg-[#faf9f7] outline-none select-none"
+                        className={cn(
+                          "w-full flex items-center justify-between text-left px-3 py-1.5 rounded-[10px] text-[13px] font-medium transition-colors cursor-pointer outline-none select-none",
+                          isContinentSelected
+                            ? "bg-[#e8f1ff] text-[#0068f9] font-semibold"
+                            : "text-[#121722] hover:bg-[#faf9f7]"
+                        )}
                         onClick={() => {
                           onSelectContinent(continent);
                           onSelectCountry("");
                           onSelectCity("");
                         }}
                       >
-                        {continent}
-                        {continentFilter === continent && !countryFilter && <Check size={14} className="ml-auto text-[#0068f9]" />}
+                        <span className="truncate pr-2">{continent}</span>
+                        {isContinentSelected && <Check size={14} className="text-[#0068f9] shrink-0" />}
                       </DropdownMenu.Item>
                     );
                   }
@@ -231,15 +294,20 @@ export function NestedLocationMenu({
                           sideOffset={4}
                         >
                           <DropdownMenu.Item 
-                            className="flex items-center px-3 py-1.5 text-[13px] text-[#121722] rounded-[10px] cursor-pointer hover:bg-[#faf9f7] outline-none select-none font-medium"
+                            className={cn(
+                              "w-full flex items-center justify-between text-left px-3 py-1.5 rounded-[10px] text-[13px] font-medium transition-colors cursor-pointer outline-none select-none",
+                              continentFilter === continent && !countryFilter
+                                ? "bg-[#e8f1ff] text-[#0068f9] font-semibold"
+                                : "text-[#121722] hover:bg-[#faf9f7]"
+                            )}
                             onClick={() => {
                               onSelectContinent(continent);
                               onSelectCountry("");
                               onSelectCity("");
                             }}
                           >
-                            All {continent}
-                            {continentFilter === continent && !countryFilter && <Check size={14} className="ml-auto text-[#0068f9]" />}
+                            <span className="truncate pr-2">All {continent}</span>
+                            {continentFilter === continent && !countryFilter && <Check size={14} className="text-[#0068f9] shrink-0" />}
                           </DropdownMenu.Item>
                           
                           <DropdownMenu.Separator className="h-px bg-[#efefef] my-1 mx-2" />
@@ -250,25 +318,31 @@ export function NestedLocationMenu({
                               .sort();
                             
                             if (cities.length === 0) {
+                              const isCountrySelected = countryFilter === country && !cityFilter;
                               return (
                                 <DropdownMenu.Item 
                                   key={country}
-                                  className="flex items-center px-3 py-1.5 text-[13px] text-[#121722] rounded-[10px] cursor-pointer hover:bg-[#faf9f7] outline-none select-none"
+                                  className={cn(
+                                    "w-full flex items-center justify-between text-left px-3 py-1.5 rounded-[10px] text-[13px] font-medium transition-colors cursor-pointer outline-none select-none",
+                                    isCountrySelected
+                                      ? "bg-[#e8f1ff] text-[#0068f9] font-semibold"
+                                      : "text-[#121722] hover:bg-[#faf9f7]"
+                                  )}
                                   onClick={() => {
                                     onSelectContinent(continent);
                                     onSelectCountry(country);
                                     onSelectCity("");
                                   }}
                                 >
-                                  {country}
-                                  {countryFilter === country && !cityFilter && <Check size={14} className="ml-auto text-[#0068f9]" />}
+                                  <span className="truncate pr-2">{country}</span>
+                                  {isCountrySelected && <Check size={14} className="text-[#0068f9] shrink-0" />}
                                 </DropdownMenu.Item>
                               );
                             }
 
                             return (
                               <DropdownMenu.Sub key={country}>
-                                <DropdownMenu.SubTrigger className="flex items-center px-3 py-1.5 text-[13px] text-[#121722] rounded-[10px] cursor-pointer hover:bg-[#faf9f7] outline-none select-none data-[state=open]:bg-[#faf9f7]">
+                                <DropdownMenu.SubTrigger className="flex items-center px-3 py-1.5 text-[13px] font-medium text-[#121722] rounded-[10px] cursor-pointer hover:bg-[#faf9f7] outline-none select-none data-[state=open]:bg-[#faf9f7]">
                                   <span>{country}</span>
                                   {countryFilter === country && !cityFilter && <Check size={14} className="ml-auto text-[#0068f9] mr-1.5" />}
                                   <ChevronRight size={13} className="ml-auto text-[#a5a5a5]" />
@@ -279,31 +353,44 @@ export function NestedLocationMenu({
                                     sideOffset={4}
                                   >
                                     <DropdownMenu.Item 
-                                      className="flex items-center px-3 py-1.5 text-[13px] text-[#121722] rounded-[10px] cursor-pointer hover:bg-[#faf9f7] outline-none select-none font-medium"
+                                      className={cn(
+                                        "w-full flex items-center justify-between text-left px-3 py-1.5 rounded-[10px] text-[13px] font-medium transition-colors cursor-pointer outline-none select-none",
+                                        countryFilter === country && !cityFilter
+                                          ? "bg-[#e8f1ff] text-[#0068f9] font-semibold"
+                                          : "text-[#121722] hover:bg-[#faf9f7]"
+                                      )}
                                       onClick={() => {
                                         onSelectContinent(continent);
                                         onSelectCountry(country);
                                         onSelectCity("");
                                       }}
                                     >
-                                      All {country}
-                                      {countryFilter === country && !cityFilter && <Check size={14} className="ml-auto text-[#0068f9]" />}
+                                      <span className="truncate pr-2">All {country}</span>
+                                      {countryFilter === country && !cityFilter && <Check size={14} className="text-[#0068f9] shrink-0" />}
                                     </DropdownMenu.Item>
                                     <DropdownMenu.Separator className="h-px bg-[#efefef] my-1 mx-2" />
-                                    {cities.map(city => (
-                                      <DropdownMenu.Item 
-                                        key={city}
-                                        className="flex items-center px-3 py-1.5 text-[13px] text-[#121722] rounded-[10px] cursor-pointer hover:bg-[#faf9f7] outline-none select-none"
-                                        onClick={() => {
-                                          onSelectContinent(continent);
-                                          onSelectCountry(country);
-                                          onSelectCity(city);
-                                        }}
-                                      >
-                                        {city}
-                                        {countryFilter === country && cityFilter === city && <Check size={14} className="ml-auto text-[#0068f9]" />}
-                                      </DropdownMenu.Item>
-                                    ))}
+                                    {cities.map(city => {
+                                      const isCitySelected = countryFilter === country && cityFilter === city;
+                                      return (
+                                        <DropdownMenu.Item 
+                                          key={city}
+                                          className={cn(
+                                            "w-full flex items-center justify-between text-left px-3 py-1.5 rounded-[10px] text-[13px] font-medium transition-colors cursor-pointer outline-none select-none",
+                                            isCitySelected
+                                              ? "bg-[#e8f1ff] text-[#0068f9] font-semibold"
+                                              : "text-[#121722] hover:bg-[#faf9f7]"
+                                          )}
+                                          onClick={() => {
+                                            onSelectContinent(continent);
+                                            onSelectCountry(country);
+                                            onSelectCity(city);
+                                          }}
+                                        >
+                                          <span className="truncate pr-2">{city}</span>
+                                          {isCitySelected && <Check size={14} className="text-[#0068f9] shrink-0" />}
+                                        </DropdownMenu.Item>
+                                      );
+                                    })}
                                   </DropdownMenu.SubContent>
                                 </DropdownMenu.Portal>
                               </DropdownMenu.Sub>

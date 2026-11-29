@@ -1,5 +1,5 @@
 import React from 'react';
-import { JobApplication, JobStatus, getStatusLabel } from '../types';
+import { JobApplication, JobStatus, getStatusLabel, toCanonicalStatus } from '../types';
 import { ApplicationMap } from './ApplicationMap';
 import { 
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer,
@@ -46,13 +46,8 @@ export function Analytics({ applications, isDemo = false, onLocationSelect, trac
 
   const getStatusColor = (labelOrKey: string) => {
     if (statusColors[labelOrKey]) return statusColors[labelOrKey];
-    // Map academic labels back to colors
-    if (labelOrKey === getStatusLabel('Applied', 'academic')) return statusColors['Applied'];
-    if (labelOrKey === getStatusLabel('Screening', 'academic')) return statusColors['Screening'];
-    if (labelOrKey === getStatusLabel('Technical', 'academic')) return statusColors['Technical'];
-    if (labelOrKey === getStatusLabel('Final', 'academic')) return statusColors['Final'];
-    if (labelOrKey === getStatusLabel('Offer', 'academic')) return statusColors['Offer'];
-    return '#0068f9';
+    const canon = toCanonicalStatus(labelOrKey);
+    return statusColors[canon] || '#0068f9';
   };
 
   const CustomTooltip = ({ active, payload }: any) => {

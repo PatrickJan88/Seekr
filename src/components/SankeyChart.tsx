@@ -290,7 +290,7 @@ export function SankeyChart({
     if (b.active > 0) parts.push(`In Progress: ${b.active}`);
     if (b.offer > 0) parts.push(`<span style="color:#b45309;font-weight:600;">Offers: ${b.offer}</span>`);
     if (b.rejected > 0) parts.push(`Rejected: ${b.rejected}`);
-    if (b.ghosted > 0) parts.push(`Ghosted: ${b.ghosted}`);
+    if (b.ghosted > 0) parts.push(`No reply: ${b.ghosted}`);
     return parts.join(' &middot; ');
   };
 
@@ -456,7 +456,7 @@ export function SankeyChart({
               </span>
               <span aria-hidden="true">&middot;</span>
               <span>
-                <strong className="font-semibold text-[#121722]">{industryRoleSummary.ghostedCount}</strong> Ghosted
+                <strong className="font-semibold text-[#121722]">{industryRoleSummary.ghostedCount}</strong> No reply
               </span>
               <span aria-hidden="true">&middot;</span>
               <span>

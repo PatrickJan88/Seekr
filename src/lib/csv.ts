@@ -1,13 +1,13 @@
 import Papa from 'papaparse';
-import { JobApplication, JobStatus } from '../types';
+import { JobApplication, getStatusLabel } from '../types';
 
-export const exportCsv = (applications: JobApplication[]) => {
+export const exportCsv = (applications: JobApplication[], trackingSystem: 'industry' | 'academic' = 'industry') => {
   const csv = Papa.unparse(applications.map(app => ({
     Company: app.company,
     Position: app.position,
     Location: app.location || '',
     Work_Type: app.workType || '',
-    Status: app.status,
+    Status: getStatusLabel(app.status, trackingSystem),
     Applied_Date: app.appliedDate,
     Next_Interview: app.nextInterviewDate || '',
     Contact_Name: app.contactName || '',

@@ -632,10 +632,10 @@ export function Dashboard({ isDemo = false }: DashboardProps) {
     }));
 
     if (ghostedCount > 0) {
-      const title = ghostedCount === 1 ? 'Application Ghosted' : `${ghostedCount} Applications Ghosted`;
+      const title = ghostedCount === 1 ? 'Application Marked No Reply' : `${ghostedCount} Applications Marked No Reply`;
       const msg = ghostedCount === 1 
-        ? '1 application was automatically moved to Ghosted (no manual updates for 30+ days).' 
-        : `${ghostedCount} applications were automatically moved to Ghosted (no manual updates for 30+ days).`;
+        ? '1 application was automatically moved to No reply (no manual updates for 30+ days).' 
+        : `${ghostedCount} applications were automatically moved to No reply (no manual updates for 30+ days).`;
       
       if (auth.currentUser && !isDemo) {
         try {
@@ -1045,7 +1045,7 @@ export function Dashboard({ isDemo = false }: DashboardProps) {
       toast.info('Demo Mode: Exporting data is restricted in this view-only portfolio preview.');
       return;
     }
-    exportCsv(applications);
+    exportCsv(applications, trackingSystem);
   };
 
   const handleOpenNewApp = () => {

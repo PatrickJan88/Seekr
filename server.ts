@@ -3807,11 +3807,28 @@ Return ONLY a valid JSON object strictly matching this schema:
   });
 
   if (process.env.NODE_ENV !== "production") {
-    const vite = await createViteServer({
+    let viteMiddleware: express.RequestHandler | null = null;
+    const vitePromise = createViteServer({
       server: { middlewareMode: true, hmr: false, ws: false },
       appType: "spa"
+    }).then((vite) => {
+      viteMiddleware = vite.middlewares;
+      return vite;
     });
-    app.use(vite.middlewares);
+
+    vitePromise.catch((err) => {
+      console.error("Fatal Vite middleware startup error:", err);
+      process.exit(1);
+    });
+
+    app.use((req, res, next) => {
+      if (viteMiddleware) {
+        return viteMiddleware(req, res, next);
+      }
+      vitePromise
+        .then((vite) => vite.middlewares(req, res, next))
+        .catch(next);
+    });
   } else {
     const distPath = path.join(process.cwd(), "dist");
     app.use(express.static(distPath));

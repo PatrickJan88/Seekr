@@ -17,19 +17,24 @@ export const toCanonicalStatus = (statusOrLabel?: string | null): JobStatus => {
   switch (clean) {
     case 'screening':
     case 'committee review':
+    case 'interviewed':
       return 'Screening';
     case 'technical':
     case 'first-round interview':
     case 'first round interview':
+    case 'second round':
       return 'Technical';
     case 'final':
     case 'campus visit':
+    case 'final round':
       return 'Final';
     case 'offer':
+    case 'offers':
       return 'Offer';
     case 'rejected':
       return 'Rejected';
     case 'ghosted':
+    case 'no reply':
       return 'Ghosted';
     case 'wishlist':
       return 'Wishlist';
@@ -64,12 +69,25 @@ export const getStatusLabel = (status: JobStatus | string, trackingSystem: 'indu
       case 'Rejected':
         return 'Rejected';
       case 'Ghosted':
-        return 'Ghosted';
+        return 'No reply';
       default:
         return status;
     }
   }
-  return status;
+  switch (status) {
+    case 'Screening':
+      return 'Interviewed';
+    case 'Technical':
+      return 'Second round';
+    case 'Final':
+      return 'Final round';
+    case 'Offer':
+      return 'Offers';
+    case 'Ghosted':
+      return 'No reply';
+    default:
+      return status;
+  }
 };
 
 export type WorkType = 'On-site' | 'Hybrid' | 'Remote';
