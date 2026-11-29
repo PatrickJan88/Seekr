@@ -1,8 +1,8 @@
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo, useRef, useCallback } from 'react';
 import * as echarts from 'echarts';
 import ReactECharts from 'echarts-for-react';
 import { JobApplication } from '../types';
-import { MapPin, Building2, Info, Loader2 } from 'lucide-react';
+import { MapPin, Building2, Info, Loader2, Plus, Minus, RotateCcw } from 'lucide-react';
 
 interface ApplicationMapProps {
   applications: JobApplication[];
@@ -447,9 +447,21 @@ const GEOJSON_URLS = [
   'https://raw.githubusercontent.com/apache/echarts/master/test/data/map/json/world.json'
 ];
 
+const DEFAULT_MAP_ZOOM = 1.1;
+const MIN_MAP_ZOOM = 1.0;
+const MAX_MAP_ZOOM = 8.0;
+const ZOOM_STEP_FACTOR = 1.5;
+
 export function ApplicationMap({ applications, isDemo = false, onLocationSelect }: ApplicationMapProps) {
   const [isMapLoaded, setIsMapLoaded] = useState(false);
   const [mapError, setMapError] = useState<string | null>(null);
+  const [mapZoom, setMapZoom] = useState<number>(DEFAULT_MAP_ZOOM);
+  const [restoreNonce, setRestoreNonce] = useState(0);
+  const chartRef = useRef<ReactECharts | null>(null);
+  const latestCameraRef = useRef<{ zoom: number; center?: [number, number] }>({
+    zoom: DEFAULT_MAP_ZOOM,
+    center: undefined
+  });
 
   // Parse applications into location groups
   const locationGroups = useMemo(() => {
@@ -598,9 +610,14 @@ export function ApplicationMap({ applications, isDemo = false, onLocationSelect 
       },
       geo: {
         map: 'world',
-        roam: true,
+        roam: 'move',
+        scaleLimit: {
+          min: MIN_MAP_ZOOM,
+          max: MAX_MAP_ZOOM
+        },
         aspectScale: 0.75,
-        zoom: 1.1,
+        zoom: latestCameraRef.current.zoom,
+        ...(latestCameraRef.current.center ? { center: latestCameraRef.current.center } : {}),
         label: {
           show: false
         },
@@ -663,7 +680,50 @@ export function ApplicationMap({ applications, isDemo = false, onLocationSelect 
         }
       ]
     };
-  }, [isMapLoaded, scatterData, countryData]);
+  }, [isMapLoaded, scatterData, countryData, restoreNonce]);
+
+  const applyCameraZoom = useCallback((computeNextZoom: (current: number) => number) => {
+    const instance = chartRef.current?.getEchartsInstance();
+    const currentGeo = (instance?.getOption()?.geo as Array<{ zoom?: number; center?: [number, number] }> | undefined)?.[0];
+    const liveZoom = typeof currentGeo?.zoom === 'number' ? currentGeo.zoom : latestCameraRef.current.zoom;
+    const liveCenter = Array.isArray(currentGeo?.center) && currentGeo.center.length === 2
+      ? (currentGeo.center as [number, number])
+      : latestCameraRef.current.center;
+
+    const nextZoom = Math.min(
+      MAX_MAP_ZOOM,
+      Math.max(MIN_MAP_ZOOM, Number(computeNextZoom(liveZoom).toFixed(2)))
+    );
+
+    latestCameraRef.current = { zoom: nextZoom, center: liveCenter };
+    setMapZoom(nextZoom);
+
+    if (instance) {
+      instance.setOption({
+        geo: {
+          zoom: nextZoom,
+          ...(liveCenter ? { center: liveCenter } : {})
+        }
+      });
+    }
+  }, []);
+
+  const handleZoomIn = useCallback(() => {
+    applyCameraZoom((current) => current * ZOOM_STEP_FACTOR);
+  }, [applyCameraZoom]);
+
+  const handleZoomOut = useCallback(() => {
+    applyCameraZoom((current) => current / ZOOM_STEP_FACTOR);
+  }, [applyCameraZoom]);
+
+  const handleRestoreView = useCallback(() => {
+    latestCameraRef.current = { zoom: DEFAULT_MAP_ZOOM, center: undefined };
+    setMapZoom(DEFAULT_MAP_ZOOM);
+    setRestoreNonce((n) => n + 1);
+  }, []);
+
+  const isAtMinZoom = mapZoom <= MIN_MAP_ZOOM + 0.01;
+  const isAtMaxZoom = mapZoom >= MAX_MAP_ZOOM - 0.01;
 
   return (
     <div className="relative w-full">
@@ -700,11 +760,59 @@ export function ApplicationMap({ applications, isDemo = false, onLocationSelect 
 
         {isMapLoaded && option && (
           <div className="relative w-full h-[600px]">
-            <ReactECharts 
-              option={option} 
-              style={{ height: '100%', width: '100%' }} 
-              notMerge={true} 
+            <div
+              className="absolute top-3 right-3 z-10 flex flex-col bg-white border border-[#efefef] rounded-xl shadow-2xs overflow-hidden divide-y divide-[#efefef]"
+              role="group"
+              aria-label="Map camera controls"
+            >
+              <button
+                type="button"
+                onClick={handleZoomIn}
+                disabled={isAtMaxZoom}
+                title="Zoom in"
+                aria-label="Zoom in map"
+                className="w-9 h-9 flex items-center justify-center text-[#121722] hover:bg-[#faf9f7] active:bg-[#e8f1ff] active:text-[#0068f9] disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#0068f9]"
+              >
+                <Plus size={16} strokeWidth={2} />
+              </button>
+              <button
+                type="button"
+                onClick={handleZoomOut}
+                disabled={isAtMinZoom}
+                title="Zoom out"
+                aria-label="Zoom out map"
+                className="w-9 h-9 flex items-center justify-center text-[#121722] hover:bg-[#faf9f7] active:bg-[#e8f1ff] active:text-[#0068f9] disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#0068f9]"
+              >
+                <Minus size={16} strokeWidth={2} />
+              </button>
+              <button
+                type="button"
+                onClick={handleRestoreView}
+                title="Restore default view"
+                aria-label="Restore default map view"
+                className="w-9 h-9 flex items-center justify-center text-[#121722] hover:bg-[#faf9f7] hover:text-[#0068f9] active:bg-[#e8f1ff] active:text-[#0068f9] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#0068f9]"
+              >
+                <RotateCcw size={15} strokeWidth={2} />
+              </button>
+            </div>
+            <ReactECharts
+              ref={chartRef}
+              option={option}
+              style={{ height: '100%', width: '100%' }}
+              notMerge={true}
               onEvents={{
+                'georoam': () => {
+                  const instance = chartRef.current?.getEchartsInstance();
+                  const currentGeo = (instance?.getOption()?.geo as Array<{ zoom?: number; center?: [number, number] }> | undefined)?.[0];
+                  if (currentGeo) {
+                    const nextZoom = typeof currentGeo.zoom === 'number' ? currentGeo.zoom : latestCameraRef.current.zoom;
+                    const nextCenter = Array.isArray(currentGeo.center) && currentGeo.center.length === 2
+                      ? (currentGeo.center as [number, number])
+                      : latestCameraRef.current.center;
+                    latestCameraRef.current = { zoom: nextZoom, center: nextCenter };
+                    setMapZoom(nextZoom);
+                  }
+                },
                 'click': (params: any) => {
                   if (params.seriesType === 'scatter' || params.seriesType === 'effectScatter') {
                     const country = params.value && params.value[4];
