@@ -477,22 +477,31 @@ export function SankeyChart({
 
         {/* Chart Viewport */}
         {activeTab === 'process' ? (
-          <div className="flex-1 w-full min-h-0 relative">
-            <ReactECharts
-              option={processOption}
-              opts={{ renderer: 'svg' }}
-              style={{ height: '100%', width: '100%' }}
-              notMerge={true}
-              onEvents={processEvents}
-            />
-          </div>
+          processLinks.length === 0 ? (
+            <div className="flex-1 w-full min-h-[380px] flex flex-col items-center justify-center">
+              <NoDataState
+                icon="/icons/dashboard.svg"
+                alt="No application yet"
+                title="No application yet"
+              />
+            </div>
+          ) : (
+            <div className="flex-1 w-full min-h-0 relative">
+              <ReactECharts
+                option={processOption}
+                opts={{ renderer: 'svg' }}
+                style={{ height: '100%', width: '100%' }}
+                notMerge={true}
+                onEvents={processEvents}
+              />
+            </div>
+          )
         ) : industryRoleSummary.totalApplied === 0 ? (
           <div className="flex-1 w-full min-h-[380px] flex flex-col items-center justify-center">
             <NoDataState
               icon="/icons/dashboard.svg"
-              alt="No submitted applications yet"
-              title="No submitted applications yet"
-              description="Move saved roles from Wishlist to Applied to view your employer industry and job function breakdown."
+              alt="No application yet"
+              title="No application yet"
             />
           </div>
         ) : (

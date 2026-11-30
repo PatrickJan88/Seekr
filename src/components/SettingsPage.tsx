@@ -353,7 +353,7 @@ export function SettingsPage({
 
             <DropdownMenu.Root
               onOpenChange={(open) => {
-                if (open) setRoleAlign(computeDropdownAlign(roleTriggerRef.current, 260));
+                if (open) setRoleAlign(computeDropdownAlign(roleTriggerRef.current, roleTriggerRef.current?.offsetWidth || 288));
               }}
             >
               <DropdownMenu.Trigger asChild>
@@ -371,7 +371,7 @@ export function SettingsPage({
 
               <DropdownMenu.Portal>
                 <DropdownMenu.Content
-                  className="z-[100] min-w-[260px] max-w-[calc(100vw-32px)] max-h-[60vh] overflow-y-auto bg-white rounded-2xl border border-[#efefef] shadow-xl p-1.5 animate-in fade-in-80 zoom-in-95"
+                  className="z-[100] w-[var(--radix-dropdown-menu-trigger-width)] max-w-[calc(100vw-32px)] max-h-[60vh] overflow-y-auto bg-white rounded-2xl border border-[#efefef] shadow-xl p-1.5 animate-in fade-in-80 zoom-in-95"
                   sideOffset={6}
                   align={roleAlign}
                   collisionPadding={16}
@@ -407,7 +407,7 @@ export function SettingsPage({
 
                         <DropdownMenu.Portal>
                           <DropdownMenu.SubContent
-                            className="z-[100] min-w-[260px] max-w-[calc(100vw-32px)] max-h-[50vh] overflow-y-auto bg-white rounded-2xl border border-[#efefef] shadow-lg p-1.5 animate-in fade-in-80 zoom-in-95"
+                            className="z-[100] w-72 max-w-[calc(100vw-32px)] max-h-[50vh] overflow-y-auto bg-white rounded-2xl border border-[#efefef] shadow-lg p-1.5 animate-in fade-in-80 zoom-in-95"
                             sideOffset={4}
                             collisionPadding={16}
                           >
@@ -603,10 +603,10 @@ export function SettingsPage({
         {/* Customer Support Card */}
         <SupportForm />
 
-        {/* Delete Data Card */}
+        {/* Clear Data Card */}
         <section className="bg-white border border-red-200 rounded-2xl shadow-2xs overflow-hidden">
           <div className="p-4 sm:p-5">
-            <h3 className="text-[15px] font-bold text-[#121722] mb-1">Delete Data</h3>
+            <h3 className="text-[15px] font-bold text-[#121722] mb-1">Clear Data</h3>
             <p className="text-[13px] text-[#777c86] leading-relaxed">
               Permanently remove your job applications. This action is not reversible, so please continue with caution.
             </p>
