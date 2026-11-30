@@ -615,7 +615,7 @@ export function GlobalMarket({ isDemo, onAddToWishlist, trackingSystem = 'indust
           </div>
 
           {/* All Locations - auto-reduces width to fit */}
-          <div className="min-w-[140px] flex-1 sm:flex-initial sm:w-auto z-50">
+          <div className="min-w-[140px] sm:min-w-0 flex-1 sm:flex-initial sm:w-auto z-50">
             <NestedLocationMenu
               locationTree={locationTree}
               continentFilter={continentFilter}
@@ -628,7 +628,7 @@ export function GlobalMarket({ isDemo, onAddToWishlist, trackingSystem = 'indust
           </div>
 
           {/* All Roles - auto-reduces width to fit */}
-          <div className="min-w-[140px] flex-1 sm:flex-initial sm:w-auto z-50">
+          <div className="min-w-[140px] sm:min-w-0 flex-1 sm:flex-initial sm:w-auto z-50">
             <NestedRoleMenu
               roleCategories={getRoleCategories(trackingSystem)}
               typeFilter={typeFilter}
@@ -637,7 +637,7 @@ export function GlobalMarket({ isDemo, onAddToWishlist, trackingSystem = 'indust
           </div>
 
           {/* Date Posted - auto-reduces width to fit */}
-          <div className="min-w-[140px] flex-1 sm:flex-initial sm:w-auto z-50">
+          <div className="min-w-[140px] sm:min-w-0 flex-1 sm:flex-initial sm:w-auto z-50">
             <DateFilterMenu
               dateFilter={dateFilter}
               onSelectDate={setDateFilter}
@@ -646,7 +646,7 @@ export function GlobalMarket({ isDemo, onAddToWishlist, trackingSystem = 'indust
 
           {/* New Grad Switch Toggle (Industry Seekr) */}
           {trackingSystem === 'industry' && (
-            <div className="min-w-[140px] flex-1 sm:flex-initial sm:w-auto z-50">
+            <div className="min-w-[140px] sm:min-w-0 flex-1 sm:flex-initial sm:w-auto z-50">
               <button
                 type="button"
                 role="switch"
