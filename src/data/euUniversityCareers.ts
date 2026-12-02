@@ -23,7 +23,7 @@ export const EU_UNIVERSITY_CAREERS: EUUniversityCareerEntry[] = [
   {
     institution: 'Technical University of Munich (TUM)',
     domain: 'tum.de',
-    careerUrl: 'https://portal.mytum.de/jobs/wissenschaftler/',
+    careerUrl: 'https://jobs.tum.de/',
     city: 'Munich',
     country: 'Germany',
     euMember: true,
