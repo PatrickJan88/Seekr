@@ -759,7 +759,7 @@ export function GlobalMarket({
   return (
     <div className="relative w-full flex-1 flex flex-col min-h-[500px]">
       <div className="bg-white p-4 sm:p-6 rounded-2xl border border-[#efefef] shadow-2xs w-full flex-1 min-h-[500px] flex flex-col relative">
-      <div className="pb-4 sm:pb-6 border-b border-[#efefef] shrink-0">
+        <div className="pb-4 sm:pb-6 border-b border-[#efefef] shrink-0">
         
         <div className="flex flex-wrap xl:flex-nowrap items-center gap-2 xl:gap-3 w-full min-w-0">
           {/* Matched Up Button - arranged before all locations */}
@@ -1531,6 +1531,7 @@ export function GlobalMarket({
           </div>
         </div>
       )}
+      </div>
     </div>
   );
 }
