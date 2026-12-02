@@ -5,6 +5,7 @@ import { createServer as createViteServer } from "vite";
 import { GoogleGenAI } from "@google/genai";
 import {
   fetchAllTopCompanyJobs,
+  getEUUniversityAcademicJobs,
   getQSUniversityAcademicJobs,
   fetchLiveAcademicAdzuna,
   getInitialIndustrySeedJobs,
@@ -2139,10 +2140,12 @@ ${cvText ? `Candidate Existing CV Text:\n${cvText.substring(0, 10000)}` : ''}
     ...j,
     parsed_location: parseLocation(j.candidate_required_location)
   }));
-  let academicJobsCache: any[] = getQSUniversityAcademicJobs().map(j => ({
-    ...j,
-    parsed_location: parseLocation(j.candidate_required_location)
-  }));
+  let academicJobsCache: any[] = [...getEUUniversityAcademicJobs(), ...getQSUniversityAcademicJobs()]
+    .map(j => ({
+      ...j,
+      parsed_location: parseLocation(j.candidate_required_location)
+    }))
+    .sort((a, b) => (new Date(b.publication_date).getTime() || 0) - (new Date(a.publication_date).getTime() || 0));
   let marketJobsLastFetch = 0;
   let isFetchingJobs = false;
   const CACHE_TTL = 24 * 60 * 60 * 1000; // 24 hours
@@ -2656,13 +2659,19 @@ ${cvText ? `Candidate Existing CV Text:\n${cvText.substring(0, 10000)}` : ''}
 
       const fetchAcademicFeeds = async () => {
         try {
-          // 1. QS Top 100/500 university verified listings
+          // 1. Curated EU & European universities with official career portals
+          const euAcadJobs = getEUUniversityAcademicJobs();
+          if (Array.isArray(euAcadJobs) && euAcadJobs.length > 0) {
+            allAcademicJobs = allAcademicJobs.concat(euAcadJobs);
+          }
+
+          // 2. QS / CWUR Top 100/500 global university listings (non-overlapping)
           const qsJobs = getQSUniversityAcademicJobs();
           if (Array.isArray(qsJobs)) {
             allAcademicJobs = allAcademicJobs.concat(qsJobs);
           }
 
-          // 2. Live Adzuna academic postings
+          // 3. Live Adzuna academic postings
           const appId = process.env.ADZUNA_APP_ID || "bbb9bf36";
           const appKey = process.env.ADZUNA_APP_KEY || "912639b735ecfa6e7699135fbc31a469";
           const liveAdzunaAcad = await fetchLiveAcademicAdzuna(appId, appKey);

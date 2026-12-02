@@ -38,6 +38,8 @@ import { OnboardingModal } from './OnboardingModal';
 import { getAccountScopeId, purgeAllGuestAndLegacyData } from '../lib/accountStorage';
 import { AnimatePresence, motion } from 'framer-motion';
 import { CollapsedBottomDock, DockActiveTabsState, DockSubTabTarget } from './CollapsedBottomDock';
+import { PendingEvaluatorTransfer } from '../lib/evaluatorRoleMatcher';
+import { parseSharedMarketFromUrl, clearPendingSharedMarket, SharedMarketRoute } from '../lib/marketShare';
 
 interface DashboardProps {
   isDemo?: boolean;
@@ -146,6 +148,7 @@ export function Dashboard({ isDemo = false }: DashboardProps) {
   const syncLockRef = useRef(false);
   const [syncError, setSyncError] = useState<string | null>(null);
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
+  const [sharedMarketTarget, setSharedMarketTarget] = useState<SharedMarketRoute | null>(() => parseSharedMarketFromUrl());
   const [view, setView] = useState<
     | 'sankey'
     | 'kanban'
@@ -160,8 +163,10 @@ export function Dashboard({ isDemo = false }: DashboardProps) {
     | 'studio-interview-prep'
     | 'studio-personal-story'
     | 'studio-resume'
-  >('sankey');
-  const [trackingSystem, setTrackingSystem] = useState<'industry' | 'academic'>('industry');
+  >(() => (parseSharedMarketFromUrl() ? 'global-market' : 'sankey'));
+  const [trackingSystem, setTrackingSystem] = useState<'industry' | 'academic'>(
+    () => parseSharedMarketFromUrl()?.system || 'industry'
+  );
   const [industryRole, setIndustryRole] = useState<string>(() => {
     try {
       return localStorage.getItem(`seekr_selected_role_industry_${accountScope}`) || '';
@@ -274,7 +279,11 @@ export function Dashboard({ isDemo = false }: DashboardProps) {
 
   useEffect(() => {
     setNestedBreadcrumb(null);
-  }, [view]);
+    if (view !== 'global-market' && sharedMarketTarget) {
+      clearPendingSharedMarket();
+      setSharedMarketTarget(null);
+    }
+  }, [view, sharedMarketTarget]);
 
   const [locationFilter, setLocationFilter] = useState<string | null>(null);
   const [kanbanLayoutMode, setKanbanLayoutMode] = useState<'kanban' | 'list'>('kanban');
@@ -295,9 +304,18 @@ export function Dashboard({ isDemo = false }: DashboardProps) {
   const [companyIntelTabReq, setCompanyIntelTabReq] = useState<{ tab: 'explorer' | 'history'; seq: number } | null>(null);
   const [coverLetterStyleReq, setCoverLetterStyleReq] = useState<{ style: 'modern' | 'classic' | 'executive'; seq: number } | null>(null);
   const [resumeTabReq, setResumeTabReq] = useState<{ tab: 'preview' | 'edit'; seq: number } | null>(null);
+  const evaluatorTransferSeqRef = useRef(0);
+  const [pendingEvaluatorTransfer, setPendingEvaluatorTransfer] = useState<PendingEvaluatorTransfer | null>(null);
+
+  const handleSendToEvaluator = (payload: Omit<PendingEvaluatorTransfer, 'seq'>) => {
+    const seq = ++evaluatorTransferSeqRef.current;
+    setPendingEvaluatorTransfer({ ...payload, seq });
+    setView('cv-match');
+  };
 
   const handleDockSubTab = (target: DockSubTabTarget) => {
     const seq = ++tabRequestSeqRef.current;
+    setPendingEvaluatorTransfer(null);
     switch (target.view) {
       case 'sankey':
         setSankeyTabReq({ tab: target.tab, seq });
@@ -1023,6 +1041,11 @@ export function Dashboard({ isDemo = false }: DashboardProps) {
   };
   const displayTitle = viewTitles[view] || view.replace('-', ' ');
   const handleSidebarSelect = (id: string) => {
+    setPendingEvaluatorTransfer(null);
+    if (id !== 'global-market' && sharedMarketTarget) {
+      clearPendingSharedMarket();
+      setSharedMarketTarget(null);
+    }
     if (id === 'kanban') {
       setKanbanTabReq(null);
       setKanbanStatusFilter(null);
@@ -1132,7 +1155,20 @@ export function Dashboard({ isDemo = false }: DashboardProps) {
                 onTabChange={(tab) => setActiveTabs(prev => ({ ...prev, sankey: tab }))}
               />
             )}
-            {view === 'global-market' && <GlobalMarket isDemo={isDemo} onAddToWishlist={handleSave} trackingSystem={trackingSystem} selectedRole={selectedRole} />}
+            {view === 'global-market' && (
+              <GlobalMarket
+                isDemo={isDemo}
+                onAddToWishlist={handleSave}
+                onSendToEvaluator={handleSendToEvaluator}
+                trackingSystem={trackingSystem}
+                selectedRole={selectedRole}
+                initialSharedTarget={sharedMarketTarget}
+                onClearSharedTarget={() => {
+                  clearPendingSharedMarket();
+                  setSharedMarketTarget(null);
+                }}
+              />
+            )}
             {view === 'kanban' && (
               <Kanban 
                 applications={filteredApplications} 
@@ -1154,7 +1190,7 @@ export function Dashboard({ isDemo = false }: DashboardProps) {
               />
             )}
             {view === 'analytics' && <Analytics applications={filteredApplications} onLocationSelect={handleLocationSelect} trackingSystem={trackingSystem} />}
-            {view === 'cv-match' && <CVMatchAssessment applications={filteredApplications} isDemo={isDemo} trackingSystem={trackingSystem} onAddToWishlist={handleSave} onViewHistory={() => setView('eval-history')} setNestedBreadcrumb={setNestedBreadcrumb} />}
+            {view === 'cv-match' && <CVMatchAssessment applications={filteredApplications} isDemo={isDemo} trackingSystem={trackingSystem} onAddToWishlist={handleSave} onViewHistory={() => { setPendingEvaluatorTransfer(null); setView('eval-history'); }} setNestedBreadcrumb={setNestedBreadcrumb} pendingTransfer={pendingEvaluatorTransfer} />}
             {view === 'company-intel' && (
               <CompanyIntelligenceStudio 
                 applications={filteredApplications} 

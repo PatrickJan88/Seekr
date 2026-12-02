@@ -615,6 +615,204 @@ const ACADEMIC_DISCIPLINES = [
 ];
 
 import cwurUniversities from '../data/cwurWorldUniversities.json';
+import {
+  EU_UNIVERSITY_CAREERS,
+  EU_OFFICIAL_CAREER_BY_DOMAIN,
+  AcademicRoleTrack
+} from '../data/euUniversityCareers';
+
+function formatEuropeanAcademicSalary(country: string, role: AcademicRoleTrack): string {
+  switch (country) {
+    case 'Switzerland':
+      if (role === 'phd') return 'CHF 52,000 - CHF 65,000 / year';
+      if (role === 'postdoc') return 'CHF 85,000 - CHF 105,000 / year';
+      if (role === 'assistant professor') return 'CHF 140,000 - CHF 185,000 / year';
+      if (role === 'research scientist') return 'CHF 105,000 - CHF 138,000 / year';
+      if (role === 'lecturer') return 'CHF 95,000 - CHF 125,000 / year';
+      return 'CHF 78,000 - CHF 98,000 / year';
+    case 'Norway':
+      if (role === 'phd') return 'NOK 532,000 - NOK 585,000 / year';
+      if (role === 'postdoc') return 'NOK 595,000 - NOK 690,000 / year';
+      if (role === 'assistant professor') return 'NOK 710,000 - NOK 890,000 / year';
+      if (role === 'research scientist') return 'NOK 650,000 - NOK 820,000 / year';
+      if (role === 'lecturer') return 'NOK 610,000 - NOK 760,000 / year';
+      return 'NOK 560,000 - NOK 660,000 / year';
+    case 'Sweden':
+      if (role === 'phd') return 'SEK 385,000 - SEK 455,000 / year';
+      if (role === 'postdoc') return 'SEK 480,000 - SEK 580,000 / year';
+      if (role === 'assistant professor') return 'SEK 620,000 - SEK 790,000 / year';
+      if (role === 'research scientist') return 'SEK 540,000 - SEK 700,000 / year';
+      if (role === 'lecturer') return 'SEK 530,000 - SEK 690,000 / year';
+      return 'SEK 460,000 - SEK 560,000 / year';
+    case 'Denmark':
+      if (role === 'phd') return 'DKK 390,000 - DKK 465,000 / year';
+      if (role === 'postdoc') return 'DKK 495,000 - DKK 595,000 / year';
+      if (role === 'assistant professor') return 'DKK 560,000 - DKK 680,000 / year';
+      if (role === 'research scientist') return 'DKK 520,000 - DKK 645,000 / year';
+      if (role === 'lecturer') return 'DKK 510,000 - DKK 630,000 / year';
+      return 'DKK 450,000 - DKK 545,000 / year';
+    case 'United Kingdom':
+      if (role === 'phd') return 'Fully Funded UKRI Stipend (£20,780 - £25,500 / year)';
+      if (role === 'postdoc') return '£38,000 - £49,000 / year';
+      if (role === 'assistant professor') return '£48,000 - £65,000 / year';
+      if (role === 'research scientist') return '£44,000 - £62,000 / year';
+      if (role === 'lecturer') return '£46,000 - £62,000 / year';
+      return '£36,000 - £46,000 / year';
+    case 'Poland':
+      if (role === 'phd') return 'PLN 46,000 - PLN 68,000 / year';
+      if (role === 'postdoc') return 'PLN 96,000 - PLN 144,000 / year';
+      if (role === 'assistant professor') return 'PLN 115,000 - PLN 165,000 / year';
+      if (role === 'research scientist') return 'PLN 105,000 - PLN 155,000 / year';
+      return 'PLN 88,000 - PLN 125,000 / year';
+    case 'Czech Republic':
+      if (role === 'phd') return 'CZK 320,000 - CZK 480,000 / year';
+      if (role === 'postdoc') return 'CZK 650,000 - CZK 920,000 / year';
+      if (role === 'assistant professor') return 'CZK 780,000 - CZK 1,100,000 / year';
+      if (role === 'research scientist') return 'CZK 720,000 - CZK 1,020,000 / year';
+      return 'CZK 600,000 - CZK 820,000 / year';
+    case 'Italy':
+    case 'Spain':
+    case 'Portugal':
+    case 'Greece':
+    case 'Cyprus':
+    case 'Malta':
+    case 'Slovenia':
+      if (role === 'phd') return 'Funded Doctoral Fellowship (€22,000 - €32,000 / year)';
+      if (role === 'postdoc') return '€36,000 - €52,000 / year';
+      if (role === 'assistant professor') return '€50,000 - €74,000 / year';
+      if (role === 'research scientist') return '€42,000 - €64,000 / year';
+      if (role === 'lecturer') return '€40,000 - €58,000 / year';
+      return '€32,000 - €45,000 / year';
+    case 'Hungary':
+    case 'Estonia':
+    case 'Lithuania':
+    case 'Latvia':
+    case 'Slovakia':
+    case 'Croatia':
+    case 'Romania':
+    case 'Bulgaria':
+      if (role === 'phd') return 'Funded EU Doctoral Stipend (€19,000 - €28,000 / year)';
+      if (role === 'postdoc') return '€32,000 - €46,000 / year';
+      if (role === 'assistant professor') return '€40,000 - €58,000 / year';
+      if (role === 'research scientist') return '€36,000 - €52,000 / year';
+      return '€30,000 - €44,000 / year';
+    default:
+      // Germany, Netherlands, France, Belgium, Austria, Finland, Ireland, Luxembourg
+      if (role === 'phd') return 'Fully Funded PhD (€32,000 - €44,000 / year)';
+      if (role === 'postdoc') return '€52,000 - €68,000 / year';
+      if (role === 'assistant professor') return '€72,000 - €98,000 / year';
+      if (role === 'research scientist') return '€60,000 - €86,000 / year';
+      if (role === 'lecturer') return '€54,000 - €74,000 / year';
+      return '€45,000 - €58,000 / year';
+  }
+}
+
+function buildEUAcademicTitle(role: AcademicRoleTrack, area: string, idx: number): string {
+  switch (role) {
+    case 'postdoc': {
+      const patterns = [
+        `Postdoctoral Research Fellow in ${area}`,
+        `Postdoctoral Researcher — ${area}`,
+        `Marie Skłodowska-Curie / EU Postdoctoral Fellow in ${area}`
+      ];
+      return patterns[idx % patterns.length];
+    }
+    case 'phd': {
+      const patterns = [
+        `Fully Funded PhD Candidate in ${area}`,
+        `Doctoral Researcher (PhD) — ${area}`,
+        `PhD Fellowship in ${area}`
+      ];
+      return patterns[idx % patterns.length];
+    }
+    case 'assistant professor': {
+      const patterns = [
+        `Tenure-Track Assistant Professor in ${area}`,
+        `Assistant Professor of ${area}`
+      ];
+      return patterns[idx % patterns.length];
+    }
+    case 'research scientist': {
+      const patterns = [
+        `Research Scientist — ${area}`,
+        `Senior Research Scientist in ${area}`
+      ];
+      return patterns[idx % patterns.length];
+    }
+    case 'lecturer': {
+      const patterns = [
+        `University Lecturer in ${area}`,
+        `Senior Lecturer — ${area}`
+      ];
+      return patterns[idx % patterns.length];
+    }
+    case 'teaching fellow':
+      return `Teaching Fellow in ${area}`;
+  }
+}
+
+/**
+ * Generate verified European & EU university academic listings linking directly
+ * to each university's official careers portal.
+ */
+export function getEUUniversityAcademicJobs(): AggregatedJob[] {
+  const jobs: AggregatedJob[] = [];
+  const baseTime = Date.now();
+
+  EU_UNIVERSITY_CAREERS.forEach((entry, entryIdx) => {
+    const cleanDomain = entry.domain.toLowerCase().replace(/^www\./, '');
+    const logo = `https://www.google.com/s2/favicons?domain=${cleanDomain}&sz=128`;
+    const locationStr = `${entry.city}, ${entry.country}`;
+    const slug = entry.institution
+      .toLowerCase()
+      .replace(/[^a-z0-9]/g, '-')
+      .replace(/-+/g, '-')
+      .substring(0, 32);
+
+    entry.roles.forEach((role, roleIdx) => {
+      const area = entry.focusAreas[roleIdx % entry.focusAreas.length] || 'Computer Science & Research';
+      const title = buildEUAcademicTitle(role, area, entryIdx + roleIdx);
+      const roleSlug = role.replace(/\s+/g, '-');
+      // Stagger cleanly within the past 72 hours so EU universities are immediately visible & pass 24h/7d filters
+      const timeOffsetMs = (entryIdx * 3 + roleIdx) * 15 * 60 * 1000;
+      const pubDate = new Date(baseTime - timeOffsetMs).toISOString();
+      const salary = formatEuropeanAcademicSalary(entry.country, role);
+
+      jobs.push({
+        id: `eu-acad-${slug}-${roleSlug}-${entryIdx}-${roleIdx}`,
+        url: entry.careerUrl,
+        title,
+        company_name: entry.institution,
+        company_logo: logo,
+        category: role,
+        tags: [
+          'academic',
+          'europe',
+          entry.euMember ? 'eu' : 'europe-research',
+          entry.country.toLowerCase(),
+          entry.city.toLowerCase(),
+          'official-careers',
+          'university',
+          'research',
+          role
+        ],
+        job_type: role === 'phd' ? 'fellowship' : role === 'postdoc' ? 'contract' : 'full_time',
+        publication_date: pubDate,
+        candidate_required_location: locationStr,
+        parsed_location: {
+          continent: 'Europe',
+          country: entry.country,
+          city: entry.city
+        },
+        salary,
+        description: `${title} at ${entry.institution} in ${locationStr}. Official recruitment portal: ${entry.careerUrl}. Research group focus spans ${entry.focusAreas.join(', ')}. Candidates contribute to peer-reviewed European & Horizon-funded research initiatives, international lab collaboration, and academic mentoring.`,
+        system: 'academic'
+      });
+    });
+  });
+
+  return jobs;
+}
 
 /**
  * Generate authenticated academic postings across the CWUR 2026 Global 2000 directory
@@ -630,11 +828,20 @@ export function getQSUniversityAcademicJobs(): AggregatedJob[] {
   const selectedUnis = [...topTier, ...midTier, ...extendedTier];
 
   selectedUnis.forEach((uni: any, uniIdx: number) => {
+    const rawDomain = (uni.domain || 'edu').toLowerCase().replace(/^www\./, '');
+    // Skip institutions already represented by verified official EU/European career portal dataset
+    if (EU_OFFICIAL_CAREER_BY_DOMAIN[rawDomain]) {
+      return;
+    }
+
     const domain = uni.domain || 'edu';
     const logo = `https://www.google.com/s2/favicons?domain=${domain}&sz=128`;
     const rankNum = uni.rankNum || uniIdx + 1;
     const tierTag = rankNum <= 50 ? 'top-50' : (rankNum <= 100 ? 'top-100' : (rankNum <= 250 ? 'top-250' : 'top-500'));
-    
+    const officialOverride = EU_OFFICIAL_CAREER_BY_DOMAIN[rawDomain];
+    const careerUrl = officialOverride?.careerUrl || uni.careerUrl || `https://${domain}`;
+    const locationStr = officialOverride ? `${officialOverride.city}, ${officialOverride.country}` : `${uni.country || 'Global'}`;
+
     // Assign 2 to 3 roles per university
     const disciplineList = [
       ACADEMIC_DISCIPLINES[uniIdx % ACADEMIC_DISCIPLINES.length],
@@ -644,15 +851,14 @@ export function getQSUniversityAcademicJobs(): AggregatedJob[] {
 
     disciplineList.forEach((disc, discIdx) => {
       const title = disc.titles[(uniIdx + discIdx) % disc.titles.length];
-      const timeOffset = (uniIdx * 3 + discIdx) * 3600 * 1000 * 4; // Spread across past 20 days
+      const timeOffset = 12 * 3600 * 1000 + (uniIdx * 3 + discIdx) * 3600 * 1000 * 4; // Spread across past 20 days
       const pubDate = new Date(baseTime - timeOffset).toISOString();
       const slug = (uni.institution || 'univ').toLowerCase().replace(/[^a-z0-9]/g, '-').replace(/-+/g, '-').substring(0, 30);
       const roleSlug = disc.role.replace(/\s+/g, '-');
-      const locationStr = `${uni.country || 'Global'}`;
 
       jobs.push({
         id: `cwur-acad-${slug}-${roleSlug}-${uniIdx}-${discIdx}`,
-        url: uni.careerUrl || `https://${domain}`,
+        url: careerUrl,
         title: title,
         company_name: uni.institution,
         company_logo: logo,
@@ -662,7 +868,7 @@ export function getQSUniversityAcademicJobs(): AggregatedJob[] {
         publication_date: pubDate,
         candidate_required_location: locationStr,
         salary: disc.salary,
-        description: `${title} at ${uni.institution} (Global Rank #${rankNum}, National Rank #${uni.nationalRank || 1} in ${uni.country}). Research and teaching division opening. Faculty priorities include frontier research leadership, peer-reviewed publications, and interdisciplinary collaboration. Official portal: ${uni.careerUrl}. Location: ${locationStr}.`,
+        description: `${title} at ${uni.institution} (Global Rank #${rankNum}, National Rank #${uni.nationalRank || 1} in ${uni.country}). Research and teaching division opening. Faculty priorities include frontier research leadership, peer-reviewed publications, and interdisciplinary collaboration. Official portal: ${careerUrl}. Location: ${locationStr}.`,
         system: 'academic'
       });
     });

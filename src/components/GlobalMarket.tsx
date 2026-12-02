@@ -1,13 +1,21 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { Loader2, ExternalLink, Search, MapPin, Briefcase, Clock, Building2, Plus, Sparkles, Info, Upload, X, GraduationCap } from 'lucide-react';
+import { Loader2, ExternalLink, MapPin, Briefcase, Clock, Building2, Plus, Sparkles, Info, Upload, X, GraduationCap, History, Share2, Check, Copy, Link2, MoreVertical } from 'lucide-react';
 import { toast } from 'sonner';
 import locationsData from '../data/locations.json';
 import { UserResume, predictWorkType } from '../types';
 import { getUserResume, getStoredLocalResume, saveUserResume, RESUME_UPDATED_EVENT } from '../db/resumes';
 import { auth } from '../lib/firebase';
+import { getAccountScopeId } from '../lib/accountStorage';
 import { extractTextFromPDF, fileToBase64 } from '../lib/pdf';
 import { extractCVProfile, scoreJobMatch, CVProfile, JobMatchScore } from '../lib/cvJobMatcher';
 import { computeDropdownAlign, DropdownAlign } from '../lib/utils';
+import { matchEvaluatorRole } from '../lib/evaluatorRoleMatcher';
+import {
+  SharedMarketRoute,
+  buildSharedMarketUrl,
+  buildJobShareBrief,
+  buildMarketResultsShareBrief,
+} from '../lib/marketShare';
 
 const getContinent = (countryName: string) => {
     if (!countryName) return 'Other';
@@ -34,20 +42,12 @@ import { NestedLocationMenu } from './NestedLocationMenu';
 import { NestedRoleMenu } from './NestedRoleMenu';
 import { DateFilterMenu } from './DateFilterMenu';
 import { NoDataState } from './NoDataState';
-import cwurWorldUniversities from '../data/cwurWorldUniversities.json';
-
-const uniRankLookup = new Map<string, number>();
-(cwurWorldUniversities as any[]).forEach((u) => {
-  if (u.institution) {
-    uniRankLookup.set(u.institution.toLowerCase(), u.rankNum);
-    const clean = u.institution.replace(/\s*\([^)]*\)/g, '').trim().toLowerCase();
-    if (clean) uniRankLookup.set(clean, u.rankNum);
-  }
-});
+import { ExpandableSearchInput } from './ui/ExpandableSearchInput';
 import { 
   ROLE_CATEGORIES_ACADEMIC, 
   ROLE_CATEGORIES_INDUSTRY, 
-  getRoleCategories, 
+  getRoleCategories,
+  getRoleLabel,
   matchJobRole 
 } from '../data/roles';
 
@@ -72,57 +72,182 @@ interface GlobalMarketProps {
   selectedRole?: string;
   isDemo: boolean;
   onAddToWishlist?: (app: any) => void;
+  onSendToEvaluator?: (payload: {
+    jobDescription: string;
+    targetRole: string;
+    jobTitle: string;
+    companyName: string;
+    jobUrl?: string;
+  }) => void;
+  initialSharedTarget?: SharedMarketRoute | null;
+  onClearSharedTarget?: () => void;
 }
 
 
-export function GlobalMarket({ isDemo, onAddToWishlist, trackingSystem = 'industry', selectedRole = '' }: GlobalMarketProps) {
+export function GlobalMarket({
+  isDemo,
+  onAddToWishlist,
+  onSendToEvaluator,
+  trackingSystem = 'industry',
+  selectedRole = '',
+  initialSharedTarget = null,
+  onClearSharedTarget,
+}: GlobalMarketProps) {
   const [jobs, setJobs] = useState<MarketJob[]>([]);
   const [academicJobs, setAcademicJobs] = useState<MarketJob[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const [searchTerm, setSearchTerm] = useState('');
-  const [continentFilter, setContinentFilter] = useState('');
-  const [countryFilter, setCountryFilter] = useState('');
-  const [cityFilter, setCityFilter] = useState('');
-  const [typeFilter, setTypeFilter] = useState(() => selectedRole || '');
-  const [dateFilter, setDateFilter] = useState('');
-  const [newGradFilter, setNewGradFilter] = useState(false);
-  const [showUniSuggestions, setShowUniSuggestions] = useState(false);
-  const [uniAlign, setUniAlign] = useState<DropdownAlign>('start');
+  const [searchTerm, setSearchTerm] = useState(() => initialSharedTarget?.q || '');
+  const [continentFilter, setContinentFilter] = useState(() => initialSharedTarget?.continent || '');
+  const [countryFilter, setCountryFilter] = useState(() => initialSharedTarget?.country || '');
+  const [cityFilter, setCityFilter] = useState(() => initialSharedTarget?.city || '');
+  const [typeFilter, setTypeFilter] = useState(() =>
+    initialSharedTarget ? (initialSharedTarget.role || '') : (selectedRole || '')
+  );
+  const [dateFilter, setDateFilter] = useState(() => initialSharedTarget?.date || '');
+  const [newGradFilter, setNewGradFilter] = useState(() => Boolean(initialSharedTarget?.newGrad));
+  const [showSearchHistory, setShowSearchHistory] = useState(false);
   const [noticeAlign, setNoticeAlign] = useState<DropdownAlign>('start');
+  const [shareModal, setShareModal] = useState<{
+    mode: 'job' | 'results';
+    title: string;
+    url: string;
+    message: string;
+  } | null>(null);
+  const [copiedField, setCopiedField] = useState<'all' | 'link' | null>(null);
+  const [openCardMenuId, setOpenCardMenuId] = useState<string | number | null>(null);
+  const shareBackdropMouseDownRef = useRef(false);
   const searchContainerRef = useRef<HTMLDivElement>(null);
   const matchedUpRef = useRef<HTMLDivElement>(null);
+  const prevRoleSyncRef = useRef<{ selectedRole: string; trackingSystem: string }>({
+    selectedRole,
+    trackingSystem,
+  });
+  const prevContinentRef = useRef(continentFilter);
+  const prevCountryRef = useRef(countryFilter);
 
-  // Close university suggestions when clicking outside search container
+  const accountScope = getAccountScopeId(auth.currentUser, isDemo);
+  const searchHistoryStorageKey = `seekr_academic_market_search_history_${accountScope}`;
+
+  const [academicSearchHistory, setAcademicSearchHistory] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem(searchHistoryStorageKey);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === 'string' && item.trim().length > 0) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(searchHistoryStorageKey);
+      const parsed = raw ? JSON.parse(raw) : [];
+      setAcademicSearchHistory(
+        Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === 'string' && item.trim().length > 0) : []
+      );
+    } catch {
+      setAcademicSearchHistory([]);
+    }
+  }, [searchHistoryStorageKey]);
+
+  const recordAcademicSearch = (rawTerm: string, minLength = 2) => {
+    if (trackingSystem !== 'academic') return;
+    const cleaned = rawTerm.trim();
+    if (cleaned.length < minLength) return;
+
+    setAcademicSearchHistory((prev) => {
+      const next = [cleaned, ...prev.filter((item) => item.toLowerCase() !== cleaned.toLowerCase())].slice(0, 10);
+      try {
+        localStorage.setItem(searchHistoryStorageKey, JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+  };
+
+  const removeAcademicSearchItem = (term: string) => {
+    setAcademicSearchHistory((prev) => {
+      const next = prev.filter((item) => item !== term);
+      try {
+        localStorage.setItem(searchHistoryStorageKey, JSON.stringify(next));
+      } catch {}
+      if (next.length === 0) {
+        setShowSearchHistory(false);
+      }
+      return next;
+    });
+  };
+
+  const clearAcademicSearchHistory = () => {
+    setAcademicSearchHistory([]);
+    setShowSearchHistory(false);
+    try {
+      localStorage.removeItem(searchHistoryStorageKey);
+    } catch {}
+  };
+
+  // Record finished search terms after typing settles
+  useEffect(() => {
+    if (trackingSystem !== 'academic') return;
+    const cleaned = searchTerm.trim();
+    if (cleaned.length < 2) return;
+
+    const timer = window.setTimeout(() => {
+      recordAcademicSearch(cleaned);
+    }, 900);
+
+    return () => window.clearTimeout(timer);
+  }, [searchTerm, trackingSystem, searchHistoryStorageKey]);
+
+  // Close search history dropdown when clicking outside search container
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
       if (searchContainerRef.current && !searchContainerRef.current.contains(e.target as Node)) {
-        setShowUniSuggestions(false);
+        setShowSearchHistory(false);
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  // Compute matching universities for the right search box autocomplete
-  const matchingUniversities = useMemo(() => {
-    if (trackingSystem !== 'academic') return [];
-    const q = searchTerm.toLowerCase().trim();
-    return (cwurWorldUniversities as any[])
-      .filter((u) => {
-        if (!q) return u.rankNum <= 15;
-        const matchName = (u.institution || '').toLowerCase().includes(q);
-        const matchCountry = (u.country || '').toLowerCase().includes(q);
-        const matchRank = (u.rank || '').toLowerCase().includes(q);
-        return matchName || matchCountry || matchRank;
-      })
-      .slice(0, 15);
-  }, [searchTerm, trackingSystem]);
-
-  // Sync role filter when selectedRole or trackingSystem updates
+  // Close open job card action menu on outside click or Escape
   useEffect(() => {
-    setTypeFilter(selectedRole || '');
+    if (openCardMenuId === null) return;
+    const handleOutside = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (!target?.closest?.('[data-card-menu]')) {
+        setOpenCardMenuId(null);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setOpenCardMenuId(null);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [openCardMenuId]);
+
+  // Filter saved search history when typing
+  const filteredSearchHistory = useMemo(() => {
+    if (trackingSystem !== 'academic' || academicSearchHistory.length === 0) return [];
+    const q = searchTerm.toLowerCase().trim();
+    if (!q) return academicSearchHistory;
+    return academicSearchHistory.filter((item) => item.toLowerCase().includes(q));
+  }, [academicSearchHistory, searchTerm, trackingSystem]);
+
+  // Sync role filter when selectedRole or trackingSystem changes after mount
+  useEffect(() => {
+    const prev = prevRoleSyncRef.current;
+    if (prev.selectedRole !== selectedRole || prev.trackingSystem !== trackingSystem) {
+      prevRoleSyncRef.current = { selectedRole, trackingSystem };
+      setTypeFilter(selectedRole || '');
+    }
   }, [selectedRole, trackingSystem]);
 
   // CV & Matched Up state
@@ -265,7 +390,7 @@ export function GlobalMarket({ isDemo, onAddToWishlist, trackingSystem = 'indust
   }, []);
 
   // Location Parsing Logic
-  const stripHtml = (html: string) => {
+  const stripHtml = (html: string, maxLength = 1000) => {
     if (!html) return 'No description available.';
     // First pass: decodes HTML entities (e.g. &lt;div&gt; to <div>)
     const doc1 = new DOMParser().parseFromString(html, 'text/html');
@@ -273,9 +398,10 @@ export function GlobalMarket({ isDemo, onAddToWishlist, trackingSystem = 'indust
     
     // Second pass: parses the actual HTML tags and extracts pure text content
     const doc2 = new DOMParser().parseFromString(decodedHtml, 'text/html');
-    const finalString = doc2.body.textContent || doc2.body.innerText || 'No description available.';
+    const finalString = (doc2.body.textContent || doc2.body.innerText || 'No description available.').trim();
     
-    return finalString.trim().substring(0, 1000) + (finalString.length > 1000 ? '...' : '');
+    if (finalString.length <= maxLength) return finalString;
+    return finalString.substring(0, maxLength) + '...';
   };
 
   const locationTree = React.useMemo(() => {
@@ -304,14 +430,20 @@ export function GlobalMarket({ isDemo, onAddToWishlist, trackingSystem = 'indust
     return tree;
   }, []);
 
-  // Reset city filter when parent changes
+  // Reset child filters only when parent actually changes (preserves shared URL filters on mount)
   useEffect(() => {
-    setCountryFilter('');
-    setCityFilter('');
+    if (prevContinentRef.current !== continentFilter) {
+      prevContinentRef.current = continentFilter;
+      setCountryFilter('');
+      setCityFilter('');
+    }
   }, [continentFilter]);
 
   useEffect(() => {
-    setCityFilter('');
+    if (prevCountryRef.current !== countryFilter) {
+      prevCountryRef.current = countryFilter;
+      setCityFilter('');
+    }
   }, [countryFilter]);
 
   // Search matching logic aligned with whole site
@@ -508,9 +640,121 @@ export function GlobalMarket({ isDemo, onAddToWishlist, trackingSystem = 'indust
         return timeB - timeA;
       });
     }
+
+    // Pin shared single job to the top when arriving from a direct job share link
+    if (
+      initialSharedTarget?.jobId &&
+      !searchTerm &&
+      !continentFilter &&
+      !countryFilter &&
+      !cityFilter &&
+      !typeFilter &&
+      !dateFilter &&
+      !newGradFilter &&
+      !isMatchedUpActive
+    ) {
+      const targetIdx = result.findIndex(
+        (j) =>
+          String(j.id) === initialSharedTarget.jobId ||
+          (initialSharedTarget.jobTitle &&
+            initialSharedTarget.companyName &&
+            j.title.toLowerCase() === initialSharedTarget.jobTitle.toLowerCase() &&
+            j.company_name.toLowerCase() === initialSharedTarget.companyName.toLowerCase())
+      );
+      if (targetIdx > 0) {
+        const [pinned] = result.splice(targetIdx, 1);
+        result = [pinned, ...result];
+      }
+    }
     
     return result;
-  }, [jobs, academicJobs, trackingSystem, continentFilter, countryFilter, cityFilter, typeFilter, dateFilter, newGradFilter, searchTerm, isMatchedUpActive, effectiveProfile, jobScoresMap]);
+  }, [jobs, academicJobs, trackingSystem, continentFilter, countryFilter, cityFilter, typeFilter, dateFilter, newGradFilter, searchTerm, isMatchedUpActive, effectiveProfile, jobScoresMap, initialSharedTarget]);
+
+  const highlightedSharedJobId = React.useMemo(() => {
+    if (!initialSharedTarget?.jobId) return null;
+    const match = processedJobs.find(
+      (j) =>
+        String(j.id) === initialSharedTarget.jobId ||
+        (initialSharedTarget.jobTitle &&
+          initialSharedTarget.companyName &&
+          j.title.toLowerCase() === initialSharedTarget.jobTitle.toLowerCase() &&
+          j.company_name.toLowerCase() === initialSharedTarget.companyName.toLowerCase())
+    );
+    return match ? match.id : null;
+  }, [processedJobs, initialSharedTarget]);
+
+  const copySharePayload = async (text: string, field: 'all' | 'link') => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedField(field);
+      toast.success(field === 'all' ? 'Copied message and link!' : 'Link copied!');
+      window.setTimeout(() => {
+        setCopiedField((curr) => (curr === field ? null : curr));
+      }, 2000);
+    } catch {
+      toast.error('Clipboard access denied. Please copy the text manually.');
+    }
+  };
+
+  const handleOpenShareResults = () => {
+    const locationLabel =
+      cityFilter && countryFilter
+        ? `${cityFilter}, ${countryFilter}`
+        : countryFilter || (continentFilter === 'Remote' ? 'Remote' : continentFilter) || '';
+    const roleLabel = typeFilter ? getRoleLabel(typeFilter, trackingSystem) : undefined;
+    const url = buildSharedMarketUrl({
+      system: trackingSystem,
+      q: searchTerm,
+      continent: continentFilter,
+      country: countryFilter,
+      city: cityFilter,
+      role: typeFilter,
+      date: dateFilter,
+      newGrad: trackingSystem === 'industry' ? newGradFilter : false,
+    });
+    const message = buildMarketResultsShareBrief({
+      resultCount: processedJobs.length,
+      system: trackingSystem,
+      roleLabel,
+      q: searchTerm,
+      locationLabel,
+      url,
+    });
+    setCopiedField(null);
+    setShareModal({
+      mode: 'results',
+      title: 'Share Jobs',
+      url,
+      message,
+    });
+  };
+
+  const handleOpenShareJob = (job: MarketJob) => {
+    const locationStr = job.candidate_required_location
+      ? job.candidate_required_location
+      : job.parsed_location?.city
+      ? `${job.parsed_location.city}, ${job.parsed_location.country}`
+      : '';
+    const url = buildSharedMarketUrl({
+      system: trackingSystem,
+      jobId: job.id,
+      jobTitle: job.title,
+      companyName: job.company_name,
+    });
+    const message = buildJobShareBrief({
+      jobTitle: job.title,
+      companyName: job.company_name,
+      location: locationStr,
+      url,
+    });
+    setCopiedField(null);
+    setShareModal({
+      mode: 'job',
+      title: 'Share Opportunity',
+      url,
+      message,
+    });
+  };
 
   return (
     <div className="relative w-full flex-1 flex flex-col min-h-[500px]">
@@ -676,107 +920,141 @@ export function GlobalMarket({ isDemo, onAddToWishlist, trackingSystem = 'indust
             </div>
           )}
 
-          {/* Expanded Width Search Box & Results Counter with Integrated QS University Search */}
-          <div className="relative flex-1 min-w-[180px] max-w-full flex items-center" ref={searchContainerRef}>
-            <div className="relative w-full">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-[#a5a5a5]" size={15} />
-              <input
-                type="text"
-                placeholder={trackingSystem === 'academic' ? "Search university" : "Search market"}
-                value={searchTerm}
-                onChange={(e) => {
-                  setSearchTerm(e.target.value);
-                  if (trackingSystem === 'academic') {
-                    setUniAlign(computeDropdownAlign(searchContainerRef.current, 280, { checkScrollParent: true }));
-                    setShowUniSuggestions(true);
-                  }
-                }}
-                onFocus={() => {
-                  if (trackingSystem === 'academic') {
-                    setUniAlign(computeDropdownAlign(searchContainerRef.current, 280, { checkScrollParent: true }));
-                    setShowUniSuggestions(true);
-                  }
-                }}
-                className="w-full pl-9 pr-8 h-[38px] bg-white border border-[#efefef] rounded-lg text-[13px] font-medium focus:outline-none focus:ring-2 focus:ring-[#0068f9] transition-all shadow-2xs hover:bg-[#faf9f7] truncate placeholder:font-normal placeholder:text-[#a5a5a5]"
-              />
-              {searchTerm && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSearchTerm('');
-                    setShowUniSuggestions(false);
-                  }}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 p-0.5 rounded-[4px] text-[#a5a5a5] hover:text-[#121722] cursor-pointer"
-                  aria-label="Clear search"
-                >
-                  <X size={14} />
-                </button>
-              )}
-
-              {/* Integrated University Suggestions Dropdown (matching Screenshot 2026-09-28 at 17.26.56.png) */}
-              {showUniSuggestions && trackingSystem === 'academic' && (
-                <div className={`absolute ${uniAlign === 'end' ? 'right-0' : 'left-0'} top-full mt-1.5 w-[max(100%,280px)] max-w-[calc(100vw-32px)] bg-white border border-[#efefef] rounded-2xl shadow-xl z-[100] overflow-hidden animate-in fade-in-80 zoom-in-95`}>
+          {/* Expandable Search Box & Results Counter with Academic Search History */}
+          <div className="flex items-center gap-3 ml-auto shrink-0" ref={searchContainerRef}>
+            <ExpandableSearchInput
+              value={searchTerm}
+              onChange={(val) => {
+                setSearchTerm(val);
+                if (trackingSystem === 'academic') {
+                  setShowSearchHistory(true);
+                }
+              }}
+              placeholder={trackingSystem === 'academic' ? 'Search university' : 'Search market'}
+              onFocus={() => {
+                if (trackingSystem === 'academic') {
+                  setShowSearchHistory(true);
+                }
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && trackingSystem === 'academic' && searchTerm.trim()) {
+                  recordAcademicSearch(searchTerm, 1);
+                  setShowSearchHistory(false);
+                }
+              }}
+              onCollapse={() => {
+                if (trackingSystem === 'academic' && searchTerm.trim().length >= 2) {
+                  recordAcademicSearch(searchTerm);
+                }
+                setShowSearchHistory(false);
+              }}
+              onClear={() => {
+                if (trackingSystem === 'academic') {
+                  setShowSearchHistory(true);
+                }
+              }}
+            >
+              {/* Search History Dropdown — rendered strictly when saved history matches exist */}
+              {showSearchHistory && trackingSystem === 'academic' && filteredSearchHistory.length > 0 && (
+                <div className="absolute right-0 top-full mt-1.5 w-[max(100%,280px)] max-w-[calc(100vw-32px)] bg-white border border-[#efefef] rounded-2xl shadow-xl z-[100] overflow-hidden animate-in fade-in-80 zoom-in-95">
                   <div className="flex items-center justify-between px-3 py-2 border-b border-[#f0f0f0] bg-slate-50/70">
-                    <span className="text-xs font-semibold text-[#777c86]">
-                      {searchTerm ? 'University Name:' : 'Top QS Universities:'}
+                    <span className="text-xs font-semibold text-[#777c86] inline-flex items-center gap-1.5">
+                      <History size={12} className="text-[#777c86]" />
+                      <span>Search History</span>
                     </span>
-                    {searchTerm && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSearchTerm('');
-                          setShowUniSuggestions(false);
-                        }}
-                        className="text-[11px] font-medium text-rose-500 hover:underline cursor-pointer flex items-center gap-0.5"
-                      >
-                        <X size={11} />
-                        <span>Clear selection</span>
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      onMouseDown={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                      }}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        clearAcademicSearchHistory();
+                      }}
+                      className="text-[11px] font-medium text-[#777c86] hover:text-rose-600 transition-colors cursor-pointer"
+                    >
+                      Clear
+                    </button>
                   </div>
 
-                  <div className="max-h-[220px] overflow-y-auto p-1.5 flex flex-col gap-0.5">
-                    {matchingUniversities.length === 0 ? (
-                      <div className="py-3 px-3 text-xs text-[#a5a5a5] text-center">
-                        No universities found matching "{searchTerm}"
-                      </div>
-                    ) : (
-                      matchingUniversities.map((uni: any) => (
+                  <div className="max-h-[220px] overflow-y-auto p-1.5 flex flex-col gap-0.5 custom-scrollbar">
+                    {filteredSearchHistory.map((term) => (
+                      <div
+                        key={term}
+                        className="w-full flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-[10px] hover:bg-[#faf9f7] transition-colors group"
+                      >
                         <button
-                          key={uni.institution}
                           type="button"
                           onMouseDown={(e) => {
                             e.preventDefault();
-                            setSearchTerm(uni.institution);
-                            setShowUniSuggestions(false);
+                            setSearchTerm(term);
+                            recordAcademicSearch(term, 1);
+                            setShowSearchHistory(false);
                           }}
-                          className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-[10px] text-left text-[13px] transition-colors hover:bg-[#faf9f7] cursor-pointer group"
+                          className="flex-1 min-w-0 flex items-center gap-2 text-left text-[13px] cursor-pointer"
                         >
-                          <div className="flex items-center gap-2 min-w-0 flex-1">
-                            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-[4px] bg-slate-100 group-hover:bg-[#0068f9]/10 group-hover:text-[#0068f9] text-[#777c86] shrink-0 transition-colors">
-                              #{uni.rank.replace('=', '')}
-                            </span>
-                            <span className="text-[#121722] font-medium truncate group-hover:text-[#0068f9] transition-colors">
-                              {uni.institution}
-                            </span>
-                          </div>
-                          <span className="text-[10px] font-semibold text-[#a5a5a5] shrink-0 uppercase">
-                            {uni.countryCode}
+                          <Clock size={13} className="text-[#a5a5a5] group-hover:text-[#0068f9] shrink-0 transition-colors" />
+                          <span className="text-[#121722] font-medium truncate group-hover:text-[#0068f9] transition-colors">
+                            {term}
                           </span>
                         </button>
-                      ))
-                    )}
+                        <button
+                          type="button"
+                          aria-label={`Remove ${term} from search history`}
+                          onMouseDown={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                          }}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            removeAcademicSearchItem(term);
+                          }}
+                          className="p-1 rounded-[6px] text-[#a5a5a5] hover:text-rose-600 hover:bg-rose-50 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-all cursor-pointer shrink-0"
+                        >
+                          <X size={12} />
+                        </button>
+                      </div>
+                    ))}
                   </div>
                 </div>
               )}
-            </div>
-          </div>
+            </ExpandableSearchInput>
 
-          <div className="text-[#777c86] text-xs sm:text-sm whitespace-nowrap font-medium shrink-0 px-0.5">
-            <span>{processedJobs.length > 99 ? '99+' : processedJobs.length}</span>
-            <span className="hidden min-[480px]:inline"> results</span>
           </div>
         </div>
+
+        {/* Shared Link Context Banner */}
+        {initialSharedTarget && (
+          <div className="mt-3.5 px-4 py-2.5 bg-[#f5f9ff] border border-[#0068f9]/20 rounded-xl flex items-center justify-between gap-2 text-xs text-[#121722] animate-in fade-in duration-200">
+            <div className="flex items-center gap-2 min-w-0">
+              <Link2 size={14} className="text-[#0068f9] shrink-0" />
+              <span className="truncate font-medium">
+                {initialSharedTarget.jobTitle && initialSharedTarget.companyName
+                  ? `${initialSharedTarget.jobTitle} at ${initialSharedTarget.companyName}`
+                  : 'Showing shared Job Market selection'}
+              </span>
+            </div>
+            <button
+              type="button"
+              aria-label="Close shared banner"
+              title="Close"
+              onClick={() => {
+                setSearchTerm('');
+                setContinentFilter('');
+                setCountryFilter('');
+                setCityFilter('');
+                setTypeFilter('');
+                setDateFilter('');
+                setNewGradFilter(false);
+                onClearSharedTarget?.();
+              }}
+              className="p-1 rounded-md text-[#0068f9]/70 hover:text-[#0068f9] hover:bg-[#0068f9]/10 transition-colors cursor-pointer shrink-0"
+            >
+              <X size={14} />
+            </button>
+          </div>
+        )}
 
         {/* Matched Up Information Banner */}
         {isMatchedUpActive && effectiveProfile && (
@@ -837,7 +1115,7 @@ export function GlobalMarket({ isDemo, onAddToWishlist, trackingSystem = 'indust
         )}
       </div>
 
-      <div className="flex-1 overflow-auto bg-transparent relative pt-4 sm:pt-6 custom-scrollbar">
+      <div className="flex-1 overflow-auto bg-transparent relative pt-3.5 sm:pt-4 custom-scrollbar">
         {(loading && trackingSystem !== 'academic') ? (
           <div className="absolute inset-0 flex flex-col items-center justify-center text-[#777c86]">
             <Loader2 className="animate-spin mb-3 text-[#0068f9]" size={32} />
@@ -853,12 +1131,47 @@ export function GlobalMarket({ isDemo, onAddToWishlist, trackingSystem = 'indust
           </div>
         ) : (
           <div className="flex flex-col w-full min-h-max pb-8">
+            <div className="flex items-center justify-end gap-3 pb-3.5 sm:pb-4">
+              <div className="text-[#777c86] text-xs sm:text-sm font-medium">
+                <span>{processedJobs.length > 99 ? '99+' : processedJobs.length}</span>
+                <span> results</span>
+              </div>
+              <button
+                type="button"
+                onClick={handleOpenShareResults}
+                title="Share filtered Job Market results"
+                aria-label="Share Jobs"
+                className="px-2 py-1 text-[13px] font-semibold text-[#0068f9] hover:text-[#024bb1] hover:underline rounded-md transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+              >
+                Share Jobs
+              </button>
+            </div>
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
             {processedJobs.map((job) => {
               const matchScore = isMatchedUpActive ? jobScoresMap.get(job.id) : null;
+              const isSharedHighlight = highlightedSharedJobId === job.id;
+              const isCardMenuOpen = openCardMenuId === job.id;
               return (
-              <div key={job.id} className="bg-[#faf9f7] border border-[#efefef] rounded-xl p-5 hover:border-[#0068f9]/30 hover:shadow-md transition-all flex flex-col h-full group relative w-full">
-                <a href={job.url} target="_blank" rel="noopener noreferrer" className="absolute inset-0 z-10 rounded-xl" aria-label={`View ${job.title} job at ${job.company_name}`} />
+              <div
+                key={job.id}
+                className={`bg-[#faf9f7] rounded-xl p-5 hover:border-[#0068f9]/30 hover:shadow-md transition-all flex flex-col h-full group relative w-full border ${
+                  isCardMenuOpen ? 'z-40' : 'hover:z-30 focus-within:z-30'
+                } ${
+                  isSharedHighlight ? 'border-[#0068f9]/50 ring-1 ring-[#0068f9]/25 bg-[#f5f9ff]/40' : 'border-[#efefef]'
+                }`}
+              >
+                <a
+                  href={job.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => {
+                    if (trackingSystem === 'academic' && searchTerm.trim()) {
+                      recordAcademicSearch(searchTerm, 1);
+                    }
+                  }}
+                  className="absolute inset-0 z-10 rounded-xl"
+                  aria-label={`View ${job.title} job at ${job.company_name}`}
+                />
                 <div className="flex items-start justify-between w-full mb-3 gap-3">
                   <div className="flex items-center gap-3 min-w-0 flex-1">
                     {job.company_logo ? (
@@ -875,7 +1188,7 @@ export function GlobalMarket({ isDemo, onAddToWishlist, trackingSystem = 'indust
                       <p className="text-sm text-[#777c86] font-medium truncate">{job.company_name}</p>
                     </div>
                   </div>
-                  <div className="shrink-0 z-20 flex items-center gap-2">
+                  <div className="shrink-0 z-20 flex items-center gap-1.5">
                     {isMatchedUpActive && matchScore && (
                       <div className={`px-2.5 py-1 rounded-[4px] text-xs font-bold border flex items-center gap-1 shadow-2xs shrink-0 ${
                         matchScore.totalScore >= 85
@@ -888,29 +1201,125 @@ export function GlobalMarket({ isDemo, onAddToWishlist, trackingSystem = 'indust
                         <span>{matchScore.totalScore}%</span>
                       </div>
                     )}
-                    <button
-                      onClick={(e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        const predictedWorkType = predictWorkType(job);
-                        const fallbackLocation = job.candidate_required_location
-                          ? job.candidate_required_location
-                          : (job.parsed_location?.city ? `${job.parsed_location.city}, ${job.parsed_location.country}` : '');
+                    <div data-card-menu className="relative">
+                      <button
+                        type="button"
+                        aria-label={`Actions for ${job.title}`}
+                        aria-haspopup="menu"
+                        aria-expanded={isCardMenuOpen}
+                        onClick={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          setOpenCardMenuId((prev) => (prev === job.id ? null : job.id));
+                        }}
+                        className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0068f9]"
+                      >
+                        <MoreVertical size={16} />
+                      </button>
 
-                        onAddToWishlist?.({
-                          company: job.company_name,
-                          position: job.title,
-                          location: fallbackLocation,
-                          ...(predictedWorkType ? { workType: predictedWorkType } : {}),
-                          status: 'Wishlist',
-                          notes: `Added from Job Market.\nJob Link: ${job.url}\n\nDescription:\n${stripHtml(job.description)}`
-                        });
-                      }}
-                      className="w-8 h-8 rounded-full border border-[#efefef] bg-white flex items-center justify-center text-[#a5a5a5] hover:text-[#0068f9] hover:border-[#0068f9]/30 hover:bg-blue-50 transition-all shadow-xs cursor-pointer"
-                      title="Add to Wishlist"
-                    >
-                      <Plus size={16} />
-                    </button>
+                      {isCardMenuOpen && (
+                        <div
+                          role="menu"
+                          onClick={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                          }}
+                          className="absolute right-0 top-full mt-1.5 w-44 bg-white border border-[#efefef] rounded-2xl shadow-xl z-50 p-1.5 space-y-0.5 overflow-hidden animate-in fade-in-50 zoom-in-95 duration-150"
+                        >
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              setOpenCardMenuId(null);
+                              const predictedWorkType = predictWorkType(job);
+                              const fallbackLocation = job.candidate_required_location
+                                ? job.candidate_required_location
+                                : (job.parsed_location?.city ? `${job.parsed_location.city}, ${job.parsed_location.country}` : '');
+
+                              onAddToWishlist?.({
+                                company: job.company_name,
+                                position: job.title,
+                                location: fallbackLocation,
+                                ...(predictedWorkType ? { workType: predictedWorkType } : {}),
+                                status: 'Wishlist',
+                                notes: `Added from Job Market.\nJob Link: ${job.url}\n\nDescription:\n${stripHtml(job.description)}`
+                              });
+                            }}
+                            className="w-full flex items-center gap-2.5 px-3 py-2 rounded-[10px] text-[13px] font-medium text-[#121722] hover:bg-[#faf9f7] transition-colors cursor-pointer text-left"
+                          >
+                            <Plus size={14} className="text-[#777c86] shrink-0" />
+                            <span>Add to Wishlist</span>
+                          </button>
+
+                          {onSendToEvaluator && (
+                            <button
+                              type="button"
+                              role="menuitem"
+                              onClick={(e) => {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                setOpenCardMenuId(null);
+                                const cleanDescription = stripHtml(job.description, 12000);
+                                const locationStr = job.candidate_required_location
+                                  ? job.candidate_required_location
+                                  : (job.parsed_location?.city ? `${job.parsed_location.city}, ${job.parsed_location.country}` : '');
+                                const formattedJd = [
+                                  `Job Title: ${job.title}`,
+                                  `Company: ${job.company_name}`,
+                                  locationStr ? `Location: ${locationStr}` : '',
+                                  job.job_type ? `Job Type: ${job.job_type}` : '',
+                                  job.url ? `Job Link: ${job.url}` : '',
+                                  '',
+                                  'Job Description:',
+                                  cleanDescription,
+                                ]
+                                  .filter((line, idx, arr) => !(line === '' && arr[idx - 1] === ''))
+                                  .join('\n');
+
+                                const matchedRole = matchEvaluatorRole(
+                                  {
+                                    title: job.title,
+                                    category: job.category,
+                                    tags: job.tags,
+                                    description: cleanDescription,
+                                  },
+                                  trackingSystem
+                                );
+
+                                onSendToEvaluator({
+                                  jobDescription: formattedJd,
+                                  targetRole: matchedRole,
+                                  jobTitle: job.title,
+                                  companyName: job.company_name,
+                                  jobUrl: job.url,
+                                });
+                              }}
+                              className="w-full flex items-center gap-2.5 px-3 py-2 rounded-[10px] text-[13px] font-medium text-[#121722] hover:bg-[#faf9f7] transition-colors cursor-pointer text-left"
+                            >
+                              <Sparkles size={14} className="text-[#777c86] shrink-0" />
+                              <span>Evaluate Match</span>
+                            </button>
+                          )}
+
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              setOpenCardMenuId(null);
+                              handleOpenShareJob(job);
+                            }}
+                            className="w-full flex items-center gap-2.5 px-3 py-2 rounded-[10px] text-[13px] font-medium text-[#121722] hover:bg-[#faf9f7] transition-colors cursor-pointer text-left"
+                          >
+                            <Share2 size={14} className="text-[#777c86] shrink-0" />
+                            <span>Share</span>
+                          </button>
+                        </div>
+                      )}
+                    </div>
                   </div>
                 </div>
 
@@ -980,15 +1389,148 @@ export function GlobalMarket({ isDemo, onAddToWishlist, trackingSystem = 'indust
             );
           })}
             </div>
-            {processedJobs.length > 9 && (
-              <div className="mt-12 pt-8 pb-6 border-t border-[#efefef] text-center text-[#a5a5a5] text-sm select-none">
-                The end.
+            <div className="flex items-center justify-end gap-3 pt-8 pb-4 mt-8 border-t border-[#efefef]">
+              <div className="text-[#777c86] text-xs sm:text-sm font-medium">
+                <span>{processedJobs.length > 99 ? '99+' : processedJobs.length}</span>
+                <span> results</span>
               </div>
-            )}
+              <button
+                type="button"
+                onClick={handleOpenShareResults}
+                title="Share filtered Job Market results"
+                aria-label="Share Jobs"
+                className="px-2.5 py-1.5 text-[13px] font-semibold text-[#0068f9] hover:text-[#024bb1] hover:underline rounded-md transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+              >
+                Share Jobs
+              </button>
+            </div>
           </div>
         )}
       </div>
-      </div>
+
+      {/* Unified Share Modal */}
+      {shareModal && (
+        <div
+          className="fixed inset-0 z-[120] bg-[#121722]/40 backdrop-blur-[2px] flex items-center justify-center p-4 animate-in fade-in duration-150"
+          onMouseDown={(e) => {
+            shareBackdropMouseDownRef.current = e.target === e.currentTarget;
+          }}
+          onClick={(e) => {
+            if (shareBackdropMouseDownRef.current && e.target === e.currentTarget) {
+              setShareModal(null);
+            }
+            shareBackdropMouseDownRef.current = false;
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="share-market-modal-title"
+            className="bg-white border border-[#efefef] rounded-2xl shadow-2xl w-full max-w-lg p-5 sm:p-6 animate-in zoom-in-95 duration-150"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-3 mb-4">
+              <h3 id="share-market-modal-title" className="text-base font-bold text-[#121722]">
+                {shareModal.title}
+              </h3>
+              <button
+                type="button"
+                aria-label="Close share modal"
+                onClick={() => setShareModal(null)}
+                className="p-1.5 rounded-lg text-[#a5a5a5] hover:text-[#121722] hover:bg-[#faf9f7] transition-colors cursor-pointer"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <div className="space-y-3.5">
+              <div>
+                <label className="block text-xs font-semibold text-[#121722] mb-1.5">
+                  Message & Link
+                </label>
+                <textarea
+                  rows={4}
+                  value={shareModal.message}
+                  onChange={(e) =>
+                    setShareModal((prev) => (prev ? { ...prev, message: e.target.value } : null))
+                  }
+                  className="w-full rounded-xl border border-[#efefef] bg-[#faf9f7] px-3.5 py-2.5 text-sm text-[#121722] leading-relaxed focus:outline-none focus:border-[#0068f9]/40 resize-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-[#121722] mb-1.5">
+                  Quick Link
+                </label>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    readOnly
+                    value={shareModal.url}
+                    onFocus={(e) => e.target.select()}
+                    className="flex-1 min-w-0 h-9 rounded-lg border border-[#efefef] bg-[#faf9f7] px-3 text-xs text-[#777c86] focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => copySharePayload(shareModal.url, 'link')}
+                    className="h-9 px-3 rounded-lg border border-[#efefef] bg-white hover:bg-[#faf9f7] text-xs font-medium text-[#121722] inline-flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
+                  >
+                    {copiedField === 'link' ? (
+                      <>
+                        <Check size={13} className="text-emerald-600" />
+                        <span>Copied</span>
+                      </>
+                    ) : (
+                      <>
+                        <Link2 size={13} className="text-[#777c86]" />
+                        <span>Copy Link</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div className="mt-5 pt-4 border-t border-[#efefef] flex flex-wrap items-center justify-end gap-2">
+              {typeof navigator !== 'undefined' && typeof navigator.share === 'function' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigator
+                      .share({
+                        title: shareModal.title,
+                        text: shareModal.message,
+                        url: shareModal.url,
+                      })
+                      .catch(() => {});
+                  }}
+                  className="h-9 px-3.5 rounded-lg border border-[#efefef] bg-white hover:bg-[#faf9f7] text-xs font-semibold text-[#121722] inline-flex items-center gap-1.5 transition-colors cursor-pointer mr-auto"
+                >
+                  <Share2 size={13} className="text-[#777c86]" />
+                  <span>Share via...</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => copySharePayload(shareModal.message, 'all')}
+                className="h-9 px-4 rounded-lg bg-[#0068f9] hover:bg-[#024bb1] text-white text-xs font-semibold inline-flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer"
+              >
+                {copiedField === 'all' ? (
+                  <>
+                    <Check size={14} />
+                    <span>Copied Message & Link</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy size={14} />
+                    <span>Copy Message & Link</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

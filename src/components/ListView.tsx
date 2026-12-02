@@ -32,10 +32,17 @@ function StatusDropdown({ status, onChange, trackingSystem = 'industry', onOpenC
   const [open, setOpen] = useState(false);
   const [menuAlign, setMenuAlign] = useState<DropdownAlign>('start');
   const ref = useRef<HTMLDivElement>(null);
+  const onOpenChangeRef = useRef(onOpenChange);
+  onOpenChangeRef.current = onOpenChange;
+  const hasMountedRef = useRef(false);
 
   useEffect(() => {
-    onOpenChange?.(open);
-  }, [open, onOpenChange]);
+    if (!hasMountedRef.current) {
+      hasMountedRef.current = true;
+      return;
+    }
+    onOpenChangeRef.current?.(open);
+  }, [open]);
 
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
@@ -224,10 +231,17 @@ function ActionDropdown({ onEdit, onDelete, onOpenChange }: { onEdit: () => void
   const [open, setOpen] = useState(false);
   const [menuAlign, setMenuAlign] = useState<DropdownAlign>('end');
   const ref = useRef<HTMLDivElement>(null);
+  const onOpenChangeRef = useRef(onOpenChange);
+  onOpenChangeRef.current = onOpenChange;
+  const hasMountedRef = useRef(false);
 
   useEffect(() => {
-    onOpenChange?.(open);
-  }, [open, onOpenChange]);
+    if (!hasMountedRef.current) {
+      hasMountedRef.current = true;
+      return;
+    }
+    onOpenChangeRef.current?.(open);
+  }, [open]);
 
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
@@ -333,8 +347,8 @@ export function ListView({ applications, onEdit, onStatusChange, onDelete, track
     appliedDate: 120,
     nextInterview: 140,
     notes: 250,
-    status: 165,
-    actions: 80
+    status: 136,
+    actions: 68
   });
 
   const [resizingCol, setResizingCol] = useState<string | null>(null);
@@ -412,7 +426,7 @@ export function ListView({ applications, onEdit, onStatusChange, onDelete, track
       <div
         ref={scrollContainerRef}
         onScroll={updateScrollShadow}
-        className="overflow-auto flex-1 min-h-0 scrollbar-thin outline-none focus:outline-none overscroll-x-contain"
+        className="overflow-auto flex-1 min-h-0 scrollbar-thin outline-none focus:outline-none overscroll-contain"
       >
         <table
           className="w-full text-left border-separate border-spacing-0 outline-none focus:outline-none table-fixed"
@@ -447,8 +461,10 @@ export function ListView({ applications, onEdit, onStatusChange, onDelete, track
                 <div className="absolute right-0 top-0 h-full w-2 cursor-col-resize hover:bg-[#0068f9] transition-colors z-20 hover:bg-opacity-50" onMouseDown={(e) => handleMouseDown(e, 'notes')} />
               </th>
               <th
-                className={`sticky top-0 z-30 bg-[#faf9f7] border-b border-l border-[#efefef] px-4 py-3.5 text-xs font-semibold text-[#777c86] whitespace-nowrap cursor-pointer group hover:bg-[#f2f1ee] transition-colors select-none outline-none focus:outline-none ring-0 focus:ring-0 ${
-                  showPinnedShadow ? 'shadow-[-6px_0_12px_-8px_rgba(18,23,34,0.16)]' : ''
+                className={`sticky top-0 z-30 bg-[#faf9f7] border-b border-[#efefef] pl-4 pr-2 py-3.5 text-xs font-semibold text-[#777c86] whitespace-nowrap cursor-pointer group hover:bg-[#f2f1ee] transition-colors select-none outline-none focus:outline-none ring-0 focus:ring-0 ${
+                  showPinnedShadow
+                    ? "before:content-[''] before:pointer-events-none before:absolute before:inset-y-0 before:-left-4 before:w-4 before:bg-gradient-to-r before:from-transparent before:to-[#121722]/[0.06]"
+                    : ''
                 }`}
                 style={{ width: colWidths.status, right: colWidths.actions }}
                 onClick={() => requestSort('status')}
@@ -458,7 +474,7 @@ export function ListView({ applications, onEdit, onStatusChange, onDelete, track
                 <div className="absolute right-0 top-0 h-full w-2 cursor-col-resize hover:bg-[#0068f9] transition-colors z-20 group-hover:bg-[#efefef]" onMouseDown={(e) => handleMouseDown(e, 'status')} />
               </th>
               <th
-                className="sticky top-0 right-0 z-30 bg-[#faf9f7] border-b border-[#efefef] px-4 py-3.5 text-xs font-semibold text-[#777c86] whitespace-nowrap text-right"
+                className="sticky top-0 right-0 z-30 bg-[#faf9f7] border-b border-[#efefef] pl-1.5 pr-4 py-3.5 text-xs font-semibold text-[#777c86] whitespace-nowrap text-right"
                 style={{ width: colWidths.actions }}
               >
                 Actions
@@ -526,9 +542,13 @@ export function ListView({ applications, onEdit, onStatusChange, onDelete, track
                     <TruncatedNotes text={app.notes || ''} />
                   </td>
                   <td
-                    className={`sticky border-b border-l border-[#efefef] px-4 py-4 transition-colors ${pinnedBgClass} ${
+                    className={`sticky border-b border-[#efefef] pl-4 pr-2 py-4 transition-colors ${pinnedBgClass} ${
                       isStatusMenuOpen ? 'z-40' : 'z-10'
-                    } ${showPinnedShadow ? 'shadow-[-6px_0_12px_-8px_rgba(18,23,34,0.16)]' : ''}`}
+                    } ${
+                      showPinnedShadow
+                        ? "before:content-[''] before:pointer-events-none before:absolute before:inset-y-0 before:-left-4 before:w-4 before:bg-gradient-to-r before:from-transparent before:to-[#121722]/[0.06]"
+                        : ''
+                    }`}
                     style={{ width: colWidths.status, right: colWidths.actions }}
                   >
                     <StatusDropdown 
@@ -537,14 +557,16 @@ export function ListView({ applications, onEdit, onStatusChange, onDelete, track
                       trackingSystem={trackingSystem}
                       onOpenChange={(isOpen) => {
                         setOpenMenuCell((prev) => {
-                          if (isOpen) return { id: app.id, col: 'status' };
+                          if (isOpen) {
+                            return prev?.id === app.id && prev?.col === 'status' ? prev : { id: app.id, col: 'status' };
+                          }
                           return prev?.id === app.id && prev?.col === 'status' ? null : prev;
                         });
                       }}
                     />
                   </td>
                   <td
-                    className={`sticky right-0 border-b border-[#efefef] px-4 py-4 text-right transition-colors ${pinnedBgClass} ${
+                    className={`sticky right-0 border-b border-[#efefef] pl-1.5 pr-4 py-4 text-right transition-colors ${pinnedBgClass} ${
                       isActionsMenuOpen ? 'z-40' : 'z-10'
                     }`}
                     style={{ width: colWidths.actions }}
@@ -554,7 +576,9 @@ export function ListView({ applications, onEdit, onStatusChange, onDelete, track
                       onDelete={() => onDelete(app.id)}
                       onOpenChange={(isOpen) => {
                         setOpenMenuCell((prev) => {
-                          if (isOpen) return { id: app.id, col: 'actions' };
+                          if (isOpen) {
+                            return prev?.id === app.id && prev?.col === 'actions' ? prev : { id: app.id, col: 'actions' };
+                          }
                           return prev?.id === app.id && prev?.col === 'actions' ? null : prev;
                         });
                       }}

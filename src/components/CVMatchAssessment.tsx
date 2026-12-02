@@ -11,6 +11,7 @@ import {
 } from '../db/resumes';
 import { auth } from '../lib/firebase';
 import { getAccountScopeId } from '../lib/accountStorage';
+import { PendingEvaluatorTransfer } from '../lib/evaluatorRoleMatcher';
 import AgentAvatar from './AgentAvatar';
 import PersonaOrbCarousel, { TECH_ROLES } from './PersonaOrbCarousel';
 import { InlineLoader } from 'generative-loaders';
@@ -67,9 +68,10 @@ interface CVMatchAssessmentProps {
   onAddToWishlist?: (appData: Partial<JobApplication>) => void;
   onViewHistory?: () => void;
   setNestedBreadcrumb?: (crumb: {label: string, onBack: () => void} | null) => void;
+  pendingTransfer?: PendingEvaluatorTransfer | null;
 }
 
-export function CVMatchAssessment({ applications, isDemo = false, onAddToWishlist, onViewHistory, setNestedBreadcrumb, trackingSystem = 'industry' }: CVMatchAssessmentProps & { trackingSystem?: 'industry' | 'academic' }) {
+export function CVMatchAssessment({ applications, isDemo = false, onAddToWishlist, onViewHistory, setNestedBreadcrumb, pendingTransfer = null, trackingSystem = 'industry' }: CVMatchAssessmentProps & { trackingSystem?: 'industry' | 'academic' }) {
   const accountScope = getAccountScopeId(auth.currentUser, isDemo);
   const [isNormsModalOpen, setIsNormsModalOpen] = useState(false);
 
@@ -331,6 +333,80 @@ export function CVMatchAssessment({ applications, isDemo = false, onAddToWishlis
 
   const [result, setResult] = useState<MatchResult | null>(null);
 
+  // Track pending transfer from Job Market so CV upload can trigger immediate evaluation
+  const lastHandledTransferSeqRef = useRef<number | null>(null);
+  const [awaitingCvTransfer, setAwaitingCvTransfer] = useState<{
+    jobTitle: string;
+    companyName: string;
+    targetRole: string;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!pendingTransfer || lastHandledTransferSeqRef.current === pendingTransfer.seq) {
+      return;
+    }
+    const transferSeq = pendingTransfer.seq;
+    lastHandledTransferSeqRef.current = transferSeq;
+
+    const processTransfer = async () => {
+      setResult(null);
+      setActiveEvaluationId(null);
+      setCoverLetterText(null);
+      setInterviewGuideText(null);
+      setTailoredResume(null);
+      setTargetRole(pendingTransfer.targetRole);
+      setJdSource('custom');
+      setSelectedAppId('');
+      setJobDescription(pendingTransfer.jobDescription);
+
+      let effectiveResume = storedResume;
+      if (!effectiveResume && !cvText.trim() && !cvFile && !isDemo) {
+        const uid = auth.currentUser?.uid;
+        if (uid) {
+          effectiveResume = await getUserResume(uid).catch(() => null);
+          if (lastHandledTransferSeqRef.current !== transferSeq) return;
+          if (effectiveResume) {
+            setStoredResume(effectiveResume);
+            if (effectiveResume.cvText) {
+              setCvText(effectiveResume.cvText);
+            }
+          }
+        }
+      }
+
+      if (lastHandledTransferSeqRef.current !== transferSeq) return;
+
+      const effectiveCvText =
+        cvText.trim() ||
+        effectiveResume?.cvText?.trim() ||
+        (isDemo ? 'Senior Frontend Engineer with 5+ years experience in React, TypeScript, and modern CSS architecture.' : '');
+      const effectivePdfBase64 = effectiveResume?.pdfBase64 || '';
+      const hasCv = Boolean(effectiveCvText || cvFile || effectivePdfBase64);
+
+      if (hasCv) {
+        setAwaitingCvTransfer(null);
+        setCurrentStep(3);
+        toast.info(`Evaluating "${pendingTransfer.jobTitle}" with ${pendingTransfer.targetRole}...`);
+        await handleAnalyzeMatch({
+          roleOverride: pendingTransfer.targetRole,
+          jdOverride: pendingTransfer.jobDescription,
+          cvTextOverride: effectiveCvText,
+          pdfBase64Override: effectivePdfBase64,
+        });
+      } else {
+        setAwaitingCvTransfer({
+          jobTitle: pendingTransfer.jobTitle,
+          companyName: pendingTransfer.companyName,
+          targetRole: pendingTransfer.targetRole,
+        });
+        setCurrentStep(2);
+        toast.info('Please upload your CV to begin evaluating this role.');
+      }
+    };
+
+    processTransfer();
+  }, [pendingTransfer]);
+
   useEffect(() => {
     if (setNestedBreadcrumb) {
       if (result) {
@@ -338,6 +414,7 @@ export function CVMatchAssessment({ applications, isDemo = false, onAddToWishlis
           label: 'Match Analysis',
           onBack: () => {
             setResult(null);
+            setAwaitingCvTransfer(null);
             setTargetRole('All-round Evaluator');
             setJobDescription('');
             setCurrentStep(1);
@@ -372,7 +449,10 @@ export function CVMatchAssessment({ applications, isDemo = false, onAddToWishlis
   // Track explicit user request so background auto-generation never pops open the modal
   const userRequestedOpenInterviewPrepRef = useRef(false);
 
-  const handleGenerateInterviewGuide = async (openModal: boolean = true) => {
+  const handleGenerateInterviewGuide = async (
+    openModal: boolean = true,
+    overrides?: { roleOverride?: string; jdOverride?: string; cvTextOverride?: string; pdfBase64Override?: string; resultOverride?: MatchResult }
+  ) => {
     if (openModal) {
       userRequestedOpenInterviewPrepRef.current = true;
     }
@@ -392,17 +472,20 @@ export function CVMatchAssessment({ applications, isDemo = false, onAddToWishlis
       return;
     }
 
-    if (!result) return;
+    const effectiveResult = overrides?.resultOverride ?? result;
+    const effectiveRole = overrides?.roleOverride ?? targetRole;
+    const effectiveJd = overrides?.jdOverride ?? jobDescription;
+    if (!effectiveResult) return;
     setIsGeneratingInterviewGuide(true);
     if (openModal) {
       toast.loading('Generating tailored interview strategy guide...', { id: 'interview-prep-load' });
     }
     try {
-      const effectiveCvText = cvText.trim() || storedResume?.cvText.trim() || '';
-      let pdfBase64 = '';
-      if (cvFile && !effectiveCvText) {
+      const effectiveCvText = overrides?.cvTextOverride ?? (cvText.trim() || storedResume?.cvText.trim() || '');
+      let pdfBase64 = overrides?.pdfBase64Override ?? '';
+      if (!pdfBase64 && cvFile && !effectiveCvText) {
         pdfBase64 = await fileToBase64(cvFile).catch(() => '');
-      } else if (!cvFile && !effectiveCvText && storedResume?.pdfBase64) {
+      } else if (!pdfBase64 && !cvFile && !effectiveCvText && storedResume?.pdfBase64) {
         pdfBase64 = storedResume.pdfBase64;
       }
       
@@ -410,14 +493,14 @@ export function CVMatchAssessment({ applications, isDemo = false, onAddToWishlis
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          targetRole,
+          targetRole: effectiveRole,
           cvText: effectiveCvText,
           pdfBase64,
-          jobDescription,
+          jobDescription: effectiveJd,
           trackingSystem,
-          strengths: result.strengths,
-          gaps: result.gaps,
-          companyName: result.company_name
+          strengths: effectiveResult.strengths,
+          gaps: effectiveResult.gaps,
+          companyName: effectiveResult.company_name
         })
       });
 
@@ -713,6 +796,20 @@ export function CVMatchAssessment({ applications, isDemo = false, onAddToWishlis
     } finally {
       setIsExtractingPdf(false);
     }
+
+    if (awaitingCvTransfer && (extractedText.trim() || base64)) {
+      const pendingJobTitle = awaitingCvTransfer.jobTitle;
+      const pendingRole = awaitingCvTransfer.targetRole || targetRole;
+      setAwaitingCvTransfer(null);
+      setCurrentStep(3);
+      toast.info(`CV uploaded! Starting evaluation for "${pendingJobTitle}"...`);
+      await handleAnalyzeMatch({
+        roleOverride: pendingRole,
+        jdOverride: jobDescription,
+        cvTextOverride: extractedText.trim(),
+        pdfBase64Override: base64,
+      });
+    }
   };
 
   const handleRemoveCvFile = async (e?: React.MouseEvent) => {
@@ -773,7 +870,15 @@ ${app.notes || 'No extra description provided.'}`;
   };
 
   // Submit AI Match Request
-  const handleAnalyzeMatch = async () => {
+  const handleAnalyzeMatch = async (overrides?: {
+    roleOverride?: string;
+    jdOverride?: string;
+    cvTextOverride?: string;
+    pdfBase64Override?: string;
+  }) => {
+    const effectiveRole = overrides?.roleOverride ?? targetRole;
+    const effectiveJd = overrides?.jdOverride ?? jobDescription;
+
     if (isDemo) {
       setIsLoading(true);
       setTimeout(() => {
@@ -781,16 +886,21 @@ ${app.notes || 'No extra description provided.'}`;
         setResult(DEMO_RESULT);
         toast.success('Demo Mode: Simulated AI match evaluation generated!');
         // Pre-fetch resume-grounded interview prep in background without opening modal
-        handleGenerateInterviewGuide(false);
+        handleGenerateInterviewGuide(false, {
+          roleOverride: effectiveRole,
+          jdOverride: effectiveJd,
+          resultOverride: DEMO_RESULT,
+        });
       }, 1200);
       return;
     }
-    if (!jobDescription.trim()) {
+    if (!effectiveJd.trim()) {
       toast.error('Please provide or select a Job Description.');
       return;
     }
-    const effectiveCvText = cvText.trim() || storedResume?.cvText.trim() || '';
-    if (!effectiveCvText && !cvFile) {
+    const effectiveCvText = overrides?.cvTextOverride ?? (cvText.trim() || storedResume?.cvText.trim() || '');
+    const hasOverridePdf = Boolean(overrides?.pdfBase64Override);
+    if (!effectiveCvText && !cvFile && !hasOverridePdf && !storedResume?.pdfBase64) {
       toast.error('Please upload or paste your CV text.');
       return;
     }
@@ -798,10 +908,10 @@ ${app.notes || 'No extra description provided.'}`;
     setIsLoading(true);
 
     try {
-      let pdfBase64 = '';
-      if (cvFile && !effectiveCvText) {
+      let pdfBase64 = overrides?.pdfBase64Override ?? '';
+      if (!pdfBase64 && cvFile && !effectiveCvText) {
         pdfBase64 = await fileToBase64(cvFile).catch(() => '');
-      } else if (!cvFile && !effectiveCvText && storedResume?.pdfBase64) {
+      } else if (!pdfBase64 && !cvFile && !effectiveCvText && storedResume?.pdfBase64) {
         pdfBase64 = storedResume.pdfBase64;
       }
 
@@ -809,10 +919,10 @@ ${app.notes || 'No extra description provided.'}`;
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          targetRole,
+          targetRole: effectiveRole,
           cvText: effectiveCvText,
           pdfBase64,
-          jobDescription,
+          jobDescription: effectiveJd,
           trackingSystem
         })
       });
@@ -827,13 +937,19 @@ ${app.notes || 'No extra description provided.'}`;
       toast.success('CV Match analysis completed!');
       
       // Auto-generate resume-grounded interview prep in background without opening modal
-      handleGenerateInterviewGuide(false);
+      handleGenerateInterviewGuide(false, {
+        roleOverride: effectiveRole,
+        jdOverride: effectiveJd,
+        cvTextOverride: effectiveCvText,
+        pdfBase64Override: pdfBase64,
+        resultOverride: data,
+      });
 
       try {
         const created = await addEvaluation({
           userId: auth.currentUser?.uid || 'guest',
-          role: targetRole,
-          jobDescription,
+          role: effectiveRole,
+          jobDescription: effectiveJd,
           trackingSystem,
           result: data
         });
@@ -918,6 +1034,7 @@ ${app.notes || 'No extra description provided.'}`;
                 type="button"
                 onClick={() => {
                   setResult(null);
+                  setAwaitingCvTransfer(null);
                   setTargetRole('All-round Evaluator');
                   setCurrentStep(1);
                   setActiveEvaluationId(null);
@@ -1280,6 +1397,21 @@ ${app.notes || 'No extra description provided.'}`;
                     </div>
                   </div>
 
+                  {awaitingCvTransfer && (
+                    <div className="mt-3 rounded-xl border border-[#0068f9]/20 bg-[#f4f8ff] px-3.5 py-2.5 flex items-start gap-2.5 text-xs text-[#121722] shrink-0">
+                      <Info size={15} className="text-[#0068f9] shrink-0 mt-0.5" />
+                      <div className="min-w-0">
+                        <p className="font-semibold">
+                          Upload your CV to evaluate <span className="text-[#0068f9]">{awaitingCvTransfer.jobTitle}</span>
+                          {awaitingCvTransfer.companyName ? ` at ${awaitingCvTransfer.companyName}` : ''}
+                        </p>
+                        <p className="text-[#777c86] mt-0.5">
+                          Selected evaluator: <span className="font-medium text-[#121722]">{awaitingCvTransfer.targetRole}</span>. Upload a PDF or paste your CV text below to begin evaluation automatically.
+                        </p>
+                      </div>
+                    </div>
+                  )}
+
                   {cvInputMode === 'upload' ? (
                     <div className="flex-1 flex flex-col justify-center my-2 min-h-0">
                       <div
@@ -1403,11 +1535,19 @@ ${app.notes || 'No extra description provided.'}`;
 
                   <button
                     type="button"
-                    onClick={() => setCurrentStep(3)}
+                    onClick={() => {
+                      if (awaitingCvTransfer) {
+                        setAwaitingCvTransfer(null);
+                        setCurrentStep(3);
+                        handleAnalyzeMatch();
+                      } else {
+                        setCurrentStep(3);
+                      }
+                    }}
                     disabled={!validateStep(2)}
                     className="h-[38px] flex-1 sm:flex-initial sm:w-[260px] px-5 rounded-lg bg-[#0068f9] hover:bg-[#024bb1] text-white font-medium text-[13px] shadow-2xs transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
                   >
-                    <span className="truncate">Continue to Job Description</span>
+                    <span className="truncate">{awaitingCvTransfer ? 'Begin Evaluation' : 'Continue to Job Description'}</span>
                   </button>
                 </div>
               </div>

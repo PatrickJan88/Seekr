@@ -216,8 +216,8 @@ export function Kanban({
   const displayStatuses = activeTab === 'wishlist' ? WISHLIST_STATUSES : activeTab === 'active' ? ACTIVE_STATUSES : INACTIVE_STATUSES;
 
   return (
-    <div className="relative w-full flex-1 flex flex-col min-h-[500px]">
-      <div className="bg-white p-4 sm:p-6 rounded-2xl border border-[#efefef] shadow-2xs w-full flex-1 min-h-[500px] flex flex-col relative overflow-hidden gap-4">
+    <div className="relative w-full flex-1 flex flex-col min-h-0">
+      <div className="bg-white p-4 sm:p-6 rounded-2xl border border-[#efefef] shadow-2xs w-full flex-1 min-h-0 flex flex-col relative overflow-hidden gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2 max-w-full">
           <SlidingTabs<'active' | 'inactive' | 'wishlist'>

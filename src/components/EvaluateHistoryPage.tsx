@@ -17,8 +17,7 @@ import {
   Printer, 
   ExternalLink,
   ChevronRight,
-  Info,
-  Search
+  Info
 } from 'lucide-react';
 import { auth } from '../lib/firebase';
 import { getAccountScopeId } from '../lib/accountStorage';
@@ -32,6 +31,7 @@ import { ResumeTemplateStudio } from './ResumeTemplateStudio';
 import { toast } from 'sonner';
 import { NoDataState } from './NoDataState';
 import { SlidingTabs } from './ui/sliding-tabs';
+import { ExpandableSearchInput } from './ui/ExpandableSearchInput';
 
 interface EvaluateHistoryPageProps {
   onBack: () => void;
@@ -557,19 +557,12 @@ export function EvaluateHistoryPage({ onBack, applications = [], onAddToWishlist
               </div>
 
               {/* Middle & Right: Search Box, Counter */}
-              <div className="flex flex-wrap items-center gap-3 w-full lg:w-auto">
-                <div className="relative flex-1 min-w-[160px] max-w-full sm:max-w-sm flex items-center">
-                  <div className="relative w-full">
-                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-[#a5a5a5]" size={15} />
-                    <input
-                      type="text"
-                      placeholder="Search evaluations..."
-                      value={searchQuery}
-                      onChange={(e) => setSearchQuery(e.target.value)}
-                      className="w-full pl-9 pr-4 h-[38px] bg-white border border-[#efefef] rounded-lg text-[13px] font-medium focus:outline-none focus:ring-2 focus:ring-[#0068f9] transition-all shadow-2xs hover:bg-[#faf9f7] truncate placeholder:font-normal placeholder:text-[#a5a5a5]"
-                    />
-                  </div>
-                </div>
+              <div className="flex items-center justify-end gap-3 w-full lg:w-auto ml-auto shrink-0">
+                <ExpandableSearchInput
+                  value={searchQuery}
+                  onChange={setSearchQuery}
+                  placeholder="Search evaluations..."
+                />
 
                 <div className="text-[#777c86] text-xs sm:text-sm whitespace-nowrap font-medium hidden sm:inline">
                   {evaluations.filter(ev => {

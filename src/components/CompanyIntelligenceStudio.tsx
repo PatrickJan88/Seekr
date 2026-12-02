@@ -2,7 +2,6 @@ import React, { useState, useEffect, useRef } from 'react';
 import { 
   Building2, 
   Globe, 
-  Search, 
   Sparkles, 
   Loader2, 
   Check, 
@@ -26,6 +25,7 @@ import {
   Star
 } from 'lucide-react';
 import { SlidingTabs } from './ui/sliding-tabs';
+import { ExpandableSearchInput } from './ui/ExpandableSearchInput';
 import { CompanyTeardownData, JobApplication } from '../types';
 import { HeadcountTrendChart } from './HeadcountTrendChart';
 import { NoDataState } from './NoDataState';
@@ -856,14 +856,12 @@ export const CompanyIntelligenceStudio: React.FC<CompanyIntelligenceStudioProps>
               </button>
             </div>
           ) : (
-            <div className="relative w-full md:w-72">
-              <Search className="w-3.5 h-3.5 text-[#a5a5a5] absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
+            <div className="self-end md:self-auto shrink-0">
+              <ExpandableSearchInput
                 value={historySearch}
-                onChange={(e) => setHistorySearch(e.target.value)}
-                placeholder={'Search company...'}
-                className="w-full pl-8 pr-3 h-[38px] text-[13px] bg-[#faf9f7] border border-[#efefef] rounded-lg text-[#121722] focus:outline-none focus:ring-1 focus:ring-blue-500 font-medium"
+                onChange={setHistorySearch}
+                placeholder="Search company..."
+                inputBgClassName="bg-[#faf9f7]"
               />
             </div>
           )}

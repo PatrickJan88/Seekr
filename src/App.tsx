@@ -13,6 +13,7 @@ import { Footer } from './components/Footer';
 import { Github, Linkedin, Info } from 'lucide-react';
 
 import { purgeAllGuestAndLegacyData } from './lib/accountStorage';
+import { parseSharedMarketFromUrl, persistPendingSharedMarket } from './lib/marketShare';
 
 const checkIsDemo = () => {
   if (typeof window === 'undefined') return false;
@@ -54,6 +55,11 @@ export default function App() {
   );
   const [isLoggingIn, setIsLoggingIn] = useState(false);
   const [loading, setLoading] = useState(!isDemo);
+  const [sharedMarketTarget] = useState(() => parseSharedMarketFromUrl());
+
+  useEffect(() => {
+    persistPendingSharedMarket();
+  }, []);
 
   useEffect(() => {
     if (isDemo) {
@@ -146,7 +152,15 @@ export default function App() {
         <div className="flex-grow flex items-center justify-center p-6">
           <div className="bg-white p-8 rounded-2xl shadow-2xs max-w-md w-full text-center border border-[#efefef]">
             <img src="/assets/seekr%20logo%201.webp" alt="Seekr Logo" className="h-10 mx-auto mb-4" />
-            <p className="text-[#777c86] font-medium mb-8 text-sm">Track, evaluate, and land your next tech or academic role.</p>
+            <p className="text-[#777c86] font-medium mb-6 text-sm">Track, evaluate, and land your next tech or academic role.</p>
+
+            {sharedMarketTarget && (
+              <div className="mb-6 px-3.5 py-2.5 rounded-xl bg-[#f5f9ff] border border-[#0068f9]/20 text-xs text-[#121722] leading-relaxed">
+                {sharedMarketTarget.jobTitle && sharedMarketTarget.companyName
+                  ? `Sign in to view "${sharedMarketTarget.jobTitle}" at ${sharedMarketTarget.companyName} in Job Market.`
+                  : 'Sign in to view the shared opportunities in Seekr Job Market.'}
+              </div>
+            )}
             
             <div className="space-y-3">
               <button onClick={handleLogin} disabled={isLoggingIn} className="w-full flex items-center justify-center gap-3 bg-[#0068f9] hover:bg-[#024bb1] text-white font-medium py-3 px-6 rounded-lg transition-all shadow-2xs cursor-pointer">
