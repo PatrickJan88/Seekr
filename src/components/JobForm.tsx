@@ -775,16 +775,16 @@ export function JobForm({ initialData, onSave, onCancel, onDelete, isDemo = fals
         )}
         <form id="job-form" onSubmit={handleSubmit} className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
+            <div className="min-w-0">
               <label className="block text-xs font-semibold text-[#121722] mb-1.5">{trackingSystem === 'academic' ? 'Institution / University' : 'Company'} *</label>
               <input type="text" name="company" value={formData.company || ''} onChange={handleChange} className="w-full h-[38px] px-3.5 border border-[#efefef] rounded-lg bg-[#faf9f7] focus:border-[#0068f9] focus:ring-1 focus:ring-[#0068f9] outline-none transition-all text-[13px] text-[#121722]" />
             </div>
-            <div>
+            <div className="min-w-0">
               <label className="block text-xs font-semibold text-[#121722] mb-1.5">{trackingSystem === 'academic' ? 'Academic Title / Position' : 'Position'} *</label>
               <input type="text" name="position" value={formData.position || ''} onChange={handleChange} className="w-full h-[38px] px-3.5 border border-[#efefef] rounded-lg bg-[#faf9f7] focus:border-[#0068f9] focus:ring-1 focus:ring-[#0068f9] outline-none transition-all text-[13px] text-[#121722]" />
             </div>
             {/* 2-Level Location Selection */}
-            <div className="sm:col-span-2 space-y-1">
+            <div className="sm:col-span-2 min-w-0 space-y-1">
               <label className="block text-xs font-semibold text-[#121722] mb-1.5">Location</label>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {/* Level 1: Country Dropdown */}
@@ -820,7 +820,7 @@ export function JobForm({ initialData, onSave, onCancel, onDelete, isDemo = fals
                 </div>
               )}
             </div>
-            <div>
+            <div className="min-w-0">
               <label className="block text-xs font-semibold text-[#121722] mb-1.5">Work type</label>
               <SearchableSelect
                 value={formData.workType || ''}
@@ -835,7 +835,7 @@ export function JobForm({ initialData, onSave, onCancel, onDelete, isDemo = fals
                 clearable={false}
               />
             </div>
-            <div>
+            <div className="min-w-0">
               <label className="block text-xs font-semibold text-[#121722] mb-1.5">Status</label>
               <SearchableSelect
                 value={formData.status || 'Applied'}
@@ -846,22 +846,28 @@ export function JobForm({ initialData, onSave, onCancel, onDelete, isDemo = fals
                 clearable={false}
               />
             </div>
-            <div>
+            <div className="min-w-0 overflow-hidden">
               <label className="block text-xs font-semibold text-[#121722] mb-1.5">Applied Date</label>
-              <input type="date" name="appliedDate" value={formData.appliedDate?.split('T')[0] || ''} onChange={handleChange} className="w-full h-[38px] px-3.5 border border-[#efefef] rounded-lg bg-[#faf9f7] focus:border-[#0068f9] focus:ring-1 focus:ring-[#0068f9] outline-none transition-all text-[13px] text-[#121722]" />
+              <input
+                type="date"
+                name="appliedDate"
+                value={formData.appliedDate?.split('T')[0] || ''}
+                onChange={handleChange}
+                className="seekr-date-input w-full min-w-0 max-w-full h-[38px] px-3.5 border border-[#efefef] rounded-lg bg-[#faf9f7] outline-none focus:outline-none focus-visible:outline-none focus:ring-0 transition-all text-[13px] text-[#121722] [color-scheme:light]"
+              />
             </div>
-            <div>
+            <div className="min-w-0 overflow-hidden">
               <label className="block text-xs font-semibold text-[#121722] mb-1.5">Next Interview</label>
-              <div className="relative flex items-center">
+              <div className="relative flex items-center w-full min-w-0">
                 <input
                   type="datetime-local"
                   name="nextInterviewDate"
                   value={formData.nextInterviewDate?.slice(0, 16) || ''}
                   onChange={handleChange}
-                  className={`w-full h-[38px] px-3.5 border rounded-lg bg-[#faf9f7] focus:ring-1 outline-none transition-all text-[13px] text-[#121722] [color-scheme:light] ${
+                  className={`seekr-date-input w-full min-w-0 max-w-full h-[38px] pl-3.5 ${formData.nextInterviewDate ? 'pr-[54px]' : 'pr-3.5'} border rounded-lg bg-[#faf9f7] outline-none focus:outline-none focus-visible:outline-none focus:ring-0 transition-all text-[13px] text-[#121722] [color-scheme:light] ${
                     isPastInterview
-                      ? 'border-amber-400 focus:border-amber-500 focus:ring-amber-200'
-                      : 'border-[#efefef] focus:border-[#0068f9] focus:ring-[#0068f9]'
+                      ? 'border-amber-400'
+                      : 'border-[#efefef]'
                   }`}
                 />
                 {formData.nextInterviewDate && (
@@ -876,16 +882,17 @@ export function JobForm({ initialData, onSave, onCancel, onDelete, isDemo = fals
                         customReminderEndDate: ''
                       }));
                     }}
-                    className="absolute right-[30px] p-0.5 text-[#a5a5a5] hover:text-[#121722] hover:bg-[#eaeaea] rounded-[4px] transition-colors cursor-pointer z-10"
+                    className="absolute right-2.5 p-1.5 text-[#a5a5a5] hover:text-[#121722] hover:bg-[#eaeaea] rounded-md transition-colors cursor-pointer z-10"
                     title="Clear next interview time"
+                    aria-label="Clear next interview time"
                   >
-                    <X size={12} />
+                    <X size={13} />
                   </button>
                 )}
               </div>
               {isPastInterview && <p className="text-[10px] text-amber-600 mt-1">This time is in the past. Reminders cannot be set.</p>}
             </div>
-            <div className="flex flex-col justify-end">
+            <div className="min-w-0 flex flex-col justify-end">
               <label className="block text-xs font-semibold text-[#121722] mb-1.5">Reminder</label>
               <SearchableSelect
                 value={(formData.nextInterviewDate && !isPastInterview) ? (formData.reminder || 'none') : 'none'}
@@ -905,15 +912,15 @@ export function JobForm({ initialData, onSave, onCancel, onDelete, isDemo = fals
                 placeholder="Select reminder..."
               />
               {formData.reminder === 'custom' && (
-                <div className="mt-2 flex items-center gap-2">
-                  <input type="date" name="customReminderDate" value={formData.customReminderDate?.split('T')[0] || ''} onChange={handleChange} className="w-full h-[38px] px-3.5 border border-[#efefef] rounded-lg bg-[#faf9f7] focus:border-[#0068f9] focus:ring-1 focus:ring-[#0068f9] outline-none transition-all text-[13px] text-[#121722]" placeholder="Start Date" />
-                  <span className="text-[#777c86] text-[13px]">to</span>
-                  <input type="date" name="customReminderEndDate" value={formData.customReminderEndDate?.split('T')[0] || ''} onChange={handleChange} className="w-full h-[38px] px-3.5 border border-[#efefef] rounded-lg bg-[#faf9f7] focus:border-[#0068f9] focus:ring-1 focus:ring-[#0068f9] outline-none transition-all text-[13px] text-[#121722]" placeholder="End Date" />
+                <div className="mt-2 flex items-center gap-2 min-w-0">
+                  <input type="date" name="customReminderDate" value={formData.customReminderDate?.split('T')[0] || ''} onChange={handleChange} className="seekr-date-input flex-1 min-w-0 max-w-full h-[38px] px-3.5 border border-[#efefef] rounded-lg bg-[#faf9f7] focus:border-[#0068f9] focus:ring-1 focus:ring-[#0068f9] outline-none transition-all text-[13px] text-[#121722] [color-scheme:light]" placeholder="Start Date" />
+                  <span className="text-[#777c86] text-[13px] shrink-0">to</span>
+                  <input type="date" name="customReminderEndDate" value={formData.customReminderEndDate?.split('T')[0] || ''} onChange={handleChange} className="seekr-date-input flex-1 min-w-0 max-w-full h-[38px] px-3.5 border border-[#efefef] rounded-lg bg-[#faf9f7] focus:border-[#0068f9] focus:ring-1 focus:ring-[#0068f9] outline-none transition-all text-[13px] text-[#121722] [color-scheme:light]" placeholder="End Date" />
                 </div>
               )}
             </div>
 
-            <div>
+            <div className="min-w-0">
               <label className="block text-xs font-semibold text-[#121722] mb-1.5">Contact Email</label>
               <input type="email" name="contactEmail" value={formData.contactEmail || ''} onChange={handleChange} className="w-full h-[38px] px-3.5 border border-[#efefef] rounded-lg bg-[#faf9f7] focus:border-[#0068f9] focus:ring-1 focus:ring-[#0068f9] outline-none transition-all text-[13px] text-[#121722]" />
             </div>

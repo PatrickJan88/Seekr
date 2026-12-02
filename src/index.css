@@ -39,6 +39,43 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator {
   padding: 0;
 }
 
+.seekr-date-input {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow: hidden;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.seekr-date-input::-webkit-textfield-decoration-container {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+}
+
+.seekr-date-input::-webkit-datetime-edit {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.seekr-date-input::-webkit-calendar-picker-indicator {
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.seekr-date-input::-webkit-date-and-time-value {
+  text-align: left;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* Rich Document Editor Typography */
 .rich-editor-content {
   outline: none;

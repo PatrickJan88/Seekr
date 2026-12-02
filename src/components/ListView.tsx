@@ -28,10 +28,14 @@ const STATUS_COLORS: Record<JobStatus, string> = {
   Ghosted: 'bg-gray-100 text-gray-700',
 };
 
-function StatusDropdown({ status, onChange, trackingSystem = 'industry' }: { status: JobStatus; onChange: (s: JobStatus) => void; trackingSystem?: 'industry' | 'academic' }) {
+function StatusDropdown({ status, onChange, trackingSystem = 'industry', onOpenChange }: { status: JobStatus; onChange: (s: JobStatus) => void; trackingSystem?: 'industry' | 'academic'; onOpenChange?: (open: boolean) => void }) {
   const [open, setOpen] = useState(false);
   const [menuAlign, setMenuAlign] = useState<DropdownAlign>('start');
   const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    onOpenChange?.(open);
+  }, [open, onOpenChange]);
 
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
@@ -44,7 +48,7 @@ function StatusDropdown({ status, onChange, trackingSystem = 'industry' }: { sta
   }, []);
 
   return (
-    <div className="relative" ref={ref}>
+    <div className="relative inline-block" ref={ref}>
       <button
         onClick={(e) => {
           e.stopPropagation();
@@ -62,7 +66,7 @@ function StatusDropdown({ status, onChange, trackingSystem = 'industry' }: { sta
       </button>
       
       {open && (
-        <div className={`absolute top-full ${menuAlign === 'end' ? 'right-0' : 'left-0'} mt-1.5 w-44 bg-white border border-[#efefef] rounded-2xl shadow-xl z-20 p-1.5 space-y-0.5 animate-in fade-in-50 zoom-in-95 duration-150`}>
+        <div className={`absolute top-full ${menuAlign === 'end' ? 'right-0' : 'left-0'} mt-1.5 w-44 bg-white border border-[#efefef] rounded-2xl shadow-xl z-50 p-1.5 space-y-0.5 animate-in fade-in-50 zoom-in-95 duration-150`}>
           {STATUSES.map(s => (
             <button
               key={s}
@@ -216,10 +220,14 @@ function ApplicationLinksViewer({ app }: { app: JobApplication }) {
   );
 }
 
-function ActionDropdown({ onEdit, onDelete }: { onEdit: () => void, onDelete: () => void }) {
+function ActionDropdown({ onEdit, onDelete, onOpenChange }: { onEdit: () => void; onDelete: () => void; onOpenChange?: (open: boolean) => void }) {
   const [open, setOpen] = useState(false);
-  const [menuAlign, setMenuAlign] = useState<DropdownAlign>('start');
+  const [menuAlign, setMenuAlign] = useState<DropdownAlign>('end');
   const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    onOpenChange?.(open);
+  }, [open, onOpenChange]);
 
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
@@ -232,7 +240,7 @@ function ActionDropdown({ onEdit, onDelete }: { onEdit: () => void, onDelete: ()
   }, []);
 
   return (
-    <div className="relative" ref={ref} onClick={e => e.stopPropagation()}>
+    <div className="relative inline-block" ref={ref} onClick={e => e.stopPropagation()}>
       <button
         onClick={() => {
           if (!open) {
@@ -240,13 +248,13 @@ function ActionDropdown({ onEdit, onDelete }: { onEdit: () => void, onDelete: ()
           }
           setOpen(!open);
         }}
-        className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors"
+        className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
       >
         <MoreVertical size={16} />
       </button>
       
       {open && (
-        <div className={`absolute ${menuAlign === 'end' ? 'right-0' : 'left-0'} top-full mt-1.5 w-32 bg-white border border-[#efefef] rounded-2xl shadow-xl z-20 p-1.5 space-y-0.5 overflow-hidden animate-in fade-in-50 zoom-in-95 duration-150`}>
+        <div className={`absolute ${menuAlign === 'end' ? 'right-0' : 'left-0'} top-full mt-1.5 w-32 bg-white border border-[#efefef] rounded-2xl shadow-xl z-50 p-1.5 space-y-0.5 overflow-hidden animate-in fade-in-50 zoom-in-95 duration-150`}>
           <button
             onClick={(e) => { e.stopPropagation(); setOpen(false); onEdit(); }}
             className="w-full flex items-center gap-2 px-3 py-1.5 rounded-[10px] text-[13px] font-medium text-[#121722] hover:bg-[#faf9f7] transition-colors cursor-pointer"
@@ -325,14 +333,40 @@ export function ListView({ applications, onEdit, onStatusChange, onDelete, track
     appliedDate: 120,
     nextInterview: 140,
     notes: 250,
-    status: 150,
+    status: 165,
     actions: 80
   });
 
   const [resizingCol, setResizingCol] = useState<string | null>(null);
+  const [openMenuCell, setOpenMenuCell] = useState<{ id: string; col: 'status' | 'actions' } | null>(null);
+  const [showPinnedShadow, setShowPinnedShadow] = useState(false);
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
   const startXRef = useRef<number>(0);
   const startWidthRef = useRef<number>(0);
   const isDraggingRef = useRef<boolean>(false);
+
+  const updateScrollShadow = () => {
+    const el = scrollContainerRef.current;
+    if (!el) return;
+    const hasOverflow = el.scrollWidth > el.clientWidth + 1;
+    const atRightEdge = el.scrollLeft + el.clientWidth >= el.scrollWidth - 1;
+    setShowPinnedShadow(hasOverflow && !atRightEdge);
+  };
+
+  useEffect(() => {
+    updateScrollShadow();
+    window.addEventListener('resize', updateScrollShadow);
+    const el = scrollContainerRef.current;
+    const observer = typeof ResizeObserver !== 'undefined' && el
+      ? new ResizeObserver(() => updateScrollShadow())
+      : null;
+    if (observer && el) observer.observe(el);
+
+    return () => {
+      window.removeEventListener('resize', updateScrollShadow);
+      observer?.disconnect();
+    };
+  }, [colWidths, applications.length]);
 
   const handleMouseDown = (e: React.MouseEvent, col: string) => {
     e.preventDefault();
@@ -371,45 +405,62 @@ export function ListView({ applications, onEdit, onStatusChange, onDelete, track
     };
   }, [resizingCol]);
 
+  const totalTableWidth = Object.values(colWidths).reduce((a: number, b: number) => a + b, 0);
+
   return (
-    <div className={`w-full bg-white border border-[#efefef] rounded-2xl shadow-2xs overflow-hidden flex-grow flex flex-col h-[calc(100vh-270px)] ${resizingCol ? 'select-none' : ''}`}>
-      <div className="overflow-auto flex-grow scrollbar-thin outline-none focus:outline-none">
-        <table className="w-full text-left border-separate border-spacing-0 outline-none focus:outline-none table-fixed" style={{ minWidth: Object.values(colWidths).reduce((a: number, b: number) => a + b, 0) }}>
-          <thead className="bg-[#faf9f7] sticky top-0 z-10">
+    <div className={`w-full bg-white border border-[#efefef] rounded-2xl shadow-2xs overflow-hidden flex-1 min-h-0 flex flex-col ${resizingCol ? 'select-none' : ''}`}>
+      <div
+        ref={scrollContainerRef}
+        onScroll={updateScrollShadow}
+        className="overflow-auto flex-1 min-h-0 scrollbar-thin outline-none focus:outline-none overscroll-x-contain"
+      >
+        <table
+          className="w-full text-left border-separate border-spacing-0 outline-none focus:outline-none table-fixed"
+          style={{ minWidth: applications.length > 0 ? totalTableWidth : '100%' }}
+        >
+          <thead>
             <tr className="outline-none focus:outline-none border-0">
-              <th className="relative border-b border-[#efefef] px-6 py-3.5 text-xs font-semibold text-[#777c86] whitespace-nowrap cursor-pointer group hover:bg-[#efefef]/50 transition-colors select-none outline-none focus:outline-none ring-0 focus:ring-0"
+              <th className="sticky top-0 z-20 bg-[#faf9f7] border-b border-[#efefef] px-6 py-3.5 text-xs font-semibold text-[#777c86] whitespace-nowrap cursor-pointer group hover:bg-[#f2f1ee] transition-colors select-none outline-none focus:outline-none ring-0 focus:ring-0"
                 style={{ width: colWidths.position }} onClick={() => requestSort('position')} onMouseDown={(e) => { if ((e.target as HTMLElement).tagName !== 'DIV' || !(e.target as HTMLElement).className.includes('cursor-col-resize')) e.preventDefault(); }}
               >
                 <div className="flex items-center">Position {getSortIcon('position')}</div>
                 <div className="absolute right-0 top-0 h-full w-2 cursor-col-resize hover:bg-[#0068f9] transition-colors z-20 group-hover:bg-[#efefef]" onMouseDown={(e) => handleMouseDown(e, 'position')} />
               </th>
-              <th className="relative border-b border-[#efefef] px-6 py-3.5 text-xs font-semibold text-[#777c86] whitespace-nowrap cursor-pointer group hover:bg-[#efefef]/50 transition-colors select-none outline-none focus:outline-none ring-0 focus:ring-0"
+              <th className="sticky top-0 z-20 bg-[#faf9f7] border-b border-[#efefef] px-6 py-3.5 text-xs font-semibold text-[#777c86] whitespace-nowrap cursor-pointer group hover:bg-[#f2f1ee] transition-colors select-none outline-none focus:outline-none ring-0 focus:ring-0"
                 style={{ width: colWidths.company }} onClick={() => requestSort('company')} onMouseDown={(e) => { if ((e.target as HTMLElement).tagName !== 'DIV' || !(e.target as HTMLElement).className.includes('cursor-col-resize')) e.preventDefault(); }}
               >
                 <div className="flex items-center">{trackingSystem === 'academic' ? 'Institution' : 'Company'} {getSortIcon('company')}</div>
                 <div className="absolute right-0 top-0 h-full w-2 cursor-col-resize hover:bg-[#0068f9] transition-colors z-20 group-hover:bg-[#efefef]" onMouseDown={(e) => handleMouseDown(e, 'company')} />
               </th>
-              <th className="relative border-b border-[#efefef] px-6 py-3.5 text-xs font-semibold text-[#777c86] whitespace-nowrap cursor-pointer group hover:bg-[#efefef]/50 transition-colors select-none outline-none focus:outline-none ring-0 focus:ring-0"
+              <th className="sticky top-0 z-20 bg-[#faf9f7] border-b border-[#efefef] px-6 py-3.5 text-xs font-semibold text-[#777c86] whitespace-nowrap cursor-pointer group hover:bg-[#f2f1ee] transition-colors select-none outline-none focus:outline-none ring-0 focus:ring-0"
                 style={{ width: colWidths.appliedDate }} onClick={() => requestSort('appliedDate')} onMouseDown={(e) => { if ((e.target as HTMLElement).tagName !== 'DIV' || !(e.target as HTMLElement).className.includes('cursor-col-resize')) e.preventDefault(); }}
               >
                 <div className="flex items-center">Applied Date {getSortIcon('appliedDate')}</div>
                 <div className="absolute right-0 top-0 h-full w-2 cursor-col-resize hover:bg-[#0068f9] transition-colors z-20 group-hover:bg-[#efefef]" onMouseDown={(e) => handleMouseDown(e, 'appliedDate')} />
               </th>
-              <th className="relative border-b border-[#efefef] px-6 py-3.5 text-xs font-semibold text-[#777c86] whitespace-nowrap" style={{ width: colWidths.nextInterview }}>
+              <th className="sticky top-0 z-20 bg-[#faf9f7] border-b border-[#efefef] px-6 py-3.5 text-xs font-semibold text-[#777c86] whitespace-nowrap" style={{ width: colWidths.nextInterview }}>
                 Next Interview
                 <div className="absolute right-0 top-0 h-full w-2 cursor-col-resize hover:bg-[#0068f9] transition-colors z-20 hover:bg-opacity-50" onMouseDown={(e) => handleMouseDown(e, 'nextInterview')} />
               </th>
-              <th className="relative border-b border-[#efefef] px-6 py-3.5 text-xs font-semibold text-[#777c86]" style={{ width: colWidths.notes }}>
+              <th className="sticky top-0 z-20 bg-[#faf9f7] border-b border-[#efefef] px-6 py-3.5 text-xs font-semibold text-[#777c86]" style={{ width: colWidths.notes }}>
                 Notes
                 <div className="absolute right-0 top-0 h-full w-2 cursor-col-resize hover:bg-[#0068f9] transition-colors z-20 hover:bg-opacity-50" onMouseDown={(e) => handleMouseDown(e, 'notes')} />
               </th>
-              <th className="relative border-b border-[#efefef] px-6 py-3.5 text-xs font-semibold text-[#777c86] whitespace-nowrap cursor-pointer group hover:bg-[#efefef]/50 transition-colors select-none outline-none focus:outline-none ring-0 focus:ring-0"
-                style={{ width: colWidths.status }} onClick={() => requestSort('status')} onMouseDown={(e) => { if ((e.target as HTMLElement).tagName !== 'DIV' || !(e.target as HTMLElement).className.includes('cursor-col-resize')) e.preventDefault(); }}
+              <th
+                className={`sticky top-0 z-30 bg-[#faf9f7] border-b border-l border-[#efefef] px-4 py-3.5 text-xs font-semibold text-[#777c86] whitespace-nowrap cursor-pointer group hover:bg-[#f2f1ee] transition-colors select-none outline-none focus:outline-none ring-0 focus:ring-0 ${
+                  showPinnedShadow ? 'shadow-[-6px_0_12px_-8px_rgba(18,23,34,0.16)]' : ''
+                }`}
+                style={{ width: colWidths.status, right: colWidths.actions }}
+                onClick={() => requestSort('status')}
+                onMouseDown={(e) => { if ((e.target as HTMLElement).tagName !== 'DIV' || !(e.target as HTMLElement).className.includes('cursor-col-resize')) e.preventDefault(); }}
               >
                 <div className="flex items-center">Status {getSortIcon('status')}</div>
                 <div className="absolute right-0 top-0 h-full w-2 cursor-col-resize hover:bg-[#0068f9] transition-colors z-20 group-hover:bg-[#efefef]" onMouseDown={(e) => handleMouseDown(e, 'status')} />
               </th>
-              <th className="relative border-b border-[#efefef] px-6 py-3.5 text-xs font-semibold text-[#777c86] whitespace-nowrap text-right" style={{ width: colWidths.actions }}>
+              <th
+                className="sticky top-0 right-0 z-30 bg-[#faf9f7] border-b border-[#efefef] px-4 py-3.5 text-xs font-semibold text-[#777c86] whitespace-nowrap text-right"
+                style={{ width: colWidths.actions }}
+              >
                 Actions
                 <div className="absolute right-0 top-0 h-full w-2 cursor-col-resize hover:bg-[#0068f9] transition-colors z-20 hover:bg-opacity-50" onMouseDown={(e) => handleMouseDown(e, 'actions')} />
               </th>
@@ -419,6 +470,10 @@ export function ListView({ applications, onEdit, onStatusChange, onDelete, track
             {applications.length > 0 ? (
               sortedApplications.map((app) => {
                 const isFocused = focusedApplicationId === app.id;
+                const isStatusMenuOpen = openMenuCell?.id === app.id && openMenuCell?.col === 'status';
+                const isActionsMenuOpen = openMenuCell?.id === app.id && openMenuCell?.col === 'actions';
+                const pinnedBgClass = isFocused ? 'bg-[#eff6ff]' : 'bg-white group-hover:bg-[#faf9f7]';
+
                 return (
                 <tr 
                   key={app.id} 
@@ -431,7 +486,7 @@ export function ListView({ applications, onEdit, onStatusChange, onDelete, track
                   }}
                   className={`transition-colors cursor-pointer group ${
                     isFocused 
-                      ? 'bg-blue-50/40 border-y-2 border-[#0068f9]' 
+                      ? 'bg-[#eff6ff] border-y-2 border-[#0068f9]' 
                       : 'hover:bg-[#faf9f7]'
                   }`}
                 >
@@ -470,15 +525,40 @@ export function ListView({ applications, onEdit, onStatusChange, onDelete, track
                   <td className="border-b border-[#efefef] px-6 py-4 max-w-0" style={{ width: colWidths.notes }}>
                     <TruncatedNotes text={app.notes || ''} />
                   </td>
-                  <td className="border-b border-[#efefef] px-6 py-4 max-w-0" style={{ width: colWidths.status }}>
+                  <td
+                    className={`sticky border-b border-l border-[#efefef] px-4 py-4 transition-colors ${pinnedBgClass} ${
+                      isStatusMenuOpen ? 'z-40' : 'z-10'
+                    } ${showPinnedShadow ? 'shadow-[-6px_0_12px_-8px_rgba(18,23,34,0.16)]' : ''}`}
+                    style={{ width: colWidths.status, right: colWidths.actions }}
+                  >
                     <StatusDropdown 
                       status={app.status} 
                       onChange={(newStatus) => onStatusChange(app.id, newStatus)} 
                       trackingSystem={trackingSystem}
+                      onOpenChange={(isOpen) => {
+                        setOpenMenuCell((prev) => {
+                          if (isOpen) return { id: app.id, col: 'status' };
+                          return prev?.id === app.id && prev?.col === 'status' ? null : prev;
+                        });
+                      }}
                     />
                   </td>
-                  <td className="border-b border-[#efefef] px-6 py-4 max-w-0 text-right" style={{ width: colWidths.actions }}>
-                    <ActionDropdown onEdit={() => onEdit(app)} onDelete={() => onDelete(app.id)} />
+                  <td
+                    className={`sticky right-0 border-b border-[#efefef] px-4 py-4 text-right transition-colors ${pinnedBgClass} ${
+                      isActionsMenuOpen ? 'z-40' : 'z-10'
+                    }`}
+                    style={{ width: colWidths.actions }}
+                  >
+                    <ActionDropdown
+                      onEdit={() => onEdit(app)}
+                      onDelete={() => onDelete(app.id)}
+                      onOpenChange={(isOpen) => {
+                        setOpenMenuCell((prev) => {
+                          if (isOpen) return { id: app.id, col: 'actions' };
+                          return prev?.id === app.id && prev?.col === 'actions' ? null : prev;
+                        });
+                      }}
+                    />
                   </td>
                 </tr>
               );
