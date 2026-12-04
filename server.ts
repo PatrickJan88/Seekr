@@ -2,16 +2,13 @@ import fs from 'fs';
 import path from 'path';
 import express from "express";
 import { createServer as createViteServer } from "vite";
-import { GoogleGenAI } from "@google/genai";
+import { GoogleGenAI, Type } from "@google/genai";
 import {
   fetchAllTopCompanyJobs,
-  getEUUniversityAcademicJobs,
-  getQSUniversityAcademicJobs,
-  fetchLiveAcademicAdzuna,
-  getInitialIndustrySeedJobs,
-  fetchArbetsformedlingenJobs
+  fetchAllLiveAcademicJobs,
+  fetchArbetsformedlingenJobs,
+  isDirectJobPositionUrl
 } from './src/services/jobAggregator';
-import { generatePdfFromHtml } from './src/services/pdfGenerator';
 
 function safeParseJSON(text: string, fallback: any) {
   if (!text) return fallback;
@@ -969,6 +966,20 @@ const parseLocation = (loc: any) => {
       if (lower.includes('americas, europe, israel')) return { continent: 'Multiple Continents', country: 'Multiple Locations', city: 'Americas, Europe, Israel' };
       if (lower.includes('mobiles arbeiten - deutschland') || lower.includes('deutschlandweit')) return { continent: 'Europe', country: 'Germany', city: 'Germany (Remote)' };
 
+      const isoSuffixMatch = raw.match(/\(([A-Z]{2,3})\)\s*$/);
+      const isoSuffixCountry: Record<string, string> = {
+        AT: 'Austria', AU: 'Australia', BE: 'Belgium', CA: 'Canada', CH: 'Switzerland',
+        CN: 'China', CZ: 'Czech Republic', DE: 'Germany', DK: 'Denmark', ES: 'Spain',
+        FI: 'Finland', FR: 'France', GB: 'United Kingdom', UK: 'United Kingdom',
+        GR: 'Greece', HK: 'Hong Kong', HU: 'Hungary', IE: 'Ireland', IL: 'Israel',
+        IN: 'India', IT: 'Italy', JP: 'Japan', KR: 'South Korea', LU: 'Luxembourg',
+        NL: 'Netherlands', NO: 'Norway', NZ: 'New Zealand', PL: 'Poland',
+        PT: 'Portugal', SE: 'Sweden', SG: 'Singapore', US: 'United States', USA: 'United States'
+      };
+      if (isoSuffixMatch && isoSuffixCountry[isoSuffixMatch[1].toUpperCase()]) {
+        raw = raw.replace(/\s*\([A-Z]{2,3}\)\s*$/, `, ${isoSuffixCountry[isoSuffixMatch[1].toUpperCase()]}`).trim();
+      }
+
       raw = raw.replace(/[\uD83C][\uDDE6-\uDDFF][\uD83C][\uDDE6-\uDDFF]/g, '').trim(); 
       raw = raw.replace(/\([^)]+\)/g, '').trim();
       raw = raw.replace(/\bHQ\b/gi, '').trim();
@@ -1123,6 +1134,7 @@ const app = express();
         `);
       }
 
+      const { generatePdfFromHtml } = await import('./src/services/pdfGenerator');
       const pdfBuffer = await generatePdfFromHtml(payload.html, {
         title: payload.title,
         filename: payload.filename,
@@ -1147,6 +1159,7 @@ const app = express();
       if (!html) {
         return res.status(400).json({ error: "No HTML content provided" });
       }
+      const { generatePdfFromHtml } = await import('./src/services/pdfGenerator');
       const pdfBuffer = await generatePdfFromHtml(html, {
         title,
         filename,
@@ -2135,19 +2148,12 @@ ${cvText ? `Candidate Existing CV Text:\n${cvText.substring(0, 10000)}` : ''}
     }
   });
 
-  // In-memory cache for global market jobs to avoid rate limits, seeded immediately for 0ms initial availability
-  let marketJobsCache: any[] = getInitialIndustrySeedJobs().map(j => ({
-    ...j,
-    parsed_location: parseLocation(j.candidate_required_location)
-  }));
-  let academicJobsCache: any[] = [...getEUUniversityAcademicJobs(), ...getQSUniversityAcademicJobs()]
-    .map(j => ({
-      ...j,
-      parsed_location: parseLocation(j.candidate_required_location)
-    }))
-    .sort((a, b) => (new Date(b.publication_date).getTime() || 0) - (new Date(a.publication_date).getTime() || 0));
+  // In-memory cache for global market jobs (populated exclusively from live direct-position sources)
+  let marketJobsCache: any[] = [];
+  let academicJobsCache: any[] = [];
   let marketJobsLastFetch = 0;
   let isFetchingJobs = false;
+  let activeRefreshPromise: Promise<void> | null = null;
   const CACHE_TTL = 24 * 60 * 60 * 1000; // 24 hours
 
   const parsePublicationDate = (val: any): string => {
@@ -2186,8 +2192,9 @@ ${cvText ? `Candidate Existing CV Text:\n${cvText.substring(0, 10000)}` : ''}
   };
 
   const refreshMarketJobsCache = async () => {
-    if (isFetchingJobs) return;
+    if (activeRefreshPromise) return activeRefreshPromise;
     isFetchingJobs = true;
+    activeRefreshPromise = (async () => {
     try {
       let allJobs: any[] = [];
       let allAcademicJobs: any[] = [];
@@ -2659,24 +2666,11 @@ ${cvText ? `Candidate Existing CV Text:\n${cvText.substring(0, 10000)}` : ''}
 
       const fetchAcademicFeeds = async () => {
         try {
-          // 1. Curated EU & European universities with official career portals
-          const euAcadJobs = getEUUniversityAcademicJobs();
-          if (Array.isArray(euAcadJobs) && euAcadJobs.length > 0) {
-            allAcademicJobs = allAcademicJobs.concat(euAcadJobs);
-          }
-
-          // 2. QS / CWUR Top 100/500 global university listings (non-overlapping)
-          const qsJobs = getQSUniversityAcademicJobs();
-          if (Array.isArray(qsJobs)) {
-            allAcademicJobs = allAcademicJobs.concat(qsJobs);
-          }
-
-          // 3. Live Adzuna academic postings
           const appId = process.env.ADZUNA_APP_ID || "bbb9bf36";
           const appKey = process.env.ADZUNA_APP_KEY || "912639b735ecfa6e7699135fbc31a469";
-          const liveAdzunaAcad = await fetchLiveAcademicAdzuna(appId, appKey);
-          if (Array.isArray(liveAdzunaAcad) && liveAdzunaAcad.length > 0) {
-            allAcademicJobs = allAcademicJobs.concat(liveAdzunaAcad);
+          const liveAcad = await fetchAllLiveAcademicJobs(appId, appKey);
+          if (Array.isArray(liveAcad) && liveAcad.length > 0) {
+            allAcademicJobs = allAcademicJobs.concat(liveAcad);
           }
         } catch (e) {
           console.warn("[Academic Feeds] Feed temporarily unavailable, continuing.");
@@ -2720,34 +2714,24 @@ ${cvText ? `Candidate Existing CV Text:\n${cvText.substring(0, 10000)}` : ''}
         return timeB - timeA;
       });
       
-      // Deduplicate industry by ID
+      // Deduplicate industry by ID and keep only verified single-position URLs
       const seenIds = new Set();
       const uniqueJobs = [];
       
       for (const job of allJobs) {
-        if (!job || !job.id) continue;
+        if (!job || !job.id || !isDirectJobPositionUrl(job.url)) continue;
         if (!seenIds.has(job.id)) {
           seenIds.add(job.id);
-          try {
-            job.parsed_location = parseLocation(job.candidate_required_location);
-          } catch {
-            job.parsed_location = { continent: 'Other', country: 'Other', city: '' };
+          if (!job.parsed_location || job.parsed_location.continent === 'Other') {
+            try {
+              job.parsed_location = parseLocation(job.candidate_required_location);
+            } catch {
+              job.parsed_location = { continent: 'Other', country: 'Other', city: '' };
+            }
           }
           uniqueJobs.push(job);
         }
       }
-
-      // Also ensure foundational seed jobs are included
-      try {
-        const seedJobs = getInitialIndustrySeedJobs();
-        for (const sj of seedJobs) {
-          if (!seenIds.has(sj.id)) {
-            seenIds.add(sj.id);
-            sj.parsed_location = parseLocation(sj.candidate_required_location);
-            uniqueJobs.push(sj);
-          }
-        }
-      } catch {}
 
       // Sort academic jobs by newest first
       allAcademicJobs.sort((a, b) => {
@@ -2756,18 +2740,20 @@ ${cvText ? `Candidate Existing CV Text:\n${cvText.substring(0, 10000)}` : ''}
         return timeB - timeA;
       });
 
-      // Deduplicate academic by ID
+      // Deduplicate academic by ID and keep only verified single-position URLs
       const seenAcadIds = new Set();
       const uniqueAcadJobs = [];
 
       for (const job of allAcademicJobs) {
-        if (!job || !job.id) continue;
+        if (!job || !job.id || !isDirectJobPositionUrl(job.url)) continue;
         if (!seenAcadIds.has(job.id)) {
           seenAcadIds.add(job.id);
-          try {
-            job.parsed_location = parseLocation(job.candidate_required_location);
-          } catch {
-            job.parsed_location = { continent: 'Other', country: 'Other', city: '' };
+          if (!job.parsed_location || job.parsed_location.continent === 'Other') {
+            try {
+              job.parsed_location = parseLocation(job.candidate_required_location);
+            } catch {
+              job.parsed_location = { continent: 'Other', country: 'Other', city: '' };
+            }
           }
           uniqueAcadJobs.push(job);
         }
@@ -2781,24 +2767,30 @@ ${cvText ? `Candidate Existing CV Text:\n${cvText.substring(0, 10000)}` : ''}
         academicJobsCache = uniqueAcadJobs;
       }
       marketJobsLastFetch = Date.now();
-      console.log(`[Market Jobs] Aggregated ${marketJobsCache.length} industry jobs and ${academicJobsCache.length} academic jobs.`);
+      console.log(`[Market Jobs] Aggregated ${marketJobsCache.length} industry jobs and ${academicJobsCache.length} academic jobs (100% direct position URLs).`);
     } catch (error: any) {
       console.warn("[Market Jobs] Refresh error:", error);
     } finally {
       isFetchingJobs = false;
+      activeRefreshPromise = null;
     }
+    })();
+    return activeRefreshPromise;
   };
-
-  // Pre-fetch on startup
-  refreshMarketJobsCache();
 
   app.get("/api/market-jobs", async (req, res) => {
     try {
       const now = Date.now();
       const system = req.query.system as string;
 
-      // If cache TTL expired and not currently fetching, refresh in background
-      if (now - marketJobsLastFetch > CACHE_TTL && !isFetchingJobs) {
+      // On cold boot before first refresh finishes, start if needed and wait up to 10s so client receives live direct-URL jobs
+      if (marketJobsLastFetch === 0) {
+        const pending = activeRefreshPromise || refreshMarketJobsCache();
+        await Promise.race([
+          pending,
+          new Promise((resolve) => setTimeout(resolve, 10000))
+        ]);
+      } else if (now - marketJobsLastFetch > CACHE_TTL && !isFetchingJobs) {
         refreshMarketJobsCache().catch(err => console.warn("[Market Jobs] Background refresh error:", err));
       }
 
@@ -3807,6 +3799,167 @@ Return ONLY a valid JSON object strictly matching this schema:
     }
   });
 
+  // AI Job Market Auto-Extraction & Personalized Tailoring Endpoint
+  app.post("/api/market-tailor", async (req, res) => {
+    try {
+      const { preferences, cvText, jobs } = req.body || {};
+      if (!preferences || !Array.isArray(jobs)) {
+        return res.status(400).json({ error: "Preferences and candidate jobs array are required." });
+      }
+
+      if (jobs.length === 0) {
+        return res.json({
+          digestSummary: "No candidate openings currently match your configured role, location, and date window.",
+          tailoredJobs: [],
+          modelUsed: "none"
+        });
+      }
+
+      if (!process.env.GEMINI_API_KEY) {
+        return res.status(500).json({
+          error: "GEMINI_API_KEY is not configured. Please check your secret configuration in Settings > Secrets."
+        });
+      }
+
+      const ai = new GoogleGenAI({
+        apiKey: process.env.GEMINI_API_KEY,
+        httpOptions: {
+          headers: {
+            "User-Agent": "aistudio-build"
+          }
+        }
+      });
+
+      const compactJobs = jobs.slice(0, 14).map((j: any) => ({
+        id: String(j.id),
+        title: String(j.title || "").slice(0, 120),
+        company_name: String(j.company_name || "").slice(0, 80),
+        location: String(j.location || "Remote").slice(0, 100),
+        publication_date: String(j.publication_date || ""),
+        salary: String(j.salary || "").slice(0, 80),
+        job_type: String(j.job_type || "").slice(0, 40),
+        tags: Array.isArray(j.tags) ? j.tags.slice(0, 6) : [],
+        descriptionSnippet: String(j.descriptionSnippet || "").slice(0, 650)
+      }));
+
+      const prompt = `
+Analyze the candidate's individual Job Market preferences, optional CV background, and the candidate job postings below.
+For the top best-matching openings (up to 6 jobs, ranked highest fitScore first), auto-extract key structured job facts from each posting and explain why each opening fits this specific user.
+
+Candidate Preferences:
+- Sector: ${preferences.trackingSystem === "academic" ? "Academic & Research" : "Industry & Tech"}
+- Target Role: ${preferences.targetRoleLabel || "All Roles"}${preferences.newGradOnly ? " (New Grad / Early Career)" : ""}
+- Custom Focus Keywords: ${preferences.customFocusNote || "None specified"}
+- Preferred Location: ${preferences.locationLabel || "All Locations"}
+- Posting Window: ${preferences.datePostedLabel || "Any time"}
+- Review Schedule: ${preferences.scheduleSummary || "Custom"}
+
+${cvText ? `Candidate CV Summary:\n${String(cvText).slice(0, 3500)}\n` : "Candidate CV: Not provided (tailor strictly against stated preferences)."}
+
+Candidate Job Postings:
+${JSON.stringify(compactJobs, null, 2)}
+
+Instructions:
+- Return only jobIds that appear verbatim in the Candidate Job Postings list above.
+- Keep extractedRequirements to 2-4 crisp keywords/phrases actually grounded in the job posting.
+- Keep extractedWorkModel concise (e.g., "Remote", "Hybrid", "On-site", or "Flexible").
+- Keep extractedCompensation concise (use actual salary/stipend if present in the job or description, otherwise "Not specified").
+- Keep tailoredReason to 1 concise, helpful sentence tied directly to the candidate's target role, location, focus, or CV skills.
+- Keep digestSummary to 1-2 crisp sentences summarizing what this tailored batch offers the user.
+`.trim();
+
+      const candidateModels = ["gemini-4-hydrogen", "gemini-3.1-flash-lite"];
+      let response: any = null;
+      let modelUsed = candidateModels[0];
+      let lastErr: any = null;
+
+      for (const model of candidateModels) {
+        try {
+          modelUsed = model;
+          response = await ai.models.generateContent({
+            model,
+            contents: prompt,
+            config: {
+              systemInstruction: "You are Seekr's career intelligence analyst. Extract accurate facts from real job postings and rank matches objectively without inventing unavailable details.",
+              responseMimeType: "application/json",
+              responseSchema: {
+                type: Type.OBJECT,
+                properties: {
+                  digestSummary: {
+                    type: Type.STRING,
+                    description: "1-2 sentence overview of the tailored job digest."
+                  },
+                  tailoredJobs: {
+                    type: Type.ARRAY,
+                    items: {
+                      type: Type.OBJECT,
+                      properties: {
+                        jobId: { type: Type.STRING },
+                        fitScore: { type: Type.INTEGER },
+                        extractedWorkModel: { type: Type.STRING },
+                        extractedCompensation: { type: Type.STRING },
+                        extractedRequirements: {
+                          type: Type.ARRAY,
+                          items: { type: Type.STRING }
+                        },
+                        tailoredReason: { type: Type.STRING }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          });
+          if (response?.text) break;
+        } catch (err: any) {
+          lastErr = err;
+          const msg = String(err?.message || err || "");
+          const isRetryable = msg.includes("404") || msg.includes("NOT_FOUND") || msg.includes("503") || msg.includes("429") || msg.includes("RESOURCE_EXHAUSTED") || msg.includes("UNAVAILABLE");
+          if (!isRetryable) {
+            throw err;
+          }
+        }
+      }
+
+      if (!response?.text) {
+        throw lastErr || new Error("Gemini API did not return tailored job results.");
+      }
+
+      const parsed = safeParseJSON(response.text, {
+        digestSummary: "",
+        tailoredJobs: []
+      });
+
+      const validIds = new Set(compactJobs.map((j: any) => j.id));
+      const tailoredJobs = Array.isArray(parsed?.tailoredJobs)
+        ? parsed.tailoredJobs
+            .filter((item: any) => item && validIds.has(String(item.jobId)))
+            .map((item: any) => ({
+              jobId: String(item.jobId),
+              fitScore: Math.max(0, Math.min(100, Number(item.fitScore) || 75)),
+              extractedWorkModel: String(item.extractedWorkModel || "Flexible"),
+              extractedCompensation: String(item.extractedCompensation || "Not specified"),
+              extractedRequirements: Array.isArray(item.extractedRequirements)
+                ? item.extractedRequirements.slice(0, 4).map((r: any) => String(r))
+                : [],
+              tailoredReason: String(item.tailoredReason || "")
+            }))
+            .sort((a: any, b: any) => b.fitScore - a.fitScore)
+        : [];
+
+      return res.json({
+        digestSummary: String(parsed?.digestSummary || `Selected ${tailoredJobs.length} opportunities matching your preferences.`),
+        tailoredJobs,
+        modelUsed
+      });
+    } catch (error: any) {
+      const msg = error?.message || "Failed to generate AI tailored market results.";
+      console.error("[Market Tailor] Error:", msg);
+      const status = msg.includes("429") || msg.includes("RESOURCE_EXHAUSTED") ? 429 : 500;
+      return res.status(status).json({ error: msg });
+    }
+  });
+
   // Global express error handler to ensure JSON responses for API errors
   app.use((err: any, req: express.Request, res: express.Response, next: express.NextFunction) => {
     console.log("Express API error:");
@@ -3848,6 +4001,12 @@ Return ONLY a valid JSON object strictly matching this schema:
 
   app.listen(PORT, "0.0.0.0", () => {
     console.log(`Server running on http://0.0.0.0:${PORT}`);
+    // Defer initial live market aggregation until after HTTP server and Vite middleware are listening cleanly
+    setTimeout(() => {
+      if (marketJobsLastFetch === 0 && !activeRefreshPromise) {
+        refreshMarketJobsCache().catch(err => console.warn("[Market Jobs] Initial warm-up error:", err));
+      }
+    }, 800);
   });
 }
 

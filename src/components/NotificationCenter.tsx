@@ -10,7 +10,25 @@ import { motion, useReducedMotion } from 'framer-motion';
 import { useSlidingIndicator } from './ui/sliding-tabs';
 import { NoDataState } from './NoDataState';
 
-export function NotificationCenter({ onViewAll, onNavigateToGhosted }: { onViewAll: () => void; onNavigateToGhosted?: (n: AppNotification) => void }) {
+const isJobAutomationNotification = (n: AppNotification) => {
+  const titleLower = (n.title || '').toLowerCase();
+  return (
+    n.type === 'job' ||
+    titleLower.includes('job alert') ||
+    titleLower.includes('job automation') ||
+    titleLower.includes('job market digest')
+  );
+};
+
+export function NotificationCenter({
+  onViewAll,
+  onNavigateToGhosted,
+  onNavigateToJobsForYou,
+}: {
+  onViewAll: () => void;
+  onNavigateToGhosted?: (n: AppNotification) => void;
+  onNavigateToJobsForYou?: () => void;
+}) {
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [tab, setTab] = useState("all");
   const [open, setOpen] = useState(false);
@@ -164,11 +182,21 @@ export function NotificationCenter({ onViewAll, onNavigateToGhosted }: { onViewA
                       key={n.id}
                       role="button"
                       tabIndex={0}
-                      onClick={() => handleMarkAsRead(n.id)}
+                      onClick={() => {
+                        handleMarkAsRead(n.id);
+                        if (isJobAutomationNotification(n) && onNavigateToJobsForYou) {
+                          setOpen(false);
+                          onNavigateToJobsForYou();
+                        }
+                      }}
                       onKeyDown={(e) => {
                         if (e.key === 'Enter' || e.key === ' ') {
                           e.preventDefault();
                           handleMarkAsRead(n.id);
+                          if (isJobAutomationNotification(n) && onNavigateToJobsForYou) {
+                            setOpen(false);
+                            onNavigateToJobsForYou();
+                          }
                         }
                       }}
                       className={`w-full flex items-start gap-3 p-4 text-left transition-colors hover:bg-[#faf9f7] cursor-pointer select-none outline-none focus-visible:ring-1 focus-visible:ring-[#0068f9] ${n.unread ? 'bg-[#faf9f7]/60' : ''}`}

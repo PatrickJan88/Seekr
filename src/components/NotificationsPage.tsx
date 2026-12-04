@@ -9,9 +9,20 @@ import { NoDataState } from './NoDataState';
 interface NotificationsPageProps {
   onBack?: () => void;
   onNavigateToGhosted?: (notification: AppNotification) => void;
+  onNavigateToJobsForYou?: () => void;
 }
 
-export function NotificationsPage({ onBack, onNavigateToGhosted }: NotificationsPageProps) {
+const isJobAutomationNotification = (n: AppNotification) => {
+  const titleLower = (n.title || '').toLowerCase();
+  return (
+    n.type === 'job' ||
+    titleLower.includes('job alert') ||
+    titleLower.includes('job automation') ||
+    titleLower.includes('job market digest')
+  );
+};
+
+export function NotificationsPage({ onBack, onNavigateToGhosted, onNavigateToJobsForYou }: NotificationsPageProps) {
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -93,10 +104,27 @@ export function NotificationsPage({ onBack, onNavigateToGhosted }: Notifications
               />
             </div>
           ) : (
-            notifications.map((n) => (
+            notifications.map((n) => {
+              const isJobNotif = isJobAutomationNotification(n) && Boolean(onNavigateToJobsForYou);
+              return (
               <div 
-                key={n.id} 
-                className={`p-4 sm:p-6 flex gap-4 transition-colors ${n.unread ? 'bg-[#faf9f7]' : 'hover:bg-[#faf9f7]/50'}`}
+                key={n.id}
+                role={isJobNotif ? 'button' : undefined}
+                tabIndex={isJobNotif ? 0 : undefined}
+                onClick={() => {
+                  if (isJobNotif) {
+                    handleMarkAsRead(n.id);
+                    onNavigateToJobsForYou?.();
+                  }
+                }}
+                onKeyDown={(e) => {
+                  if (isJobNotif && (e.key === 'Enter' || e.key === ' ')) {
+                    e.preventDefault();
+                    handleMarkAsRead(n.id);
+                    onNavigateToJobsForYou?.();
+                  }
+                }}
+                className={`p-4 sm:p-6 flex gap-4 transition-colors ${isJobNotif ? 'cursor-pointer hover:bg-[#faf9f7]' : n.unread ? '' : 'hover:bg-[#faf9f7]/50'} ${n.unread ? 'bg-[#faf9f7]' : ''}`}
               >
                 <div className="shrink-0 mt-0.5">
                   <div className={`w-9 h-9 rounded-full flex items-center justify-center ${n.unread ? 'bg-[#0068f9]/10 text-[#0068f9]' : 'bg-[#faf9f7] text-[#777c86] border border-[#efefef]'}`}>
@@ -132,7 +160,10 @@ export function NotificationsPage({ onBack, onNavigateToGhosted }: Notifications
                     <div className="shrink-0 flex items-center gap-1.5">
                       {n.unread && (
                         <button
-                          onClick={() => handleMarkAsRead(n.id)}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleMarkAsRead(n.id);
+                          }}
                           className="p-1.5 text-[#0068f9] hover:bg-white rounded-lg transition-colors border border-transparent hover:border-[#efefef] cursor-pointer"
                           title="Mark as read"
                         >
@@ -140,7 +171,10 @@ export function NotificationsPage({ onBack, onNavigateToGhosted }: Notifications
                         </button>
                       )}
                       <button
-                        onClick={() => handleDelete(n.id)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleDelete(n.id);
+                        }}
                         className="p-1.5 text-[#777c86] hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
                         title="Delete notification"
                       >
@@ -154,7 +188,8 @@ export function NotificationsPage({ onBack, onNavigateToGhosted }: Notifications
                   </p>
                 </div>
               </div>
-            ))
+              );
+            })
           )}
         </div>
       </div>

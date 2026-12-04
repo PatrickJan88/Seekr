@@ -23,7 +23,6 @@ import {
   CheckCircle2, 
   AlertTriangle, 
   HelpCircle, 
-  Copy, 
   Check, 
   FileText, 
   ArrowRight,
@@ -428,7 +427,6 @@ export function CVMatchAssessment({ applications, isDemo = false, onAddToWishlis
       }
     }
   }, [result, setNestedBreadcrumb]);
-  const [copiedPolish, setCopiedPolish] = useState(false);
   const [showCvTextPreview, setShowCvTextPreview] = useState(false);
   
   const [isGeneratingCoverLetter, setIsGeneratingCoverLetter] = useState(false);
@@ -967,14 +965,6 @@ ${app.notes || 'No extra description provided.'}`;
     }
   };
 
-  const copyPolishToClipboard = () => {
-    if (!result?.actionable_polish) return;
-    navigator.clipboard.writeText(result.actionable_polish);
-    setCopiedPolish(true);
-    toast.success('Actionable Polish guidelines copied to clipboard!');
-    setTimeout(() => setCopiedPolish(false), 2000);
-  };
-
   // Helper for gauge colors
   const getCategoryStyles = (score: number) => {
     if (score >= 80) {
@@ -1063,69 +1053,9 @@ ${app.notes || 'No extra description provided.'}`;
             </div>
           </div>
 
-          {/* Quick Action Tools Hub (Cover Letter, Interview Prep, Resume Templates & PDF Export) */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            {/* One-Click Cover Letter Generator */}
-            <div className="bg-[#faf9f7] border border-[#efefef] hover:border-[#0068f9]/50 rounded-xl p-4.5 transition-all flex flex-col justify-between space-y-3">
-              <div>
-                <h4 className="text-xs font-bold text-[#121722]">Cover Letter Generator</h4>
-                <p className="text-xs text-[#777c86]">One-click tailored to JD & CV</p>
-              </div>
-              <button
-                onClick={handleGenerateCoverLetter}
-                disabled={isGeneratingCoverLetter}
-                className="w-full h-[38px] px-3 bg-[#0068f9] hover:bg-[#024bb1] text-white text-[13px] font-semibold rounded-lg transition-all flex items-center justify-center gap-1.5 shadow-2xs cursor-pointer disabled:opacity-70"
-              >
-                {isGeneratingCoverLetter && <Loader2 size={13} className="animate-spin" />}
-                <span>{coverLetterText ? 'Open Cover Letter Studio' : 'Generate Cover Letter'}</span>
-              </button>
-            </div>
-
-            {/* Interview Preparation Guide */}
-            <div className="bg-[#faf9f7] border border-[#efefef] hover:border-[#0068f9]/50 rounded-xl p-4.5 transition-all flex flex-col justify-between space-y-3">
-              <div>
-                <h4 className="text-xs font-bold text-[#121722]">Interview Preparation</h4>
-                <p className="text-xs text-[#777c86]">Resume-grounded STAR strategies</p>
-              </div>
-              <button
-                onClick={() => handleGenerateInterviewGuide(true)}
-                disabled={isGeneratingInterviewGuide}
-                className="w-full h-[38px] px-3 bg-[#0068f9] hover:bg-[#024bb1] text-white text-[13px] font-semibold rounded-lg transition-all flex items-center justify-center gap-1.5 shadow-2xs cursor-pointer disabled:opacity-70"
-              >
-                {isGeneratingInterviewGuide && <Loader2 size={13} className="animate-spin" />}
-                <span>{interviewGuideText ? 'Open Prep Studio' : 'Generate Prep Guide'}</span>
-              </button>
-            </div>
-
-            {/* Tailored Resume & 4 Templates with PDF Export */}
-            <div className="bg-[#faf9f7] border border-[#efefef] hover:border-[#0068f9]/50 rounded-xl p-4.5 transition-all flex flex-col justify-between space-y-3">
-              <div>
-                <h4 className="text-xs font-bold text-[#121722]">4 Resume Templates</h4>
-                <p className="text-xs text-[#777c86]">Single / Two Column & PDF Export</p>
-              </div>
-              <button
-                onClick={handleTailorResume}
-                disabled={isTailoringResume}
-                className="w-full h-[38px] px-3 bg-[#0068f9] hover:bg-[#024bb1] text-white text-[13px] font-semibold rounded-lg transition-all flex items-center justify-center gap-1.5 shadow-2xs cursor-pointer disabled:opacity-70"
-              >
-                {isTailoringResume && <Loader2 size={13} className="animate-spin" />}
-                <span>{tailoredResume ? 'Open Resume Studio' : 'Tailor & Export Resume'}</span>
-              </button>
-            </div>
-          </div>
-
-          {/* Resume Scoring & Keyword Highlighting Panel */}
-          <KeywordHighlightPanel
-            matchedKeywords={result.matched_keywords || []}
-            missingKeywords={result.missing_keywords || []}
-            keywordScore={result.keyword_score || result.score}
-            overallScore={result.score}
-          />
-
-          {/* Bento Grid Design */}
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-6">
-            
-            {/* Bento Card 1: Score & Persona Overview (Col 4) */}
+          {/* Score Overview + Resume Scoring & Keyword Highlighting directly below position card */}
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-stretch">
+            {/* Score & Persona Overview (Col 4) */}
             <div className="md:col-span-4 bg-[#faf9f7] border border-[#efefef] rounded-xl p-6 shadow-none flex flex-col items-center justify-between text-center relative overflow-hidden">
               <div className="w-full flex items-center justify-between border-b border-[#efefef] pb-3 mb-4">
                 <h4 className="text-xs font-bold text-[#121722]">
@@ -1190,37 +1120,71 @@ ${app.notes || 'No extra description provided.'}`;
               </div>
             </div>
 
-            {/* Bento Card 2: Strategic Bullet Point Polish (Col 8) */}
-            <div className="md:col-span-8 bg-[#faf9f7] border border-[#efefef] rounded-xl p-6 shadow-none flex flex-col justify-between relative overflow-hidden isolate space-y-4">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <div className="w-7 h-7 rounded-full bg-[#e8f1ff] text-[#0068f9] flex items-center justify-center">
-                    <Sparkles size={18} />
-                  </div>
-                  <h4 className="text-xs font-bold text-[#121722]">
-                    Actionable bullet-point polish
-                  </h4>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={copyPolishToClipboard}
-                  className="h-[38px] text-[13px] font-medium text-[#121722] bg-white hover:bg-[#faf9f7] border border-[#efefef] shadow-2xs px-3.5 rounded-lg transition-all flex items-center justify-center gap-1.5 cursor-pointer"
-                >
-                  {copiedPolish ? <Check size={14} className="text-[#0068f9]" /> : <Copy size={14} />}
-                  <span>{copiedPolish ? 'Copied' : 'Copy guidelines'}</span>
-                </button>
-              </div>
-
-              <div className="bg-[#f4f8ff] border border-[#0068f9]/20 rounded-lg p-4.5 text-[#121722] text-xs sm:text-sm leading-relaxed font-normal">
-                {result.actionable_polish}
-              </div>
-
-              <div className="flex items-center gap-2 text-xs text-[#777c86] font-medium">
-                <Info size={14} className="text-[#0068f9]" />
-                <span>Reframe basic task descriptions into high-impact metric accomplishments.</span>
-              </div>
+            {/* Resume Scoring & Keyword Highlighting Panel (Col 8) */}
+            <div className="md:col-span-8">
+              <KeywordHighlightPanel
+                matchedKeywords={result.matched_keywords || []}
+                missingKeywords={result.missing_keywords || []}
+                keywordScore={result.keyword_score || result.score}
+                overallScore={result.score}
+                className="h-full"
+              />
             </div>
+          </div>
+
+          {/* Quick Action Tools Hub (Cover Letter, Interview Prep, Resume Templates & PDF Export) */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            {/* One-Click Cover Letter Generator */}
+            <div className="bg-[#faf9f7] border border-[#efefef] hover:border-[#0068f9]/50 rounded-xl p-4.5 transition-all flex flex-col justify-between space-y-3">
+              <div>
+                <h4 className="text-xs font-bold text-[#121722]">Cover Letter Generator</h4>
+                <p className="text-xs text-[#777c86]">One-click tailored to JD & CV</p>
+              </div>
+              <button
+                onClick={handleGenerateCoverLetter}
+                disabled={isGeneratingCoverLetter}
+                className="w-full h-[38px] px-3 bg-[#0068f9] hover:bg-[#024bb1] text-white text-[13px] font-semibold rounded-lg transition-all flex items-center justify-center gap-1.5 shadow-2xs cursor-pointer disabled:opacity-70"
+              >
+                {isGeneratingCoverLetter && <Loader2 size={13} className="animate-spin" />}
+                <span>{coverLetterText ? 'Open Cover Letter Studio' : 'Generate Cover Letter'}</span>
+              </button>
+            </div>
+
+            {/* Interview Preparation Guide */}
+            <div className="bg-[#faf9f7] border border-[#efefef] hover:border-[#0068f9]/50 rounded-xl p-4.5 transition-all flex flex-col justify-between space-y-3">
+              <div>
+                <h4 className="text-xs font-bold text-[#121722]">Interview Preparation</h4>
+                <p className="text-xs text-[#777c86]">Resume-grounded STAR strategies</p>
+              </div>
+              <button
+                onClick={() => handleGenerateInterviewGuide(true)}
+                disabled={isGeneratingInterviewGuide}
+                className="w-full h-[38px] px-3 bg-[#0068f9] hover:bg-[#024bb1] text-white text-[13px] font-semibold rounded-lg transition-all flex items-center justify-center gap-1.5 shadow-2xs cursor-pointer disabled:opacity-70"
+              >
+                {isGeneratingInterviewGuide && <Loader2 size={13} className="animate-spin" />}
+                <span>{interviewGuideText ? 'Open Prep Studio' : 'Generate Prep Guide'}</span>
+              </button>
+            </div>
+
+            {/* Tailored Resume & 4 Templates with PDF Export */}
+            <div className="bg-[#faf9f7] border border-[#efefef] hover:border-[#0068f9]/50 rounded-xl p-4.5 transition-all flex flex-col justify-between space-y-3">
+              <div>
+                <h4 className="text-xs font-bold text-[#121722]">4 Resume Templates</h4>
+                <p className="text-xs text-[#777c86]">Single / Two Column & PDF Export</p>
+              </div>
+              <button
+                onClick={handleTailorResume}
+                disabled={isTailoringResume}
+                className="w-full h-[38px] px-3 bg-[#0068f9] hover:bg-[#024bb1] text-white text-[13px] font-semibold rounded-lg transition-all flex items-center justify-center gap-1.5 shadow-2xs cursor-pointer disabled:opacity-70"
+              >
+                {isTailoringResume && <Loader2 size={13} className="animate-spin" />}
+                <span>{tailoredResume ? 'Open Resume Studio' : 'Tailor & Export Resume'}</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Bento Grid Design */}
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-6">
 
             {/* Bento Card 3: Strongest Alignments (Col 6) */}
             <div className="md:col-span-6 bg-[#faf9f7] border border-[#efefef] rounded-xl p-6 shadow-none space-y-4">

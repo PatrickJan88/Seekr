@@ -304,8 +304,16 @@ export function Dashboard({ isDemo = false }: DashboardProps) {
   const [companyIntelTabReq, setCompanyIntelTabReq] = useState<{ tab: 'explorer' | 'history'; seq: number } | null>(null);
   const [coverLetterStyleReq, setCoverLetterStyleReq] = useState<{ style: 'modern' | 'classic' | 'executive'; seq: number } | null>(null);
   const [resumeTabReq, setResumeTabReq] = useState<{ tab: 'preview' | 'edit'; seq: number } | null>(null);
+  const [marketTabReq, setMarketTabReq] = useState<{ tab: 'market' | 'for-you'; seq: number } | null>(null);
   const evaluatorTransferSeqRef = useRef(0);
   const [pendingEvaluatorTransfer, setPendingEvaluatorTransfer] = useState<PendingEvaluatorTransfer | null>(null);
+
+  const handleNavigateToJobsForYou = () => {
+    const seq = ++tabRequestSeqRef.current;
+    setSharedMarketTarget(null);
+    setMarketTabReq({ tab: 'for-you', seq });
+    setView('global-market');
+  };
 
   const handleSendToEvaluator = (payload: Omit<PendingEvaluatorTransfer, 'seq'>) => {
     const seq = ++evaluatorTransferSeqRef.current;
@@ -1130,7 +1138,11 @@ export function Dashboard({ isDemo = false }: DashboardProps) {
            
            <div className="flex items-center gap-3">
              <CommandSearch applications={applications} onSelectApplication={(app) => { setEditingApp(app); setIsFormOpen(true); }} trackingSystem={trackingSystem} />
-             <NotificationCenter onViewAll={() => setView('notifications')} onNavigateToGhosted={handleNavigateToGhosted} />
+             <NotificationCenter
+               onViewAll={() => setView('notifications')}
+               onNavigateToGhosted={handleNavigateToGhosted}
+               onNavigateToJobsForYou={handleNavigateToJobsForYou}
+             />
            </div>
          </header>
 
@@ -1163,6 +1175,7 @@ export function Dashboard({ isDemo = false }: DashboardProps) {
                 trackingSystem={trackingSystem}
                 selectedRole={selectedRole}
                 initialSharedTarget={sharedMarketTarget}
+                requestedTab={marketTabReq}
                 onClearSharedTarget={() => {
                   clearPendingSharedMarket();
                   setSharedMarketTarget(null);
@@ -1210,7 +1223,13 @@ export function Dashboard({ isDemo = false }: DashboardProps) {
                 onTabChange={(tab) => setActiveTabs(prev => ({ ...prev, companyIntel: tab }))}
               />
             )}
-            {view === 'notifications' && <NotificationsPage onBack={() => setView('sankey')} onNavigateToGhosted={handleNavigateToGhosted} />}
+            {view === 'notifications' && (
+              <NotificationsPage
+                onBack={() => setView('sankey')}
+                onNavigateToGhosted={handleNavigateToGhosted}
+                onNavigateToJobsForYou={handleNavigateToJobsForYou}
+              />
+            )}
             {view === 'settings' && <SettingsPage onBack={() => setView('sankey')} onClearData={handleClearData} isSyncing={isSyncing} isDemo={isDemo} trackingSystem={trackingSystem} setTrackingSystem={handleSetTrackingSystem} selectedRole={selectedRole} setSelectedRole={handleSetSelectedRole} />}
             {view === 'eval-history' && <EvaluateHistoryPage onBack={() => setView('cv-match')} applications={filteredApplications} isDemo={isDemo} onAddToWishlist={handleSave} />}
 

@@ -7,6 +7,7 @@ interface DateFilterMenuProps {
   dateFilter: string;
   onSelectDate: (dateValue: string) => void;
   className?: string;
+  compactToolbar?: boolean;
 }
 
 const DATE_OPTIONS = [
@@ -20,6 +21,7 @@ export function DateFilterMenu({
   dateFilter,
   onSelectDate,
   className,
+  compactToolbar = false,
 }: DateFilterMenuProps) {
   const [menuAlign, setMenuAlign] = useState<DropdownAlign>("start");
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -43,7 +45,10 @@ export function DateFilterMenu({
           ref={triggerRef}
           type="button"
           className={cn(
-            "flex items-center gap-2 rounded-lg px-4 shadow-2xs transition-colors h-[38px] w-full sm:w-auto max-w-full min-w-0 sm:max-w-[160px] xl:max-w-[180px] cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#0068f9]",
+            "flex items-center rounded-lg shadow-2xs transition-colors h-[38px] w-full max-w-full min-w-0 cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#0068f9]",
+            compactToolbar
+              ? "gap-2 @[600px]:gap-1.5 @[860px]:gap-2 px-3.5 @[600px]:px-2.5 @[860px]:px-3.5 @[1040px]:px-4 text-[13px] @[600px]:text-[12px] @[860px]:text-[13px] @[600px]:max-w-[122px] @[720px]:max-w-[148px] @[860px]:max-w-[168px] @[1040px]:max-w-[185px]"
+              : "gap-2 px-4 text-[13px] sm:w-auto sm:max-w-[160px] xl:max-w-[180px]",
             isActive
               ? "bg-[#e8f1ff] text-[#0068f9] border border-[#0068f9]/30"
               : "bg-white border border-[#efefef] hover:bg-[#faf9f7]",
@@ -53,7 +58,7 @@ export function DateFilterMenu({
           <span className={cn("shrink-0", isActive ? "" : "text-[#777c86]")}>
             <Clock size={14} />
           </span>
-          <span className={cn("text-[13px] font-medium whitespace-nowrap truncate flex-1 text-left min-w-0", isActive ? "" : "text-[#121722]")}>
+          <span className={cn("font-medium whitespace-nowrap truncate flex-1 text-left min-w-0", isActive ? "" : "text-[#121722]")}>
             {getDisplayText()}
           </span>
           {isActive ? (

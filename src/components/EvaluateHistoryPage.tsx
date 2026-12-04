@@ -1,12 +1,10 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { 
-  Sparkles, 
   Loader2, 
   CheckCircle2, 
   AlertTriangle, 
   ArrowRight, 
   Check, 
-  Copy, 
   Tag, 
   Building2, 
   Calendar, 
@@ -46,7 +44,6 @@ export function EvaluateHistoryPage({ onBack, applications = [], onAddToWishlist
   const [evaluations, setEvaluations] = useState<CVEvaluation[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedEval, setSelectedEval] = useState<CVEvaluation | null>(null);
-  const [copiedPolish, setCopiedPolish] = useState(false);
 
   // Studios Modal State with explicit mutual exclusion
   const [activeStudio, setActiveStudio] = useState<{
@@ -145,14 +142,6 @@ export function EvaluateHistoryPage({ onBack, applications = [], onAddToWishlist
       textColor: 'text-red-600',
       label: 'Low Match'
     };
-  };
-
-  const copyPolishToClipboard = (polishText: string) => {
-    if (!polishText) return;
-    navigator.clipboard.writeText(polishText);
-    setCopiedPolish(true);
-    toast.success('Actionable Polish guidelines copied to clipboard!');
-    setTimeout(() => setCopiedPolish(false), 2000);
   };
 
   // Launch Studio Actions for an evaluation with strict activeStudio gating
@@ -638,6 +627,56 @@ export function EvaluateHistoryPage({ onBack, applications = [], onAddToWishlist
               </div>
             </div>
 
+            {/* Score Overview + Resume Scoring & Keyword Highlighting directly below position card */}
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-stretch">
+              {/* Score Ring (Col 4) */}
+              <div className="md:col-span-4 bg-[#faf9f7] border border-[#efefef] rounded-xl p-6 flex flex-col items-center justify-between text-center">
+                <div className="w-full flex items-center justify-between border-b border-[#efefef] pb-3 mb-4">
+                  <h4 className="text-xs font-bold text-[#121722]">Score overview</h4>
+                  <span className={`text-xs font-bold px-2 py-0.5 rounded-[4px] border ${getCategoryStyles(selectedEval.result?.keyword_score ?? selectedEval.result?.score ?? 0).badgeBg}`}>
+                    {selectedEval.result?.matchCategory || getCategoryStyles(selectedEval.result?.keyword_score ?? selectedEval.result?.score ?? 0).label}
+                  </span>
+                </div>
+
+                {(() => {
+                  const score = selectedEval.result?.keyword_score ?? selectedEval.result?.score ?? 0;
+                  const styles = getCategoryStyles(score);
+                  const strokeDasharray = 283;
+                  const strokeDashoffset = strokeDasharray - (strokeDasharray * score) / 100;
+                  return (
+                    <div className="relative w-36 h-36 flex items-center justify-center my-2">
+                      <svg className="w-full h-full transform -rotate-90" viewBox="0 0 100 100">
+                        <circle cx="50" cy="50" r="42" className="text-[#f2f2f2]" strokeWidth="10" stroke="currentColor" fill="transparent" />
+                        <circle cx="50" cy="50" r="42" strokeWidth="10" stroke={styles.ringColor} strokeDasharray={strokeDasharray} strokeDashoffset={strokeDashoffset} strokeLinecap="round" fill="transparent" className="transition-all duration-1000 ease-out" />
+                      </svg>
+                      <div className="absolute flex flex-col items-center justify-center">
+                        <span className={`text-3xl font-black ${styles.textColor}`}>
+                          {score}%
+                        </span>
+                        <span className="text-xs font-semibold text-[#777c86]">ATS Match rate</span>
+                      </div>
+                    </div>
+                  );
+                })()}
+
+                <div className="mt-4 pt-4 border-t border-[#efefef] w-full flex items-center justify-center gap-2">
+                  <AgentAvatar seed={selectedEval.role} size={24} />
+                  <span className="text-xs font-bold text-[#121722]">{selectedEval.role}</span>
+                </div>
+              </div>
+
+              {/* Keyword Highlighting & ATS Scoring Panel (Col 8) */}
+              <div className="md:col-span-8">
+                <KeywordHighlightPanel
+                  matchedKeywords={selectedEval.result?.matched_keywords || []}
+                  missingKeywords={selectedEval.result?.missing_keywords || []}
+                  keywordScore={selectedEval.result?.keyword_score ?? selectedEval.result?.score ?? 75}
+                  overallScore={selectedEval.result?.keyword_score ?? selectedEval.result?.score ?? 75}
+                  className="h-full"
+                />
+              </div>
+            </div>
+
             {/* Quick Action Studio Hub */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div className="bg-[#faf9f7] border border-[#efefef] hover:border-[#0068f9]/50 rounded-xl p-4 transition-all flex flex-col justify-between space-y-3">
@@ -692,80 +731,8 @@ export function EvaluateHistoryPage({ onBack, applications = [], onAddToWishlist
               </div>
             </div>
 
-            {/* Keyword Highlighting & ATS Scoring Panel */}
-            <KeywordHighlightPanel
-              matchedKeywords={selectedEval.result?.matched_keywords || []}
-              missingKeywords={selectedEval.result?.missing_keywords || []}
-              keywordScore={selectedEval.result?.keyword_score ?? selectedEval.result?.score ?? 75}
-              overallScore={selectedEval.result?.keyword_score ?? selectedEval.result?.score ?? 75}
-            />
-
             {/* Bento Grid */}
             <div className="grid grid-cols-1 md:grid-cols-12 gap-6">
-              
-              {/* Score Ring (Col 4) */}
-              <div className="md:col-span-4 bg-[#faf9f7] border border-[#efefef] rounded-xl p-6 flex flex-col items-center justify-between text-center">
-                <div className="w-full flex items-center justify-between border-b border-[#efefef] pb-3 mb-4">
-                  <h4 className="text-xs font-bold text-[#121722]">Score overview</h4>
-                  <span className={`text-xs font-bold px-2 py-0.5 rounded-[4px] border ${getCategoryStyles(selectedEval.result?.keyword_score ?? selectedEval.result?.score ?? 0).badgeBg}`}>
-                    {selectedEval.result?.matchCategory || getCategoryStyles(selectedEval.result?.keyword_score ?? selectedEval.result?.score ?? 0).label}
-                  </span>
-                </div>
-
-                {(() => {
-                  const score = selectedEval.result?.keyword_score ?? selectedEval.result?.score ?? 0;
-                  const styles = getCategoryStyles(score);
-                  const strokeDasharray = 283;
-                  const strokeDashoffset = strokeDasharray - (strokeDasharray * score) / 100;
-                  return (
-                    <div className="relative w-36 h-36 flex items-center justify-center my-2">
-                      <svg className="w-full h-full transform -rotate-90" viewBox="0 0 100 100">
-                        <circle cx="50" cy="50" r="42" className="text-[#f2f2f2]" strokeWidth="10" stroke="currentColor" fill="transparent" />
-                        <circle cx="50" cy="50" r="42" strokeWidth="10" stroke={styles.ringColor} strokeDasharray={strokeDasharray} strokeDashoffset={strokeDashoffset} strokeLinecap="round" fill="transparent" className="transition-all duration-1000 ease-out" />
-                      </svg>
-                      <div className="absolute flex flex-col items-center justify-center">
-                        <span className={`text-3xl font-black ${styles.textColor}`}>
-                          {score}%
-                        </span>
-                        <span className="text-xs font-semibold text-[#777c86]">ATS Match rate</span>
-                      </div>
-                    </div>
-                  );
-                })()}
-
-                <div className="mt-4 pt-4 border-t border-[#efefef] w-full flex items-center justify-center gap-2">
-                  <AgentAvatar seed={selectedEval.role} size={24} />
-                  <span className="text-xs font-bold text-[#121722]">{selectedEval.role}</span>
-                </div>
-              </div>
-
-              {/* Actionable Polish (Col 8) */}
-              <div className="md:col-span-8 bg-[#faf9f7] border border-[#efefef] rounded-xl p-6 flex flex-col justify-between space-y-4">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <div className="w-7 h-7 rounded-full bg-[#e8f1ff] text-[#0068f9] flex items-center justify-center">
-                      <Sparkles size={18} />
-                    </div>
-                    <h4 className="text-xs font-bold text-[#121722]">Actionable bullet-point polish</h4>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => copyPolishToClipboard(selectedEval.result?.actionable_polish || '')}
-                    className="text-xs font-medium text-[#121722] bg-white hover:bg-[#faf9f7] border border-[#efefef] shadow-2xs px-3.5 py-1.5 rounded-lg transition-all flex items-center justify-center cursor-pointer"
-                  >
-                    <span>{copiedPolish ? 'Copied' : 'Copy guidelines'}</span>
-                  </button>
-                </div>
-
-                <div className="bg-[#f4f8ff] border border-[#0068f9]/20 rounded-lg p-4 text-[#121722] text-xs sm:text-sm leading-relaxed">
-                  {selectedEval.result?.actionable_polish || 'No polish notes available.'}
-                </div>
-
-                <div className="flex items-center gap-2 text-xs text-[#777c86] font-medium">
-                  <Info size={14} className="text-[#0068f9]" />
-                  <span>Reframe basic task descriptions into high-impact metric accomplishments.</span>
-                </div>
-              </div>
 
               {/* Strongest Technical Alignments (Col 6) */}
               <div className="md:col-span-6 bg-[#faf9f7] border border-[#efefef] rounded-xl p-5 space-y-3">

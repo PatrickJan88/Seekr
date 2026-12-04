@@ -6,6 +6,15 @@ import { computeDropdownAlign, DropdownAlign } from '../lib/utils';
 
 const STATUSES: JobStatus[] = ['Wishlist', 'Applied', 'Screening', 'Technical', 'Final', 'Offer', 'Rejected', 'Ghosted'];
 
+const getMaxStatusColWidth = (trackingSystem: 'industry' | 'academic' = 'industry') => {
+  const maxChars = STATUSES.reduce(
+    (max, s) => Math.max(max, getStatusLabel(s, trackingSystem).length),
+    0
+  );
+  // Cell padding (pl-4 + pr-2 = 24px) + button px-3 (24px) + chevron/gap (~24px) + bold 12px char width (~7.8px)
+  return Math.max(152, Math.ceil(maxChars * 7.8 + 72));
+};
+
 interface ListViewProps {
   applications: JobApplication[];
   onEdit: (app: JobApplication) => void;
@@ -54,13 +63,15 @@ function StatusDropdown({ status, onChange, trackingSystem = 'industry', onOpenC
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
+  const dropdownMinWidth = trackingSystem === 'academic' ? 216 : 180;
+
   return (
     <div className="relative inline-block" ref={ref}>
       <button
         onClick={(e) => {
           e.stopPropagation();
           if (!open) {
-            setMenuAlign(computeDropdownAlign(ref.current, 176, { checkScrollParent: true }));
+            setMenuAlign(computeDropdownAlign(ref.current, dropdownMinWidth, { checkScrollParent: true }));
           }
           setOpen(!open);
         }}
@@ -73,14 +84,14 @@ function StatusDropdown({ status, onChange, trackingSystem = 'industry', onOpenC
       </button>
       
       {open && (
-        <div className={`absolute top-full ${menuAlign === 'end' ? 'right-0' : 'left-0'} mt-1.5 w-44 bg-white border border-[#efefef] rounded-2xl shadow-xl z-50 p-1.5 space-y-0.5 animate-in fade-in-50 zoom-in-95 duration-150`}>
+        <div className={`absolute top-full ${menuAlign === 'end' ? 'right-0' : 'left-0'} mt-1.5 min-w-[180px] w-max bg-white border border-[#efefef] rounded-2xl shadow-xl z-50 p-1.5 space-y-0.5 animate-in fade-in-50 zoom-in-95 duration-150`}>
           {STATUSES.map(s => (
             <button
               key={s}
               onClick={(e) => { e.stopPropagation(); onChange(s); setOpen(false); }}
-              className={`w-full text-left px-3 py-1.5 rounded-[10px] text-[13px] transition-colors hover:bg-[#faf9f7] flex items-center justify-between cursor-pointer ${s === status ? 'font-bold' : ''}`}
+              className={`w-full text-left px-3 py-1.5 rounded-[10px] text-[13px] transition-colors hover:bg-[#faf9f7] flex items-center justify-between cursor-pointer whitespace-nowrap ${s === status ? 'font-bold' : ''}`}
             >
-              <span className={`px-2 py-0.5 rounded-[4px] text-[11px] font-bold ${STATUS_COLORS[s]}`}>
+              <span className={`px-2 py-0.5 rounded-[4px] text-[11px] font-bold whitespace-nowrap ${STATUS_COLORS[s]}`}>
                 {getStatusLabel(s, trackingSystem)}
               </span>
             </button>
@@ -341,15 +352,20 @@ export function ListView({ applications, onEdit, onStatusChange, onDelete, track
       <ArrowDown size={12} className="ml-1 inline-block text-[#0068f9]" />;
   };
 
+  const minStatusColWidth = useMemo(() => getMaxStatusColWidth(trackingSystem), [trackingSystem]);
   const [colWidths, setColWidths] = useState<Record<string, number>>({
     position: 250,
     company: 200,
     appliedDate: 120,
     nextInterview: 140,
     notes: 250,
-    status: 136,
+    status: getMaxStatusColWidth(trackingSystem),
     actions: 68
   });
+
+  useEffect(() => {
+    setColWidths((prev) => (prev.status === minStatusColWidth ? prev : { ...prev, status: minStatusColWidth }));
+  }, [minStatusColWidth]);
 
   const [resizingCol, setResizingCol] = useState<string | null>(null);
   const [openMenuCell, setOpenMenuCell] = useState<{ id: string; col: 'status' | 'actions' } | null>(null);
@@ -396,9 +412,10 @@ export function ListView({ applications, onEdit, onStatusChange, onDelete, track
     const handleMouseMove = (e: MouseEvent) => {
       isDraggingRef.current = true;
       const delta = e.pageX - startXRef.current;
+      const minW = resizingCol === 'status' ? minStatusColWidth : 50;
       setColWidths(prev => ({
         ...prev,
-        [resizingCol]: Math.max(50, startWidthRef.current + delta)
+        [resizingCol]: Math.max(minW, startWidthRef.current + delta)
       }));
     };
     

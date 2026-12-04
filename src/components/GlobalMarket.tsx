@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { Loader2, ExternalLink, MapPin, Briefcase, Clock, Building2, Plus, Sparkles, Info, Upload, X, GraduationCap, History, Share2, Check, Copy, Link2, MoreVertical } from 'lucide-react';
+import { Loader2, ExternalLink, MapPin, Briefcase, Clock, Building2, Plus, Sparkles, X, GraduationCap, History, Share2, Check, Copy, Link2, MoreVertical } from 'lucide-react';
 import { toast } from 'sonner';
 import locationsData from '../data/locations.json';
 import { UserResume, predictWorkType } from '../types';
@@ -8,8 +8,26 @@ import { auth } from '../lib/firebase';
 import { getAccountScopeId } from '../lib/accountStorage';
 import { extractTextFromPDF, fileToBase64 } from '../lib/pdf';
 import { extractCVProfile, scoreJobMatch, CVProfile, JobMatchScore } from '../lib/cvJobMatcher';
-import { computeDropdownAlign, DropdownAlign } from '../lib/utils';
 import { matchEvaluatorRole } from '../lib/evaluatorRoleMatcher';
+import { addNotification } from '../lib/notifications';
+import {
+  MarketPreferences,
+  LocationSelection,
+  TailoredMarketDigest,
+  loadMarketPreferences,
+  saveMarketPreferences,
+  evaluateReviewSchedule,
+  getPreferencesSignature,
+  loadCachedDigest,
+  saveCachedDigest,
+  hasNotifiedWindow,
+  markWindowNotified,
+  describeTargetRolePreference,
+  formatLocationPreference,
+  formatDatePreference,
+} from '../lib/marketPreferences';
+import { MarketPreferencesModal, MarketPreferenceStep } from './MarketPreferencesModal';
+import { SlidingTabs } from './ui/sliding-tabs';
 import {
   SharedMarketRoute,
   buildSharedMarketUrl,
@@ -81,6 +99,7 @@ interface GlobalMarketProps {
   }) => void;
   initialSharedTarget?: SharedMarketRoute | null;
   onClearSharedTarget?: () => void;
+  requestedTab?: { tab: 'market' | 'for-you'; seq: number } | null;
 }
 
 
@@ -92,6 +111,7 @@ export function GlobalMarket({
   selectedRole = '',
   initialSharedTarget = null,
   onClearSharedTarget,
+  requestedTab = null,
 }: GlobalMarketProps) {
   const [jobs, setJobs] = useState<MarketJob[]>([]);
   const [academicJobs, setAcademicJobs] = useState<MarketJob[]>([]);
@@ -108,7 +128,6 @@ export function GlobalMarket({
   const [dateFilter, setDateFilter] = useState(() => initialSharedTarget?.date || '');
   const [newGradFilter, setNewGradFilter] = useState(() => Boolean(initialSharedTarget?.newGrad));
   const [showSearchHistory, setShowSearchHistory] = useState(false);
-  const [noticeAlign, setNoticeAlign] = useState<DropdownAlign>('start');
   const [shareModal, setShareModal] = useState<{
     mode: 'job' | 'results';
     title: string;
@@ -119,7 +138,6 @@ export function GlobalMarket({
   const [openCardMenuId, setOpenCardMenuId] = useState<string | number | null>(null);
   const shareBackdropMouseDownRef = useRef(false);
   const searchContainerRef = useRef<HTMLDivElement>(null);
-  const matchedUpRef = useRef<HTMLDivElement>(null);
   const prevRoleSyncRef = useRef<{ selectedRole: string; trackingSystem: string }>({
     selectedRole,
     trackingSystem,
@@ -129,6 +147,21 @@ export function GlobalMarket({
 
   const accountScope = getAccountScopeId(auth.currentUser, isDemo);
   const searchHistoryStorageKey = `seekr_academic_market_search_history_${accountScope}`;
+
+  const [marketPrefs, setMarketPrefs] = useState<MarketPreferences>(() =>
+    loadMarketPreferences(accountScope, trackingSystem)
+  );
+  const [showMarketSettings, setShowMarketSettings] = useState(false);
+  const [marketSettingsInitialStep, setMarketSettingsInitialStep] = useState<MarketPreferenceStep>(1);
+  const [activeMarketTab, setActiveMarketTab] = useState<'market' | 'for-you'>('market');
+  const [tailoredDigest, setTailoredDigest] = useState<TailoredMarketDigest | null>(() =>
+    loadCachedDigest(accountScope, trackingSystem)
+  );
+  const [isTailoringDigest, setIsTailoringDigest] = useState(false);
+  const [digestError, setDigestError] = useState<string | null>(null);
+  const [forcePreviewDigest, setForcePreviewDigest] = useState(false);
+  const [nowTick, setNowTick] = useState(() => Date.now());
+  const tailoringInFlightRef = useRef<string | null>(null);
 
   const [academicSearchHistory, setAcademicSearchHistory] = useState<string[]>(() => {
     try {
@@ -253,9 +286,6 @@ export function GlobalMarket({
   // CV & Matched Up state
   const [storedResume, setStoredResume] = useState<UserResume | null>(() => getStoredLocalResume(auth.currentUser?.uid));
   const [isMatchedUpActive, setIsMatchedUpActive] = useState<boolean>(false);
-  const [isCalculatingMatches, setIsCalculatingMatches] = useState<boolean>(false);
-  const [showCVProfileInfo, setShowCVProfileInfo] = useState<boolean>(false);
-  const [showNoCvNotice, setShowNoCvNotice] = useState<boolean>(false);
   const [isUploadingCv, setIsUploadingCv] = useState<boolean>(false);
 
   useEffect(() => {
@@ -336,12 +366,9 @@ export function GlobalMarket({
       });
 
       setStoredResume(saved);
-      setShowNoCvNotice(false);
 
       if (extractedText?.trim()) {
-        const profile = extractCVProfile(extractedText);
-        setIsMatchedUpActive(true);
-        toast.success(`CV uploaded! Matched Up active, ranked by your ${profile.detectedRole} background.`, { id: 'market-cv-upload' });
+        toast.success('CV uploaded and saved to My Resume.', { id: 'market-cv-upload' });
       } else {
         toast.success('CV uploaded and saved to My Resume.', { id: 'market-cv-upload' });
       }
@@ -354,21 +381,48 @@ export function GlobalMarket({
   };
 
   useEffect(() => {
-    const fetchJobs = async () => {
+    let isCancelled = false;
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
+    const MAX_STARTUP_RETRIES = 8;
+
+    const fetchJobs = async (attempt = 0) => {
       try {
         setLoading(true);
         const response = await fetch('/api/market-jobs?t=' + Date.now());
+        const text = await response.text();
+        const trimmed = text.trimStart();
+        const isHtmlStartingResponse =
+          trimmed.startsWith('<!doctype') ||
+          trimmed.startsWith('<!DOCTYPE') ||
+          trimmed.startsWith('<html') ||
+          text.includes('Starting Server...');
+
+        if (isHtmlStartingResponse || (!response.ok && response.status >= 500)) {
+          if (attempt < MAX_STARTUP_RETRIES && !isCancelled) {
+            retryTimer = setTimeout(() => fetchJobs(attempt + 1), 1500);
+            return;
+          }
+          throw new Error('Market server is starting up. Please try again in a moment.');
+        }
+
         if (!response.ok) {
           throw new Error('Failed to fetch global market jobs.');
         }
-                const text = await response.text();
-        let data;
+
+        let data: any;
         try {
           data = JSON.parse(text);
-        } catch (e) {
-          console.error("Failed to parse market jobs. Server returned:", text.substring(0, 500));
-          throw new Error(`Failed to parse server response: ${text.substring(0, 50)}`);
+        } catch {
+          if (attempt < MAX_STARTUP_RETRIES && !isCancelled) {
+            retryTimer = setTimeout(() => fetchJobs(attempt + 1), 1500);
+            return;
+          }
+          throw new Error('Unable to load market jobs right now. Please try refreshing.');
         }
+
+        if (isCancelled) return;
+        setError(null);
+
         if (Array.isArray(data.jobs) && data.jobs.length > 0) {
           setJobs(data.jobs);
         }
@@ -376,17 +430,29 @@ export function GlobalMarket({
           setAcademicJobs(data.academicJobs);
         }
         if ((!data.jobs || data.jobs.length === 0) && (!data.academicJobs || data.academicJobs.length === 0)) {
-          setTimeout(fetchJobs, 2000);
+          if (attempt < MAX_STARTUP_RETRIES) {
+            retryTimer = setTimeout(() => fetchJobs(attempt + 1), 2000);
+            return;
+          }
+        }
+        setLoading(false);
+      } catch (err: any) {
+        if (isCancelled) return;
+        if (attempt < 2) {
+          retryTimer = setTimeout(() => fetchJobs(attempt + 1), 1500);
           return;
         }
-      } catch (err: any) {
         console.error(err);
         setError(err.message || 'An error occurred while fetching jobs.');
-      } finally {
         setLoading(false);
       }
     };
-    fetchJobs();
+
+    fetchJobs(0);
+    return () => {
+      isCancelled = true;
+      if (retryTimer) clearTimeout(retryTimer);
+    };
   }, []);
 
   // Location Parsing Logic
@@ -501,49 +567,6 @@ export function GlobalMarket({
     }
     return map;
   }, [jobs, academicJobs, effectiveProfile, trackingSystem, isMatchedUpActive]);
-
-  const handleToggleMatchedUp = async () => {
-    if (isMatchedUpActive) {
-      setIsMatchedUpActive(false);
-      setShowNoCvNotice(false);
-      toast.info('Standard chronological sorting restored.');
-      return;
-    }
-
-    setIsCalculatingMatches(true);
-
-    // Read the user's CV text freshly from Firestore or local storage first
-    let currentResume = storedResume;
-    const uid = auth.currentUser?.uid;
-    if (uid) {
-      try {
-        const latest = await getUserResume(uid);
-        if (latest) {
-          currentResume = latest;
-          setStoredResume(latest);
-        }
-      } catch {
-        // fallback to current storedResume in memory
-      }
-    }
-
-    if (!currentResume?.cvText?.trim()) {
-      setIsCalculatingMatches(false);
-      setShowNoCvNotice(true);
-      toast.info('Please upload your CV first to enable Matched Up sorting.');
-      return;
-    }
-
-    // Parse the candidate's real CV profile (supporting any tech or academic role)
-    const profile = extractCVProfile(currentResume.cvText);
-
-    setTimeout(() => {
-      setIsCalculatingMatches(false);
-      setShowNoCvNotice(false);
-      setIsMatchedUpActive(true);
-      toast.success(`Matched Up active! Ranked by your CV (${profile.detectedRole}) background & skills.`);
-    }, 150);
-  };
 
   const processedJobs = React.useMemo(() => {
     let baseJobs = trackingSystem === 'academic' ? academicJobs : jobs;
@@ -670,18 +693,402 @@ export function GlobalMarket({
     return result;
   }, [jobs, academicJobs, trackingSystem, continentFilter, countryFilter, cityFilter, typeFilter, dateFilter, newGradFilter, searchTerm, isMatchedUpActive, effectiveProfile, jobScoresMap, initialSharedTarget]);
 
-  const highlightedSharedJobId = React.useMemo(() => {
-    if (!initialSharedTarget?.jobId) return null;
-    const match = processedJobs.find(
-      (j) =>
-        String(j.id) === initialSharedTarget.jobId ||
-        (initialSharedTarget.jobTitle &&
-          initialSharedTarget.companyName &&
-          j.title.toLowerCase() === initialSharedTarget.jobTitle.toLowerCase() &&
-          j.company_name.toLowerCase() === initialSharedTarget.companyName.toLowerCase())
+  const matchedSharedJob = React.useMemo(() => {
+    if (!initialSharedTarget?.jobId && !initialSharedTarget?.jobTitle) return null;
+    return (
+      processedJobs.find(
+        (j) =>
+          (initialSharedTarget.jobId && String(j.id) === initialSharedTarget.jobId) ||
+          (initialSharedTarget.jobTitle &&
+            initialSharedTarget.companyName &&
+            j.title.toLowerCase() === initialSharedTarget.jobTitle.toLowerCase() &&
+            j.company_name.toLowerCase() === initialSharedTarget.companyName.toLowerCase())
+      ) || null
     );
-    return match ? match.id : null;
   }, [processedJobs, initialSharedTarget]);
+
+  const highlightedSharedJobId = matchedSharedJob?.id ?? null;
+
+  // Reload per-account / per-system market preferences when accountScope or trackingSystem changes
+  useEffect(() => {
+    const loaded = loadMarketPreferences(accountScope, trackingSystem);
+    setMarketPrefs(loaded);
+    setTailoredDigest(loadCachedDigest(accountScope, trackingSystem));
+    setDigestError(null);
+    setForcePreviewDigest(false);
+  }, [accountScope, trackingSystem]);
+
+  useEffect(() => {
+    if (initialSharedTarget) {
+      setActiveMarketTab('market');
+    }
+  }, [initialSharedTarget]);
+
+  useEffect(() => {
+    if (requestedTab) {
+      setActiveMarketTab(requestedTab.tab);
+    }
+  }, [requestedTab]);
+
+  // Keep schedule clock fresh every 60s when scheduled AI tailoring is enabled
+  useEffect(() => {
+    if (!marketPrefs.enabled) return;
+    const id = window.setInterval(() => setNowTick(Date.now()), 60000);
+    return () => window.clearInterval(id);
+  }, [marketPrefs.enabled]);
+
+  const scheduleEval = React.useMemo(
+    () => evaluateReviewSchedule(marketPrefs, new Date(nowTick)),
+    [marketPrefs, nowTick]
+  );
+
+  const hasUploadedCv = Boolean(storedResume?.cvText?.trim() || storedResume?.fileName);
+
+  const cvHash = React.useMemo(() => {
+    const text = storedResume?.cvText?.trim() || '';
+    return text ? `${text.length}:${text.slice(0, 64)}` : '';
+  }, [storedResume?.cvText]);
+
+  const prefsSignature = React.useMemo(
+    () => getPreferencesSignature(marketPrefs, trackingSystem, cvHash),
+    [marketPrefs, trackingSystem, cvHash]
+  );
+
+  const selectCandidateJobsForPrefs = (prefs: MarketPreferences): MarketJob[] => {
+    const baseJobs = trackingSystem === 'academic' ? academicJobs : jobs;
+    if (baseJobs.length === 0) return [];
+
+    const focusKeywords = prefs.customFocusNote
+      .split(/[,;]+/)
+      .map((k) => k.trim().toLowerCase())
+      .filter((k) => k.length > 1);
+
+    const filtered = baseJobs.filter((job) => {
+      const { continent, country, city } = job.parsed_location || {
+        continent: 'Other',
+        country: 'Other',
+        city: '',
+      };
+
+      const activeLocations: LocationSelection[] =
+        Array.isArray(prefs.locations) && prefs.locations.length > 0
+          ? prefs.locations
+          : (prefs.continent || prefs.country || prefs.city)
+            ? [{ continent: prefs.continent, country: prefs.country, city: prefs.city }]
+            : [];
+
+      if (activeLocations.length > 0) {
+        const matchesAnyLocation = activeLocations.some((loc) => {
+          if (loc.continent === 'Remote') {
+            return (
+              continent === 'Remote' ||
+              country === 'Remote' ||
+              (job.candidate_required_location || '').toLowerCase().includes('remote') ||
+              (job.candidate_required_location || '').toLowerCase().includes('anywhere') ||
+              (job.candidate_required_location || '').toLowerCase().includes('worldwide') ||
+              (job.title || '').toLowerCase().includes('remote') ||
+              (job.tags && job.tags.includes('remote'))
+            );
+          }
+          if (loc.continent && loc.continent !== continent) return false;
+          if (loc.country && loc.country !== country) return false;
+          if (loc.city && city !== loc.city) return false;
+          return true;
+        });
+        if (!matchesAnyLocation) return false;
+      }
+
+      if (prefs.datePosted) {
+        const jobTimestamp = parseJobDate(job.publication_date);
+        if (isNaN(jobTimestamp)) return false;
+        const diffHours = (Date.now() - jobTimestamp) / (1000 * 60 * 60);
+        if (diffHours < -24) return false;
+        if (prefs.datePosted === '24h' && diffHours > 24) return false;
+        if (prefs.datePosted === '7d' && diffHours > 24 * 7) return false;
+        if (prefs.datePosted === '15d' && diffHours > 24 * 15) return false;
+        if (prefs.datePosted === '30d' && diffHours > 24 * 30) return false;
+      }
+
+      const selectedRoles =
+        Array.isArray(prefs.targetRoles) && prefs.targetRoles.length > 0
+          ? prefs.targetRoles
+          : prefs.targetRole
+            ? [prefs.targetRole]
+            : [];
+      if (selectedRoles.length > 0 && !selectedRoles.some((r) => matchJobRole(job, r))) {
+        return false;
+      }
+
+      if (trackingSystem === 'industry' && prefs.newGradOnly) {
+        const isNewGrad =
+          Boolean(job.tags && job.tags.some((t) => t.includes('new-grad') || t.includes('early-career'))) ||
+          Boolean(job.title && /\b(new grad|entry level|graduate|intern|associate|junior|university)\b/i.test(job.title));
+        if (!isNewGrad) return false;
+      }
+
+      return true;
+    });
+
+    const scored = filtered.map((job) => {
+      const haystack = `${job.title} ${job.company_name} ${(job.tags || []).join(' ')} ${stripHtml(job.description, 500)}`.toLowerCase();
+      let boost = 0;
+      for (const kw of focusKeywords) {
+        if (haystack.includes(kw)) boost += 25;
+      }
+      if (effectiveProfile) {
+        boost += scoreJobMatch(job, effectiveProfile).totalScore;
+      }
+      const ts = parseJobDate(job.publication_date) || 0;
+      return { job, boost, ts };
+    });
+
+    scored.sort((a, b) => {
+      if (b.boost !== a.boost) return b.boost - a.boost;
+      return b.ts - a.ts;
+    });
+
+    return scored.slice(0, 14).map((item) => item.job);
+  };
+
+  const runMarketTailoring = async (
+    prefs: MarketPreferences,
+    options: { isAutoScheduled?: boolean; forceRefresh?: boolean } = {}
+  ) => {
+    const evalResult = evaluateReviewSchedule(prefs, new Date());
+    const sig = getPreferencesSignature(prefs, trackingSystem, cvHash);
+    const runKey = `${accountScope}:${trackingSystem}:${evalResult.windowKey}:${sig}`;
+
+    if (!options.forceRefresh && tailoringInFlightRef.current === runKey) {
+      return;
+    }
+
+    const candidates = selectCandidateJobsForPrefs(prefs);
+    if (candidates.length === 0) {
+      const emptyDigest: TailoredMarketDigest = {
+        digestSummary: 'No current market openings matched your saved role, location, and posting window.',
+        tailoredJobs: [],
+        modelUsed: 'none',
+        generatedAt: Date.now(),
+        windowKey: evalResult.windowKey,
+        prefsSignature: sig,
+      };
+      setTailoredDigest(emptyDigest);
+      saveCachedDigest(accountScope, trackingSystem, emptyDigest);
+      setDigestError(null);
+      return;
+    }
+
+    tailoringInFlightRef.current = runKey;
+    setIsTailoringDigest(true);
+    setDigestError(null);
+
+    try {
+      const response = await fetch('/api/market-tailor', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          preferences: {
+            targetRoleLabel: describeTargetRolePreference(prefs, trackingSystem),
+            newGradOnly: trackingSystem === 'industry' ? prefs.newGradOnly : false,
+            customFocusNote: prefs.customFocusNote,
+            locationLabel: formatLocationPreference(prefs),
+            datePostedLabel: formatDatePreference(prefs.datePosted),
+            scheduleSummary: evalResult.scheduleSummary,
+            trackingSystem,
+          },
+          cvText: storedResume?.cvText || '',
+          jobs: candidates.map((job) => ({
+            id: job.id,
+            title: job.title,
+            company_name: job.company_name,
+            location: job.candidate_required_location || 'Remote',
+            publication_date: job.publication_date,
+            salary: job.salary || '',
+            job_type: job.job_type || '',
+            tags: job.tags || [],
+            descriptionSnippet: stripHtml(job.description, 650),
+          })),
+        }),
+      });
+
+      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(data?.error || 'Failed to tailor Job Market results.');
+      }
+
+      const nextDigest: TailoredMarketDigest = {
+        digestSummary: String(data.digestSummary || ''),
+        tailoredJobs: Array.isArray(data.tailoredJobs) ? data.tailoredJobs : [],
+        modelUsed: String(data.modelUsed || ''),
+        generatedAt: Date.now(),
+        windowKey: evalResult.windowKey,
+        prefsSignature: sig,
+      };
+
+      setTailoredDigest(nextDigest);
+      saveCachedDigest(accountScope, trackingSystem, nextDigest);
+
+      // Deliver scheduled notification once per active window for signed-in personal users
+      const uid = auth.currentUser?.uid;
+      const windowNotifySig = `${evalResult.windowKey}:${sig}`;
+      if (
+        options.isAutoScheduled &&
+        !isDemo &&
+        uid &&
+        !auth.currentUser?.isAnonymous &&
+        nextDigest.tailoredJobs.length > 0 &&
+        !hasNotifiedWindow(accountScope, trackingSystem, windowNotifySig)
+      ) {
+        markWindowNotified(accountScope, trackingSystem, windowNotifySig);
+        addNotification(
+          uid,
+          'job',
+          'AI Job Alert Results ready for review',
+          `${nextDigest.tailoredJobs.length} tailored ${trackingSystem === 'academic' ? 'academic' : 'industry'} opportunities ready for your ${evalResult.scheduleSummary} review.`
+        ).catch(() => {});
+      }
+    } catch (err: any) {
+      setDigestError(err?.message || 'Unable to generate AI tailored picks right now.');
+    } finally {
+      if (tailoringInFlightRef.current === runKey) {
+        tailoringInFlightRef.current = null;
+      }
+      setIsTailoringDigest(false);
+    }
+  };
+
+  // Auto-run AI tailoring when schedule window is open (or user clicked Preview Now)
+  useEffect(() => {
+    if (!marketPrefs.enabled) return;
+    if (loading && trackingSystem !== 'academic') return;
+    const baseJobs = trackingSystem === 'academic' ? academicJobs : jobs;
+    if (baseJobs.length === 0) return;
+
+    const shouldDisplayDigest = scheduleEval.isWindowOpen || forcePreviewDigest;
+    if (!shouldDisplayDigest) return;
+
+    const alreadyFresh =
+      tailoredDigest &&
+      tailoredDigest.windowKey === scheduleEval.windowKey &&
+      tailoredDigest.prefsSignature === prefsSignature;
+
+    if (!alreadyFresh && !isTailoringDigest) {
+      runMarketTailoring(marketPrefs, { isAutoScheduled: scheduleEval.isWindowOpen });
+    }
+  }, [
+    marketPrefs,
+    trackingSystem,
+    loading,
+    jobs.length,
+    academicJobs.length,
+    scheduleEval.isWindowOpen,
+    scheduleEval.windowKey,
+    forcePreviewDigest,
+    prefsSignature,
+  ]);
+
+  const tailoredJobCards = React.useMemo(() => {
+    if (!tailoredDigest?.tailoredJobs?.length) return [];
+    const baseJobs = trackingSystem === 'academic' ? academicJobs : jobs;
+    const byId = new Map(baseJobs.map((j) => [String(j.id), j]));
+    return tailoredDigest.tailoredJobs
+      .map((insight) => {
+        const job = byId.get(String(insight.jobId));
+        return job ? { job, insight } : null;
+      })
+      .filter((entry): entry is { job: MarketJob; insight: TailoredMarketDigest['tailoredJobs'][number] } => Boolean(entry));
+  }, [tailoredDigest, academicJobs, jobs, trackingSystem]);
+
+  const openMarketPreferences = (step: MarketPreferenceStep = 1) => {
+    setMarketSettingsInitialStep(step);
+    setShowMarketSettings(true);
+  };
+
+  const handleDisableAutomation = () => {
+    const disabledPrefs: MarketPreferences = {
+      ...marketPrefs,
+      enabled: false,
+      updatedAt: marketPrefs.updatedAt || Date.now(),
+    };
+    setMarketPrefs(disabledPrefs);
+    saveMarketPreferences(accountScope, trackingSystem, disabledPrefs);
+    setForcePreviewDigest(false);
+    setDigestError(null);
+    toast.info('Job Alert turned off.');
+  };
+
+  const handleToggleAutomationSwitch = () => {
+    if (marketPrefs.enabled) {
+      handleDisableAutomation();
+      return;
+    }
+
+    if (marketPrefs.updatedAt === 0) {
+      openMarketPreferences(1);
+      return;
+    }
+
+    const enabledPrefs: MarketPreferences = {
+      ...marketPrefs,
+      enabled: true,
+    };
+    setMarketPrefs(enabledPrefs);
+    saveMarketPreferences(accountScope, trackingSystem, enabledPrefs);
+    setDigestError(null);
+
+    const nextSchedule = evaluateReviewSchedule(enabledPrefs, new Date());
+    if (nextSchedule.isWindowOpen && (!tailoredDigest || tailoredDigest.tailoredJobs.length === 0)) {
+      runMarketTailoring(enabledPrefs, { isAutoScheduled: true, forceRefresh: false });
+    }
+    toast.success(`Job Alert turned on (${nextSchedule.scheduleSummary}).`);
+  };
+
+  const handleSaveMarketPreferences = (
+    nextPrefs: MarketPreferences,
+    options: { syncToolbarFilters: boolean; previewImmediately: boolean }
+  ) => {
+    const prevSig = getPreferencesSignature(marketPrefs, trackingSystem, cvHash);
+    const nextSig = getPreferencesSignature(nextPrefs, trackingSystem, cvHash);
+    const prefsChanged = prevSig !== nextSig;
+
+    setMarketPrefs(nextPrefs);
+    saveMarketPreferences(accountScope, trackingSystem, nextPrefs);
+    setShowMarketSettings(false);
+    setDigestError(null);
+
+    if (options.syncToolbarFilters) {
+      prevContinentRef.current = nextPrefs.continent;
+      prevCountryRef.current = nextPrefs.country;
+      setContinentFilter(nextPrefs.continent);
+      setCountryFilter(nextPrefs.country);
+      setCityFilter(nextPrefs.city);
+      setTypeFilter(nextPrefs.targetRole);
+      setDateFilter(nextPrefs.datePosted);
+      setNewGradFilter(trackingSystem === 'industry' ? nextPrefs.newGradOnly : false);
+    }
+
+    const nextSchedule = evaluateReviewSchedule(nextPrefs, new Date());
+    if (!nextPrefs.enabled) {
+      setForcePreviewDigest(false);
+      toast.info('Job Alert turned off.');
+      return;
+    }
+
+    setActiveMarketTab('for-you');
+
+    if (options.previewImmediately || nextSchedule.isWindowOpen) {
+      setForcePreviewDigest(true);
+      toast.success(`Job Alert active (${nextSchedule.scheduleSummary}).`);
+      runMarketTailoring(nextPrefs, { isAutoScheduled: nextSchedule.isWindowOpen, forceRefresh: true });
+    } else {
+      setForcePreviewDigest(false);
+      if (prefsChanged) {
+        setTailoredDigest(null);
+        saveCachedDigest(accountScope, trackingSystem, null);
+      }
+      toast.success(`Job Alert scheduled for ${nextSchedule.scheduleSummary}.`);
+    }
+  };
 
   const copySharePayload = async (text: string, field: 'all' | 'link') => {
     try {
@@ -757,109 +1164,13 @@ export function GlobalMarket({
   };
 
   return (
-    <div className="relative w-full flex-1 flex flex-col min-h-[500px]">
-      <div className="bg-white p-4 sm:p-6 rounded-2xl border border-[#efefef] shadow-2xs w-full flex-1 min-h-[500px] flex flex-col relative">
-        <div className="pb-4 sm:pb-6 border-b border-[#efefef] shrink-0">
+    <div className="relative w-full flex-1 flex flex-col min-h-0">
+      <div className="bg-white px-4 pt-4 pb-2.5 sm:px-6 sm:pt-6 sm:pb-3 rounded-2xl border border-[#efefef] shadow-2xs w-full flex-1 min-h-0 flex flex-col relative overflow-hidden">
+        <div className="pb-4 sm:pb-6 border-b border-[#efefef] shrink-0 @container">
         
-        <div className="flex flex-wrap xl:flex-nowrap items-center gap-2 xl:gap-3 w-full min-w-0">
-          {/* Matched Up Button - arranged before all locations */}
-          <div ref={matchedUpRef} className="relative shrink-0 w-full sm:w-auto z-50">
-            <button
-              type="button"
-              id="matched-up-sort-btn"
-              onClick={() => {
-                setNoticeAlign(computeDropdownAlign(matchedUpRef.current, 380, { checkScrollParent: true }));
-                handleToggleMatchedUp();
-              }}
-              disabled={isCalculatingMatches}
-              className={`flex items-center justify-center gap-2 h-[38px] px-4 rounded-lg text-[13px] font-medium transition-all shadow-2xs cursor-pointer select-none w-full sm:w-auto shrink-0 ${
-                isMatchedUpActive
-                  ? 'bg-[#0068f9] text-white hover:bg-[#024bb1] border border-[#0068f9] shadow-sm'
-                  : 'bg-white text-[#121722] border border-[#efefef] hover:bg-[#faf9f7] hover:border-[#0068f9]/40'
-              }`}
-              title={
-                isMatchedUpActive
-                  ? 'Matched Up active: Click to restore standard chronological sorting'
-                  : storedResume?.cvText?.trim()
-                  ? `Matched Up: Auto-rank by your ${effectiveProfile?.detectedRole || 'CV'} background & skills`
-                  : 'Upload your CV to activate tailored Matched Up ranking'
-              }
-            >
-              {isCalculatingMatches ? (
-                <Loader2 size={15} className="animate-spin text-current shrink-0" />
-              ) : (
-                <Sparkles size={15} className={`shrink-0 ${isMatchedUpActive ? 'text-amber-300' : 'text-[#0068f9]'}`} />
-              )}
-              <span className="font-semibold whitespace-nowrap">Matched Up</span>
-              {isMatchedUpActive && (
-                <span className="ml-0.5 text-[10px] font-bold px-1.5 py-0.5 rounded-[4px] bg-white/25 text-white leading-none">
-                  ON
-                </span>
-              )}
-            </button>
-
-            {/* Encouraging Notice with the button if user has not uploaded a CV yet */}
-            {showNoCvNotice && !storedResume?.cvText?.trim() && (
-              <div 
-                id="matched-up-upload-notice"
-                className={`absolute ${noticeAlign === 'end' ? 'right-0' : 'left-0'} top-full mt-2.5 w-[320px] sm:w-[380px] max-w-[calc(100vw-32px)] bg-white border border-[#efefef] rounded-2xl shadow-xl p-5 z-50 animate-in fade-in slide-in-from-top-2 duration-200`}
-              >
-                <div className="flex items-start justify-between gap-3 mb-2.5">
-                  <div className="flex items-center gap-2.5">
-                    <div className="w-8 h-8 rounded-full bg-[#0068f9]/10 text-[#0068f9] flex items-center justify-center shrink-0">
-                      <Sparkles size={16} />
-                    </div>
-                    <div>
-                      <h4 className="text-sm font-bold text-[#121722]">Upload your CV to activate Matched Up</h4>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setShowNoCvNotice(false)}
-                    className="text-[#a5a5a5] hover:text-[#121722] p-1 rounded-lg transition-colors cursor-pointer"
-                  >
-                    <X size={15} />
-                  </button>
-                </div>
-
-                <p className="text-xs text-[#777c86] leading-relaxed mb-4">
-                  Seekr reads your CV background, skills, previous experience, and sector (tech or academic) to automatically rank opportunities from most matched to least matched for you.
-                </p>
-
-                <label
-                  htmlFor="market-cv-upload-input"
-                  className={`border-2 border-dashed border-[#d0e1fd] hover:border-[#0068f9] bg-[#f5f9ff]/70 hover:bg-[#edf5ff] rounded-xl p-4 text-center transition-all cursor-pointer flex flex-col items-center justify-center block ${
-                    isUploadingCv ? 'opacity-70 pointer-events-none' : ''
-                  }`}
-                >
-                  <input
-                    id="market-cv-upload-input"
-                    type="file"
-                    accept=".pdf,application/pdf"
-                    className="hidden"
-                    disabled={isUploadingCv}
-                    onChange={(e) => e.target.files?.[0] && handleDirectCvUpload(e.target.files[0])}
-                  />
-                  <div className="w-10 h-10 rounded-full bg-white border border-[#d0e1fd] text-[#0068f9] flex items-center justify-center mx-auto mb-2 shadow-2xs">
-                    {isUploadingCv ? (
-                      <Loader2 size={20} className="animate-spin text-[#0068f9]" />
-                    ) : (
-                      <Upload size={18} />
-                    )}
-                  </div>
-                  <span className="text-xs font-semibold text-[#121722] block">
-                    {isUploadingCv ? 'Reading & extracting CV text...' : 'Upload your CV (PDF)'}
-                  </span>
-                  <span className="text-[11px] text-[#777c86] mt-0.5 block">
-                    PDF up to 10MB • Saved to My Resume
-                  </span>
-                </label>
-              </div>
-            )}
-          </div>
-
+        <div className="flex flex-wrap @[600px]:flex-nowrap items-center gap-2 @[600px]:gap-1.5 @[860px]:gap-2.5 @[1040px]:gap-3 w-full min-w-0">
           {/* All Locations - auto-reduces width to fit */}
-          <div className="min-w-[140px] sm:min-w-0 flex-1 sm:flex-initial sm:w-auto z-50">
+          <div className="min-w-[130px] flex-1 @[600px]:min-w-0 @[600px]:flex-initial @[600px]:shrink z-50">
             <NestedLocationMenu
               locationTree={locationTree}
               continentFilter={continentFilter}
@@ -868,61 +1179,40 @@ export function GlobalMarket({
               onSelectContinent={setContinentFilter}
               onSelectCountry={setCountryFilter}
               onSelectCity={setCityFilter}
+              compactToolbar
             />
           </div>
 
-          {/* All Roles - auto-reduces width to fit */}
-          <div className="min-w-[140px] sm:min-w-0 flex-1 sm:flex-initial sm:w-auto z-50">
+          {/* All Roles (includes New Grad for Industry Seekr) */}
+          <div className="min-w-[130px] flex-1 @[600px]:min-w-0 @[600px]:flex-initial @[600px]:shrink z-50">
             <NestedRoleMenu
               roleCategories={getRoleCategories(trackingSystem)}
               typeFilter={typeFilter}
               onSelectType={setTypeFilter}
+              showNewGradOption={trackingSystem === 'industry'}
+              newGradFilter={newGradFilter}
+              onToggleNewGrad={() => setNewGradFilter(prev => !prev)}
+              onClearNewGrad={() => setNewGradFilter(false)}
+              compactToolbar
             />
           </div>
 
           {/* Date Posted - auto-reduces width to fit */}
-          <div className="min-w-[140px] sm:min-w-0 flex-1 sm:flex-initial sm:w-auto z-50">
+          <div className="min-w-[130px] flex-1 @[600px]:min-w-0 @[600px]:flex-initial @[600px]:shrink z-50">
             <DateFilterMenu
               dateFilter={dateFilter}
               onSelectDate={setDateFilter}
+              compactToolbar
             />
           </div>
 
-          {/* New Grad Switch Toggle (Industry Seekr) */}
-          {trackingSystem === 'industry' && (
-            <div className="min-w-[140px] sm:min-w-0 flex-1 sm:flex-initial sm:w-auto z-50">
-              <button
-                type="button"
-                role="switch"
-                aria-checked={newGradFilter}
-                onClick={() => setNewGradFilter(prev => !prev)}
-                className="flex items-center justify-between gap-2.5 h-[38px] px-4 w-full sm:w-auto bg-white border border-[#efefef] hover:border-[#121722]/30 rounded-lg text-[13px] font-medium transition-all shadow-2xs hover:bg-[#faf9f7] cursor-pointer select-none shrink-0 group"
-                title={newGradFilter ? 'New Grad filter is ON. Click to show all experience levels' : 'New Grad filter is OFF. Click to show New Grad & Early Career roles only'}
-              >
-                <div className="flex items-center gap-1.5">
-                  <GraduationCap size={15} className={newGradFilter ? 'text-[#0068f9]' : 'text-[#777c86] group-hover:text-[#121722] transition-colors'} />
-                  <span className="text-[13px] font-semibold text-[#121722] whitespace-nowrap">New Grad</span>
-                </div>
-                
-                {/* Switch Track & Thumb */}
-                <span
-                  className={`relative inline-flex h-4 w-7.5 shrink-0 items-center rounded-full transition-colors duration-200 ease-in-out ${
-                    newGradFilter ? 'bg-[#0068f9]' : 'bg-[#e2e4e9]'
-                  }`}
-                >
-                  <span
-                    className={`inline-block h-3 w-3 transform rounded-full bg-white shadow-xs transition-transform duration-200 ease-in-out ${
-                      newGradFilter ? 'translate-x-4' : 'translate-x-0.5'
-                    }`}
-                  />
-                </span>
-              </button>
-            </div>
-          )}
-
-          {/* Expandable Search Box & Results Counter with Academic Search History */}
-          <div className="flex items-center gap-3 ml-auto shrink-0" ref={searchContainerRef}>
+          {/* Expandable Search Box - fluid width that auto-reduces on medium screens and expands on wider screens */}
+          <div
+            className="flex items-center w-full @[600px]:w-auto @[600px]:flex-1 @[600px]:min-w-[84px] @[600px]:max-w-[320px] @[600px]:ml-auto shrink-0 @[600px]:shrink"
+            ref={searchContainerRef}
+          >
             <ExpandableSearchInput
+              fluid
               value={searchTerm}
               onChange={(val) => {
                 setSearchTerm(val);
@@ -1030,123 +1320,439 @@ export function GlobalMarket({
             <div className="flex items-center gap-2 min-w-0">
               <Link2 size={14} className="text-[#0068f9] shrink-0" />
               <span className="truncate font-medium">
-                {initialSharedTarget.jobTitle && initialSharedTarget.companyName
+                {matchedSharedJob
+                  ? `${matchedSharedJob.title} at ${matchedSharedJob.company_name}`
+                  : initialSharedTarget.jobTitle && initialSharedTarget.companyName
                   ? `${initialSharedTarget.jobTitle} at ${initialSharedTarget.companyName}`
                   : 'Showing shared Job Market selection'}
               </span>
             </div>
-            <button
-              type="button"
-              aria-label="Close shared banner"
-              title="Close"
-              onClick={() => {
-                setSearchTerm('');
-                setContinentFilter('');
-                setCountryFilter('');
-                setCityFilter('');
-                setTypeFilter('');
-                setDateFilter('');
-                setNewGradFilter(false);
-                onClearSharedTarget?.();
-              }}
-              className="p-1 rounded-md text-[#0068f9]/70 hover:text-[#0068f9] hover:bg-[#0068f9]/10 transition-colors cursor-pointer shrink-0"
-            >
-              <X size={14} />
-            </button>
+            <div className="flex items-center gap-1.5 shrink-0">
+              {matchedSharedJob?.url && (
+                <a
+                  href={matchedSharedJob.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-[#0068f9] hover:bg-[#024bb1] text-white text-[11px] font-semibold transition-colors whitespace-nowrap"
+                >
+                  <span>Open Position</span>
+                  <ExternalLink size={11} />
+                </a>
+              )}
+              <button
+                type="button"
+                aria-label="Close shared banner"
+                title="Close"
+                onClick={() => {
+                  setSearchTerm('');
+                  setContinentFilter('');
+                  setCountryFilter('');
+                  setCityFilter('');
+                  setTypeFilter('');
+                  setDateFilter('');
+                  setNewGradFilter(false);
+                  onClearSharedTarget?.();
+                }}
+                className="p-1 rounded-md text-[#0068f9]/70 hover:text-[#0068f9] hover:bg-[#0068f9]/10 transition-colors cursor-pointer shrink-0"
+              >
+                <X size={14} />
+              </button>
+            </div>
           </div>
         )}
 
-        {/* Matched Up Information Banner */}
-        {isMatchedUpActive && effectiveProfile && (
-          <div className="mt-3.5 px-4 py-2.5 bg-[#e8f1ff]/60 border border-[#0068f9]/20 rounded-xl flex flex-wrap items-center justify-between gap-2.5 text-xs text-[#121722] animate-in fade-in duration-200">
-            <div className="flex items-center gap-2 flex-wrap">
-              <div className="inline-flex items-center gap-1.5 font-bold text-[#0068f9]">
-                <Sparkles size={14} className="text-[#0068f9]" />
-                <span>Matched Up Active</span>
-              </div>
-              <span className="text-[#a5a5a5]">•</span>
-              <span>
-                Ranked by <strong className="font-semibold text-[#121722]">{effectiveProfile.detectedRole}</strong> ({effectiveProfile.seniority}) background, skills & experience
-              </span>
-              {storedResume?.fileName && (
-                <span className="text-[#777c86] bg-white px-2 py-0.5 rounded-[4px] border border-[#efefef]">
-                  CV: {storedResume.fileName}
-                </span>
-              )}
-            </div>
+      </div>
 
-            <div className="flex items-center gap-2">
+      {/* Automation Tabs Below the Grey Line (always visible) */}
+      <div className="pt-3.5 pb-1 flex flex-wrap items-center justify-between gap-2.5 shrink-0">
+        <SlidingTabs<'market' | 'for-you'>
+          value={activeMarketTab}
+          onChange={(tab) => setActiveMarketTab(tab)}
+          useTabRoles
+          ariaLabel="Job Market views"
+          items={[
+            { id: 'market', label: 'Job Market' },
+            {
+              id: 'for-you',
+              label: 'Jobs for You',
+              badge:
+                marketPrefs.enabled && tailoredJobCards.length > 0 ? (
+                  <span className="text-[11px] font-semibold px-1.5 py-0.5 rounded-[4px] bg-[#e8f1ff] text-[#0068f9] leading-none">
+                    {tailoredJobCards.length}
+                  </span>
+                ) : undefined,
+            },
+          ]}
+        />
+
+        {activeMarketTab === 'for-you' && (
+          <div className="flex items-center gap-2.5 text-xs">
+            <button
+              type="button"
+              id="job-market-settings-btn"
+              onClick={() => openMarketPreferences(1)}
+              className="h-8 px-2.5 rounded-lg border border-[#efefef] bg-white hover:bg-[#faf9f7] text-xs font-medium text-[#121722] transition-colors cursor-pointer"
+            >
+              Job Alert
+            </button>
+            {marketPrefs.updatedAt > 0 && (
               <button
                 type="button"
-                onClick={() => setShowCVProfileInfo(!showCVProfileInfo)}
-                className="text-[11px] font-semibold text-[#0068f9] hover:underline cursor-pointer flex items-center gap-1"
+                role="switch"
+                aria-checked={marketPrefs.enabled}
+                aria-label="Toggle Job Alert"
+                title={marketPrefs.enabled ? 'Turn off Job Alert' : 'Turn on Job Alert'}
+                onClick={handleToggleAutomationSwitch}
+                className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
+                  marketPrefs.enabled ? 'bg-[#0068f9]' : 'bg-[#d9dce3]'
+                }`}
               >
-                <Info size={12} />
-                <span>{showCVProfileInfo ? 'Hide Signals' : 'View Matching Signals'}</span>
+                <span
+                  className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow-xs transition-transform ${
+                    marketPrefs.enabled ? 'translate-x-4.5' : 'translate-x-1'
+                  }`}
+                />
               </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setIsMatchedUpActive(false);
-                  toast.info('Standard chronological sorting restored');
-                }}
-                className="text-[11px] text-[#777c86] hover:text-[#121722] hover:underline cursor-pointer ml-2"
-              >
-                Reset
-              </button>
-            </div>
-
-            {showCVProfileInfo && (
-              <div className="w-full pt-2 border-t border-[#0068f9]/10 mt-1 flex flex-wrap gap-1.5 items-center">
-                <span className="text-[#777c86] text-[11px]">Match Signals:</span>
-                {effectiveProfile.skills.slice(0, 10).map((skill) => (
-                  <span key={skill} className="px-2 py-0.5 rounded-[4px] bg-white border border-[#0068f9]/20 text-[11px] font-medium text-[#0068f9]">
-                    {skill}
-                  </span>
-                ))}
-                {effectiveProfile.softSkills.slice(0, 4).map((soft) => (
-                  <span key={soft} className="px-2 py-0.5 rounded-[4px] bg-white border border-[#efefef] text-[11px] text-[#777c86]">
-                    {soft}
-                  </span>
-                ))}
-              </div>
             )}
           </div>
         )}
       </div>
 
-      <div className="flex-1 overflow-auto bg-transparent relative pt-3.5 sm:pt-4 custom-scrollbar">
-        {(loading && trackingSystem !== 'academic') ? (
-          <div className="absolute inset-0 flex flex-col items-center justify-center text-[#777c86]">
+      <div className="flex-1 min-h-0 overflow-y-auto bg-transparent relative pt-4 sm:pt-5 pb-1 custom-scrollbar">
+        {loading ? (
+          <div className="h-full min-h-[260px] flex flex-col items-center justify-center text-[#777c86]">
             <Loader2 className="animate-spin mb-3 text-[#0068f9]" size={32} />
             <p className="text-sm font-medium">Fetching live market data...</p>
           </div>
         ) : error ? (
-          <div className="absolute inset-0 flex flex-col items-center justify-center text-red-500">
+          <div className="h-full min-h-[260px] flex flex-col items-center justify-center text-red-500">
             <p className="text-sm font-medium bg-red-50 border border-red-100 p-4 rounded-lg">{error}</p>
           </div>
+        ) : activeMarketTab === 'for-you' ? (
+          /* Dedicated Automated "Jobs for You" Workspace (separate from Main Job Market) */
+          <div className="h-full space-y-4">
+            {!marketPrefs.enabled ? (
+              <div className="h-full min-h-[260px] flex items-center justify-center">
+                <NoDataState
+                  icon="/icons/crunch.svg"
+                  title={marketPrefs.updatedAt > 0 ? 'Job Alert is off' : 'Job Alert is not set'}
+                  description={
+                    marketPrefs.updatedAt > 0
+                      ? 'Turn on Job Alert to receive tailored matches'
+                      : 'Set up Job Alert to receive tailored matches'
+                  }
+                />
+              </div>
+            ) : (
+              <>
+                <div className="px-3.5 py-2 rounded-lg bg-[#f5f9ff] border border-[#0068f9]/15 flex items-center justify-between gap-3 text-xs">
+                  <span className="font-semibold text-[#121722] truncate min-w-0">
+                    Job Alert scheduled for {scheduleEval.scheduleSummary}
+                  </span>
+                  <span className="text-[#525866] shrink-0 whitespace-nowrap">
+                    Next window: <strong className="text-[#121722]">{scheduleEval.nextReviewLabel}</strong>
+                  </span>
+                </div>
+
+                {isTailoringDigest ? (
+                  <div className="min-h-[220px] flex flex-col items-center justify-center gap-2.5 text-xs text-[#777c86] py-8">
+                    <Loader2 size={24} className="animate-spin text-[#0068f9]" />
+                    <span>AI is matching with your preferences...</span>
+                  </div>
+                ) : digestError ? (
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-4 py-3">
+                    <span>{digestError}</span>
+                    <button
+                      type="button"
+                      onClick={() => runMarketTailoring(marketPrefs, { isAutoScheduled: scheduleEval.isWindowOpen, forceRefresh: true })}
+                      className="font-semibold text-rose-800 hover:underline cursor-pointer shrink-0"
+                    >
+                      Retry
+                    </button>
+                  </div>
+                ) : tailoredJobCards.length > 0 ? (
+                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 pb-0">
+                  {tailoredJobCards.map(({ job, insight }) => {
+                    const tailoredMenuId = `tailored-${job.id}`;
+                    const isCardMenuOpen = openCardMenuId === tailoredMenuId;
+                    const isSharedHighlight = highlightedSharedJobId === job.id;
+                    const displaySalary =
+                      (job.salary && job.salary.trim()) ||
+                      (insight.extractedCompensation &&
+                      insight.extractedCompensation.toLowerCase() !== 'not specified'
+                        ? insight.extractedCompensation
+                        : '');
+
+                    return (
+                      <div
+                        key={tailoredMenuId}
+                        className={`bg-[#faf9f7] rounded-xl p-5 hover:border-[#0068f9]/30 hover:shadow-md transition-all flex flex-col h-full group relative w-full border ${
+                          isCardMenuOpen ? 'z-40' : 'hover:z-30 focus-within:z-30'
+                        } ${
+                          isSharedHighlight ? 'border-[#0068f9]/50 ring-1 ring-[#0068f9]/25 bg-[#f5f9ff]/40' : 'border-[#efefef]'
+                        }`}
+                      >
+                        <a
+                          href={job.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={() => {
+                            if (trackingSystem === 'academic' && searchTerm.trim()) {
+                              recordAcademicSearch(searchTerm, 1);
+                            }
+                          }}
+                          className="absolute inset-0 z-10 rounded-xl"
+                          aria-label={`View ${job.title} job at ${job.company_name}`}
+                        />
+
+                        <div className="flex items-start justify-between w-full mb-3 gap-3">
+                          <div className="flex items-center gap-3 min-w-0 flex-1">
+                            {job.company_logo ? (
+                              <div className="w-11 h-11 rounded-lg overflow-hidden border border-[#efefef] shrink-0 bg-white flex items-center justify-center shadow-xs">
+                                <img src={job.company_logo} alt={`${job.company_name} logo`} className="w-full h-full object-contain" />
+                              </div>
+                            ) : (
+                              <div className="w-11 h-11 rounded-lg border border-[#efefef] bg-[#faf9f7] shrink-0 flex items-center justify-center text-[#a5a5a5] shadow-xs">
+                                <Building2 size={20} />
+                              </div>
+                            )}
+                            <div className="min-w-0 flex-1">
+                              <h3 className="font-bold text-[#121722] text-[15px] truncate group-hover:text-[#0068f9] transition-colors">{job.title}</h3>
+                              <p className="text-sm text-[#777c86] font-medium truncate">{job.company_name}</p>
+                            </div>
+                          </div>
+
+                          <div className="shrink-0 z-20 flex items-center gap-1.5">
+                            {hasUploadedCv && (
+                              <div className={`px-2.5 py-1 rounded-[4px] text-xs font-bold border flex items-center gap-1 shadow-2xs shrink-0 ${
+                                insight.fitScore >= 85
+                                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                  : insight.fitScore >= 70
+                                  ? 'bg-blue-50 text-[#0068f9] border-blue-200'
+                                  : 'bg-neutral-50 text-[#777c86] border-[#efefef]'
+                              }`}>
+                                <Sparkles size={11} className={insight.fitScore >= 70 ? 'text-current' : 'text-[#a5a5a5]'} />
+                                <span>{insight.fitScore}%</span>
+                              </div>
+                            )}
+
+                            <div data-card-menu className="relative">
+                              <button
+                                type="button"
+                                aria-label={`Actions for ${job.title}`}
+                                aria-haspopup="menu"
+                                aria-expanded={isCardMenuOpen}
+                                onClick={(e) => {
+                                  e.preventDefault();
+                                  e.stopPropagation();
+                                  setOpenCardMenuId((prev) => (prev === tailoredMenuId ? null : tailoredMenuId));
+                                }}
+                                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0068f9]"
+                              >
+                                <MoreVertical size={16} />
+                              </button>
+
+                              {isCardMenuOpen && (
+                                <div
+                                  role="menu"
+                                  onClick={(e) => {
+                                    e.preventDefault();
+                                    e.stopPropagation();
+                                  }}
+                                  className="absolute right-0 top-full mt-1.5 w-44 bg-white border border-[#efefef] rounded-2xl shadow-xl z-50 p-1.5 space-y-0.5 overflow-hidden animate-in fade-in-50 zoom-in-95 duration-150"
+                                >
+                                  <button
+                                    type="button"
+                                    role="menuitem"
+                                    onClick={(e) => {
+                                      e.preventDefault();
+                                      e.stopPropagation();
+                                      setOpenCardMenuId(null);
+                                      if (isDemo) {
+                                        toast.info('Demo Mode: Creating new applications is restricted in this preview.');
+                                        return;
+                                      }
+                                      const predictedWorkType = predictWorkType(job);
+                                      const fallbackLocation = job.candidate_required_location
+                                        ? job.candidate_required_location
+                                        : (job.parsed_location?.city ? `${job.parsed_location.city}, ${job.parsed_location.country}` : 'Remote');
+
+                                      onAddToWishlist?.({
+                                        company: job.company_name,
+                                        position: job.title,
+                                        location: fallbackLocation,
+                                        ...(predictedWorkType ? { workType: predictedWorkType } : {}),
+                                        ...(displaySalary ? { salary: displaySalary } : {}),
+                                        status: 'Wishlist',
+                                        notes: `${hasUploadedCv ? `Jobs for You (${insight.fitScore}% fit)` : 'Jobs for You'}${insight.tailoredReason ? `\nWhy match: ${insight.tailoredReason}` : ''}\nJob Link: ${job.url}\n\nDescription:\n${stripHtml(job.description)}`
+                                      });
+                                    }}
+                                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-[10px] text-[13px] font-medium text-[#121722] hover:bg-[#faf9f7] transition-colors cursor-pointer text-left"
+                                  >
+                                    <Plus size={14} className="text-[#777c86] shrink-0" />
+                                    <span>Add to Wishlist</span>
+                                  </button>
+
+                                  {onSendToEvaluator && (
+                                    <button
+                                      type="button"
+                                      role="menuitem"
+                                      onClick={(e) => {
+                                        e.preventDefault();
+                                        e.stopPropagation();
+                                        setOpenCardMenuId(null);
+                                        const cleanDescription = stripHtml(job.description, 12000);
+                                        const locationStr = job.candidate_required_location
+                                          ? job.candidate_required_location
+                                          : (job.parsed_location?.city ? `${job.parsed_location.city}, ${job.parsed_location.country}` : '');
+                                        const formattedJd = [
+                                          `Job Title: ${job.title}`,
+                                          `Company: ${job.company_name}`,
+                                          locationStr ? `Location: ${locationStr}` : '',
+                                          job.job_type ? `Job Type: ${job.job_type}` : '',
+                                          job.url ? `Job Link: ${job.url}` : '',
+                                          '',
+                                          'Job Description:',
+                                          cleanDescription,
+                                        ]
+                                          .filter((line, idx, arr) => !(line === '' && arr[idx - 1] === ''))
+                                          .join('\n');
+
+                                        const matchedRole = matchEvaluatorRole(
+                                          {
+                                            title: job.title,
+                                            category: job.category,
+                                            tags: job.tags,
+                                            description: cleanDescription,
+                                          },
+                                          trackingSystem
+                                        );
+
+                                        onSendToEvaluator({
+                                          jobDescription: formattedJd,
+                                          targetRole: matchedRole,
+                                          jobTitle: job.title,
+                                          companyName: job.company_name,
+                                          jobUrl: job.url,
+                                        });
+                                      }}
+                                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-[10px] text-[13px] font-medium text-[#121722] hover:bg-[#faf9f7] transition-colors cursor-pointer text-left"
+                                    >
+                                      <Sparkles size={14} className="text-[#777c86] shrink-0" />
+                                      <span>Evaluate Match</span>
+                                    </button>
+                                  )}
+
+                                  <button
+                                    type="button"
+                                    role="menuitem"
+                                    onClick={(e) => {
+                                      e.preventDefault();
+                                      e.stopPropagation();
+                                      setOpenCardMenuId(null);
+                                      handleOpenShareJob(job);
+                                    }}
+                                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-[10px] text-[13px] font-medium text-[#121722] hover:bg-[#faf9f7] transition-colors cursor-pointer text-left"
+                                  >
+                                    <Share2 size={14} className="text-[#777c86] shrink-0" />
+                                    <span>Share</span>
+                                  </button>
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Why match? insight */}
+                        {insight.tailoredReason && (
+                          <div className="mb-3 z-10 relative">
+                            <span className="block text-[10px] font-bold uppercase tracking-wider text-[#0068f9] mb-1">
+                              Why match?
+                            </span>
+                            <p className="text-xs text-[#525866] leading-relaxed">
+                              {insight.tailoredReason}
+                            </p>
+                          </div>
+                        )}
+
+                        {insight.extractedRequirements.length > 0 && (
+                          <div className="mb-3 flex flex-wrap items-center gap-1.5 z-10 relative">
+                            {insight.extractedRequirements.slice(0, 3).map((req) => (
+                              <span
+                                key={req}
+                                className="text-[10px] font-semibold bg-[#e8f1ff] text-[#0068f9] px-2 py-0.5 rounded-[4px] border border-[#0068f9]/15"
+                              >
+                                {req}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+
+                        {/* Job metadata tags (New Grad, Sponsorship) */}
+                        {job.tags && (job.tags.includes('new-grad') || job.tags.some(t => t.includes('sponsorship') || t.includes('citizen'))) && (
+                          <div className="mb-3 flex flex-wrap items-center gap-1.5 z-10 relative">
+                            {job.tags.includes('new-grad') && (
+                              <span className="text-[10px] font-semibold bg-[#f4f5f6] text-[#525866] px-2 py-0.5 rounded-[4px] border border-[#efefef] inline-flex items-center gap-1">
+                                <GraduationCap size={11} className="text-[#777c86]" />
+                                <span>New Grad</span>
+                              </span>
+                            )}
+                            {job.tags.some(t => t.includes('offers sponsorship')) && (
+                              <span className="text-[10px] font-semibold bg-[#e3fcef] text-[#006644] px-2 py-0.5 rounded-[4px] border border-[#abf5d1]">
+                                Sponsorship Available
+                              </span>
+                            )}
+                            {job.tags.some(t => t.includes('does not offer sponsorship')) && (
+                              <span className="text-[10px] font-medium bg-[#f4f5f6] text-[#777c86] px-2 py-0.5 rounded-[4px] border border-[#efefef]">
+                                No Sponsorship
+                              </span>
+                            )}
+                            {job.tags.some(t => t.includes('citizen')) && (
+                              <span className="text-[10px] font-medium bg-[#fffae6] text-[#172b4d] px-2 py-0.5 rounded-[4px] border border-[#ffe380]">
+                                US Citizen Only
+                              </span>
+                            )}
+                          </div>
+                        )}
+
+                        <div className="mt-auto space-y-2">
+                          <div className="flex items-center gap-2 text-xs text-[#777c86]">
+                            <MapPin size={14} className="shrink-0" />
+                            <span className="truncate">{job.candidate_required_location || insight.extractedWorkModel || 'Remote'}</span>
+                          </div>
+                          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
+                            <div className="flex items-center gap-2 text-xs text-[#777c86] shrink-0">
+                              <Clock size={14} className="shrink-0" />
+                              <span>{(() => {
+                                const ts = parseJobDate(job.publication_date);
+                                return isNaN(ts) ? 'Recently' : new Date(ts).toLocaleDateString();
+                              })()}</span>
+                            </div>
+                            {displaySalary && (
+                              <span className="text-xs font-semibold text-green-600 bg-green-50 px-2 py-0.5 rounded-[4px] break-words">
+                                {displaySalary}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : tailoredDigest && (scheduleEval.isWindowOpen || forcePreviewDigest) ? (
+                <div className="h-full min-h-[240px] flex flex-col items-center justify-center text-center gap-2 py-8">
+                  <NoDataState icon="/icons/crunch.svg" title="No openings matched your Job Alert filters" />
+                </div>
+              ) : null}
+              </>
+            )}
+          </div>
         ) : processedJobs.length === 0 ? (
-          <div className="absolute inset-0 flex items-center justify-center">
+          <div className="h-full min-h-[260px] flex items-center justify-center">
             <NoDataState icon="/icons/crunch.svg" title="No data available" />
           </div>
         ) : (
-          <div className="flex flex-col w-full min-h-max pb-8">
-            <div className="flex items-center justify-end gap-3 pb-3.5 sm:pb-4">
-              <div className="text-[#777c86] text-xs sm:text-sm font-medium">
-                <span>{processedJobs.length > 99 ? '99+' : processedJobs.length}</span>
-                <span> results</span>
-              </div>
-              <button
-                type="button"
-                onClick={handleOpenShareResults}
-                title="Share filtered Job Market results"
-                aria-label="Share Jobs"
-                className="px-2 py-1 text-[13px] font-semibold text-[#0068f9] hover:text-[#024bb1] hover:underline rounded-md transition-colors cursor-pointer shrink-0 whitespace-nowrap"
-              >
-                Share Jobs
-              </button>
-            </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 pb-0">
             {processedJobs.map((job) => {
               const matchScore = isMatchedUpActive ? jobScoresMap.get(job.id) : null;
               const isSharedHighlight = highlightedSharedJobId === job.id;
@@ -1189,7 +1795,7 @@ export function GlobalMarket({
                     </div>
                   </div>
                   <div className="shrink-0 z-20 flex items-center gap-1.5">
-                    {isMatchedUpActive && matchScore && (
+                    {hasUploadedCv && isMatchedUpActive && matchScore && (
                       <div className={`px-2.5 py-1 rounded-[4px] text-xs font-bold border flex items-center gap-1 shadow-2xs shrink-0 ${
                         matchScore.totalScore >= 85
                           ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
@@ -1370,8 +1976,8 @@ export function GlobalMarket({
                     <MapPin size={14} className="shrink-0" />
                     <span className="truncate">{job.candidate_required_location || 'Remote'}</span>
                   </div>
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2 text-xs text-[#777c86]">
+                  <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
+                    <div className="flex items-center gap-2 text-xs text-[#777c86] shrink-0">
                       <Clock size={14} className="shrink-0" />
                       <span>{(() => {
                         const ts = parseJobDate(job.publication_date);
@@ -1379,7 +1985,7 @@ export function GlobalMarket({
                       })()}</span>
                     </div>
                     {job.salary && (
-                      <span className="text-xs font-semibold text-green-600 bg-green-50 px-2 py-0.5 rounded-[4px] truncate max-w-[120px]">
+                      <span className="text-xs font-semibold text-green-600 bg-green-50 px-2 py-0.5 rounded-[4px] break-words">
                         {job.salary}
                       </span>
                     )}
@@ -1389,24 +1995,26 @@ export function GlobalMarket({
             );
           })}
             </div>
-            <div className="flex items-center justify-end gap-3 pt-8 pb-4 mt-8 border-t border-[#efefef]">
-              <div className="text-[#777c86] text-xs sm:text-sm font-medium">
-                <span>{processedJobs.length > 99 ? '99+' : processedJobs.length}</span>
-                <span> results</span>
-              </div>
-              <button
-                type="button"
-                onClick={handleOpenShareResults}
-                title="Share filtered Job Market results"
-                aria-label="Share Jobs"
-                className="px-2.5 py-1.5 text-[13px] font-semibold text-[#0068f9] hover:text-[#024bb1] hover:underline rounded-md transition-colors cursor-pointer shrink-0 whitespace-nowrap"
-              >
-                Share Jobs
-              </button>
-            </div>
-          </div>
         )}
       </div>
+
+      {!loading && !error && activeMarketTab !== 'for-you' && processedJobs.length > 0 && (
+        <div className="shrink-0 pt-2 flex items-center justify-end gap-3">
+          <div className="text-[#777c86] text-xs sm:text-sm font-medium">
+            <span>{processedJobs.length > 99 ? '99+' : processedJobs.length}</span>
+            <span> results</span>
+          </div>
+          <button
+            type="button"
+            onClick={handleOpenShareResults}
+            title="Share filtered Job Market results"
+            aria-label="Share Jobs"
+            className="px-2 py-0.5 text-[13px] font-semibold text-[#0068f9] hover:text-[#024bb1] hover:underline rounded-md transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+          >
+            Share Jobs
+          </button>
+        </div>
+      )}
 
       {/* Unified Share Modal */}
       {shareModal && (
@@ -1530,6 +2138,21 @@ export function GlobalMarket({
             </div>
           </div>
         </div>
+      )}
+      {showMarketSettings && (
+        <MarketPreferencesModal
+          isOpen={showMarketSettings}
+          trackingSystem={trackingSystem}
+          locationTree={locationTree}
+          initialPreferences={marketPrefs}
+          initialStep={marketSettingsInitialStep}
+          hasResume={hasUploadedCv}
+          cvFileName={storedResume?.fileName}
+          isUploadingCv={isUploadingCv}
+          onUploadCv={handleDirectCvUpload}
+          onClose={() => setShowMarketSettings(false)}
+          onSave={handleSaveMarketPreferences}
+        />
       )}
       </div>
     </div>

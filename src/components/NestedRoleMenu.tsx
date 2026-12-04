@@ -1,6 +1,6 @@
 import React, { useState, useRef } from "react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
-import { Briefcase, ChevronRight, Check, ChevronDown, X } from "lucide-react";
+import { Briefcase, ChevronRight, Check, ChevronDown, X, GraduationCap } from "lucide-react";
 import { cn, computeDropdownAlign, DropdownAlign } from "../lib/utils";
 
 interface RoleOption {
@@ -12,28 +12,66 @@ interface NestedRoleMenuProps {
   roleCategories: Record<string, RoleOption[]>;
   typeFilter: string;
   onSelectType: (typeValue: string) => void;
+  multiSelect?: boolean;
+  selectedTypes?: string[];
+  onToggleMultiType?: (typeValue: string) => void;
+  onClearAllTypes?: () => void;
+  showNewGradOption?: boolean;
+  newGradFilter?: boolean;
+  onToggleNewGrad?: () => void;
+  onClearNewGrad?: () => void;
   className?: string;
+  compactToolbar?: boolean;
+  hideIcon?: boolean;
+  emptyLabel?: string;
+  hasSelection?: boolean;
 }
 
 export function NestedRoleMenu({
   roleCategories,
   typeFilter,
   onSelectType,
+  multiSelect = false,
+  selectedTypes = [],
+  onToggleMultiType,
+  onClearAllTypes,
+  showNewGradOption = false,
+  newGradFilter = false,
+  onToggleNewGrad,
+  onClearNewGrad,
   className,
+  compactToolbar = false,
+  hideIcon = false,
+  emptyLabel = "All Roles",
+  hasSelection = true,
 }: NestedRoleMenuProps) {
   const [menuAlign, setMenuAlign] = useState<DropdownAlign>("start");
   const triggerRef = useRef<HTMLButtonElement>(null);
 
-  const getDisplayText = () => {
-    if (!typeFilter) return "All Roles";
+  const findRoleLabel = (value: string) => {
+    if (!value) return "";
     for (const cat of Object.values(roleCategories)) {
-      const found = cat.find(r => r.value === typeFilter);
+      const found = cat.find(r => r.value === value);
       if (found) return found.label;
     }
-    return "All Roles";
+    return "";
   };
 
-  const isActive = Boolean(typeFilter);
+  const activeValues = multiSelect ? selectedTypes : (typeFilter ? [typeFilter] : []);
+  const selectedRoleLabel = activeValues.length === 1 ? findRoleLabel(activeValues[0]) : "";
+  const hasNewGrad = Boolean(showNewGradOption && newGradFilter);
+
+  const getDisplayText = () => {
+    if (multiSelect && activeValues.length > 1) {
+      return `${activeValues.length} roles selected`;
+    }
+    if (selectedRoleLabel && hasNewGrad) return `${selectedRoleLabel} · New Grad`;
+    if (hasNewGrad) return "New Grad";
+    if (selectedRoleLabel) return selectedRoleLabel;
+    return emptyLabel;
+  };
+
+  const isActive = activeValues.length > 0 || hasNewGrad;
 
   return (
     <DropdownMenu.Root onOpenChange={(open) => {
@@ -46,17 +84,22 @@ export function NestedRoleMenu({
           ref={triggerRef}
           type="button"
           className={cn(
-            "flex items-center gap-2 rounded-lg px-4 shadow-2xs transition-colors h-[38px] w-full sm:w-auto max-w-full min-w-0 sm:max-w-[180px] xl:max-w-[220px] cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#0068f9]",
+            "flex items-center rounded-lg shadow-2xs transition-colors h-[38px] w-full max-w-full min-w-0 cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#0068f9]",
+            compactToolbar
+              ? "gap-2 @[600px]:gap-1.5 @[860px]:gap-2 px-3.5 @[600px]:px-2.5 @[860px]:px-3.5 @[1040px]:px-4 text-[13px] @[600px]:text-[12px] @[860px]:text-[13px] @[600px]:max-w-[118px] @[720px]:max-w-[152px] @[860px]:max-w-[190px] @[1040px]:max-w-[220px]"
+              : "gap-2 px-4 text-[13px] sm:w-auto sm:max-w-[180px] xl:max-w-[220px]",
             isActive
               ? "bg-[#e8f1ff] text-[#0068f9] border border-[#0068f9]/30"
               : "bg-white border border-[#efefef] hover:bg-[#faf9f7]",
             className
           )}
         >
-          <span className={cn("shrink-0", isActive ? "" : "text-[#777c86]")}>
-            <Briefcase size={14} />
-          </span>
-          <span className={cn("text-[13px] font-medium whitespace-nowrap truncate flex-1 text-left min-w-0", isActive ? "" : "text-[#121722]")}>
+          {!hideIcon && (
+            <span className={cn("shrink-0", isActive ? "" : "text-[#777c86]")}>
+              <Briefcase size={14} />
+            </span>
+          )}
+          <span className={cn("font-medium whitespace-nowrap truncate flex-1 text-left min-w-0", isActive ? "" : "text-[#121722]")}>
             {getDisplayText()}
           </span>
           {isActive ? (
@@ -69,7 +112,12 @@ export function NestedRoleMenu({
               }}
               onClick={(e) => {
                 e.stopPropagation();
-                onSelectType("");
+                if (multiSelect) {
+                  onClearAllTypes?.();
+                } else {
+                  onSelectType("");
+                }
+                onClearNewGrad?.();
               }}
               className="hover:bg-black/10 rounded-[4px] p-0.5 -mr-1 transition-colors shrink-0 cursor-pointer"
             >
@@ -91,20 +139,50 @@ export function NestedRoleMenu({
           <DropdownMenu.Item 
             className={cn(
               "w-full flex items-center justify-between text-left px-3 py-1.5 rounded-[10px] text-[13px] font-medium transition-colors cursor-pointer outline-none select-none",
-              !typeFilter
+              hasSelection && activeValues.length === 0 && !hasNewGrad
                 ? "bg-[#e8f1ff] text-[#0068f9] font-semibold"
                 : "text-[#121722] hover:bg-[#faf9f7]"
             )}
-            onClick={() => onSelectType("")}
+            onSelect={() => {
+              if (multiSelect) {
+                onClearAllTypes?.();
+              } else {
+                onSelectType("");
+              }
+              onClearNewGrad?.();
+            }}
           >
             <span className="truncate pr-2">All Roles</span>
-            {!typeFilter && <Check size={14} className="text-[#0068f9] shrink-0" />}
+            {hasSelection && activeValues.length === 0 && !hasNewGrad && <Check size={14} className="text-[#0068f9] shrink-0" />}
           </DropdownMenu.Item>
+
+          {showNewGradOption && onToggleNewGrad && (
+            <DropdownMenu.Item
+              className={cn(
+                "w-full flex items-center justify-between text-left px-3 py-1.5 rounded-[10px] text-[13px] font-medium transition-colors cursor-pointer outline-none select-none",
+                hasNewGrad
+                  ? "bg-[#e8f1ff] text-[#0068f9] font-semibold"
+                  : "text-[#121722] hover:bg-[#faf9f7]"
+              )}
+              onSelect={(e) => {
+                if (multiSelect) e.preventDefault();
+                onToggleNewGrad();
+              }}
+            >
+              <span className="flex items-center gap-2 truncate pr-2">
+                {!hideIcon && (
+                  <GraduationCap size={14} className={hasNewGrad ? "text-[#0068f9] shrink-0" : "text-[#777c86] shrink-0"} />
+                )}
+                <span>New Grad</span>
+              </span>
+              {hasNewGrad && <Check size={14} className="text-[#0068f9] shrink-0" />}
+            </DropdownMenu.Item>
+          )}
           
           <DropdownMenu.Separator className="h-px bg-[#efefef] my-1 mx-2" />
 
           {Object.entries(roleCategories).map(([category, roles]) => {
-            const hasActiveRole = roles.some(r => r.value === typeFilter);
+            const hasActiveRole = roles.some(r => activeValues.includes(r.value));
 
             return (
               <DropdownMenu.Sub key={category}>
@@ -120,7 +198,7 @@ export function NestedRoleMenu({
                     sideOffset={4}
                   >
                     {roles.map(role => {
-                      const isSelected = typeFilter === role.value;
+                      const isSelected = activeValues.includes(role.value);
                       return (
                         <DropdownMenu.Item 
                           key={role.value}
@@ -130,7 +208,14 @@ export function NestedRoleMenu({
                               ? "bg-[#e8f1ff] text-[#0068f9] font-semibold"
                               : "text-[#121722] hover:bg-[#faf9f7]"
                           )}
-                          onClick={() => onSelectType(role.value)}
+                          onSelect={(e) => {
+                            if (multiSelect) {
+                              e.preventDefault();
+                              onToggleMultiType?.(role.value);
+                            } else {
+                              onSelectType(role.value);
+                            }
+                          }}
                         >
                           <span className="truncate pr-2">{role.label}</span>
                           {isSelected && <Check size={14} className="text-[#0068f9] shrink-0" />}

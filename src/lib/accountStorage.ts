@@ -143,7 +143,13 @@ export function purgeAllGuestAndLegacyData(): void {
       if (
         (key.startsWith('seekr_interview_prep_workspace_docs_') ||
          key.startsWith('seekr_interview_prep_docs_') ||
-         key.startsWith('seekr_personal_stories_')) &&
+         key.startsWith('seekr_personal_stories_') ||
+         key.startsWith('seekr_market_prefs_') ||
+         key.startsWith('seekr_market_digest_') ||
+         key.startsWith('seekr_market_notified_') ||
+         key.startsWith('seekr_job_alerts_prefs_') ||
+         key.startsWith('seekr_job_alerts_digest_') ||
+         key.startsWith('seekr_job_alerts_notified_')) &&
         !key.includes('_usr_')
       ) {
         keysToRemove.push(key);
