@@ -147,16 +147,83 @@ const LEVER_BOARDS = [
   { slug: 'palantir', name: 'Palantir Technologies', domain: 'palantir.com' }
 ];
 
+const BROWSER_USER_AGENT =
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+
+export async function runWithConcurrency<T>(
+  tasks: Array<() => Promise<T>>,
+  concurrency = 5
+): Promise<PromiseSettledResult<T>[]> {
+  const results: PromiseSettledResult<T>[] = new Array(tasks.length);
+  let nextIdx = 0;
+  const worker = async () => {
+    while (nextIdx < tasks.length) {
+      const idx = nextIdx++;
+      try {
+        const value = await tasks[idx]();
+        results[idx] = { status: 'fulfilled', value };
+      } catch (reason) {
+        results[idx] = { status: 'rejected', reason };
+      }
+    }
+  };
+  const workers = Array.from({ length: Math.min(concurrency, tasks.length) }, () => worker());
+  await Promise.all(workers);
+  return results;
+}
+
+export async function fetchResilient(
+  url: string,
+  options: {
+    headers?: Record<string, string>;
+    timeoutMs?: number;
+    retries?: number;
+    method?: string;
+    body?: string;
+  } = {}
+): Promise<Response | null> {
+  const timeoutMs = options.timeoutMs ?? 15000;
+  const retries = options.retries ?? 1;
+  const mergedHeaders: Record<string, string> = {
+    'User-Agent': BROWSER_USER_AGENT,
+    'Accept-Language': 'en-US,en;q=0.9',
+    ...(options.headers || {}),
+  };
+  if (mergedHeaders['User-Agent']?.includes('SeekrBot')) {
+    mergedHeaders['User-Agent'] = BROWSER_USER_AGENT;
+  }
+
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    try {
+      const res = await fetch(url, {
+        method: options.method || 'GET',
+        headers: mergedHeaders,
+        body: options.body,
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+      if (res.ok) return res;
+      if (res.status !== 429 && res.status < 500) return res;
+    } catch (_err) {
+      if (attempt === retries) return null;
+    }
+    if (attempt < retries) {
+      await new Promise((r) => setTimeout(r, 400 * (attempt + 1) + Math.floor(Math.random() * 250)));
+    }
+  }
+  return null;
+}
+
 /**
  * Ingest Greenhouse ATS Jobs
  */
 async function fetchGreenhouseJobs(board: { slug: string; name: string; domain: string }): Promise<AggregatedJob[]> {
   try {
-    const res = await fetch(`https://boards-api.greenhouse.io/v1/boards/${board.slug}/jobs`, {
-      signal: AbortSignal.timeout(3500),
+    const res = await fetchResilient(`https://boards-api.greenhouse.io/v1/boards/${board.slug}/jobs`, {
+      timeoutMs: 12000,
+      retries: 1,
       headers: { 'Accept': 'application/json' }
     });
-    if (!res.ok) return [];
+    if (!res || !res.ok) return [];
     const data: any = await res.json();
     if (!data || !Array.isArray(data.jobs)) return [];
 
@@ -193,11 +260,12 @@ async function fetchGreenhouseJobs(board: { slug: string; name: string; domain: 
  */
 async function fetchAshbyJobs(board: { slug: string; name: string; domain: string }): Promise<AggregatedJob[]> {
   try {
-    const res = await fetch(`https://api.ashbyhq.com/posting-api/job-board/${board.slug}`, {
-      signal: AbortSignal.timeout(3500),
+    const res = await fetchResilient(`https://api.ashbyhq.com/posting-api/job-board/${board.slug}`, {
+      timeoutMs: 12000,
+      retries: 1,
       headers: { 'Accept': 'application/json' }
     });
-    if (!res.ok) return [];
+    if (!res || !res.ok) return [];
     const data: any = await res.json();
     if (!data || !Array.isArray(data.jobs)) return [];
 
@@ -239,11 +307,12 @@ async function fetchAshbyJobs(board: { slug: string; name: string; domain: strin
  */
 async function fetchLeverJobs(board: { slug: string; name: string; domain: string }): Promise<AggregatedJob[]> {
   try {
-    const res = await fetch(`https://api.lever.co/v0/postings/${board.slug}?mode=json`, {
-      signal: AbortSignal.timeout(3500),
+    const res = await fetchResilient(`https://api.lever.co/v0/postings/${board.slug}?mode=json`, {
+      timeoutMs: 12000,
+      retries: 1,
       headers: { 'Accept': 'application/json' }
     });
-    if (!res.ok) return [];
+    if (!res || !res.ok) return [];
     const data: any = await res.json();
     if (!Array.isArray(data)) return [];
 
@@ -467,13 +536,13 @@ export function getInitialIndustrySeedJobs(): AggregatedJob[] {
  * Fetch all Top 500 company jobs concurrently with zero cost
  */
 export async function fetchAllTopCompanyJobs(): Promise<AggregatedJob[]> {
-  const promises = [
-    ...GREENHOUSE_BOARDS.map(b => fetchGreenhouseJobs(b)),
-    ...ASHBY_BOARDS.map(b => fetchAshbyJobs(b)),
-    ...LEVER_BOARDS.map(b => fetchLeverJobs(b))
+  const tasks = [
+    ...GREENHOUSE_BOARDS.map((b) => () => fetchGreenhouseJobs(b)),
+    ...ASHBY_BOARDS.map((b) => () => fetchAshbyJobs(b)),
+    ...LEVER_BOARDS.map((b) => () => fetchLeverJobs(b)),
   ];
 
-  const results = await Promise.allSettled(promises);
+  const results = await runWithConcurrency(tasks, 5);
   let aggregated: AggregatedJob[] = [];
 
   for (const r of results) {
@@ -704,6 +773,8 @@ const INSTITUTION_DOMAIN_HINTS: Array<[RegExp, string]> = [
   [/aalto university/i, 'aalto.fi'],
   [/\bntnu\b|norwegian university of science/i, 'ntnu.no'],
   [/university of oslo|\buio\b/i, 'uio.no'],
+  [/\buit\b|arctic university of norway/i, 'uit.no'],
+  [/\buib\b|university of bergen/i, 'uib.no'],
   [/\bcern\b/i, 'cern.ch'],
   [/ku leuven/i, 'kuleuven.be'],
   [/ghent university/i, 'ugent.be'],
@@ -716,7 +787,27 @@ const INSTITUTION_DOMAIN_HINTS: Array<[RegExp, string]> = [
   [/exeter/i, 'exeter.ac.uk'],
   [/liverpool/i, 'liverpool.ac.uk'],
   [/leeds/i, 'leeds.ac.uk'],
+  [/bristol/i, 'bristol.ac.uk'],
+  [/birmingham/i, 'birmingham.ac.uk'],
+  [/nottingham/i, 'nottingham.ac.uk'],
+  [/glasgow/i, 'gla.ac.uk'],
+  [/sheffield/i, 'sheffield.ac.uk'],
+  [/southampton/i, 'soton.ac.uk'],
+  [/sussex/i, 'sussex.ac.uk'],
+  [/st andrews/i, 'st-andrews.ac.uk'],
+  [/university of york/i, 'york.ac.uk'],
   [/king'?s college london/i, 'kcl.ac.uk'],
+  [/university of bern/i, 'unibe.ch'],
+  [/university of basel/i, 'unibas.ch'],
+  [/university of zurich/i, 'uzh.ch'],
+  [/strasbourg/i, 'unistra.fr'],
+  [/montpellier/i, 'umontpellier.fr'],
+  [/leipzig/i, 'uni-leipzig.de'],
+  [/würzburg|wuerzburg/i, 'uni-wuerzburg.de'],
+  [/pisa/i, 'unipi.it'],
+  [/naples|federico ii/i, 'unina.it'],
+  [/granada/i, 'ugr.es'],
+  [/li[eè]ge/i, 'uliege.be'],
   [/trinity college dublin/i, 'tcd.ie'],
   [/university college dublin|\bucd\b/i, 'ucd.ie'],
   [/sorbonne/i, 'sorbonne-universite.fr'],
@@ -805,9 +896,10 @@ export function isDirectJobPositionUrl(rawUrl: string): boolean {
     ];
 
     const hasJobQueryId =
-      /(?:job|id|posting|vacancy|req|ad|show|gh_jid|ashby_jid|lever-source)=/i.test(search) ||
+      /(?:job|id|posting|vacancy|vacancyid|req|ad|show|gh_jid|ashby_jid|lever-source)=/i.test(search) ||
       u.searchParams.has('id') ||
       u.searchParams.has('show') ||
+      u.searchParams.has('vacancyId') ||
       u.searchParams.has('jobId') ||
       u.searchParams.has('gh_jid');
 
@@ -834,14 +926,12 @@ export function isDirectJobPositionUrl(rawUrl: string): boolean {
 export async function fetchAarhusUniversityJobs(): Promise<AggregatedJob[]> {
   const jobs: AggregatedJob[] = [];
   try {
-    const res = await fetch('https://international.au.dk/about/profile/vacant-positions', {
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (compatible; SeekrBot/1.0)',
-        Accept: 'text/html,application/xhtml+xml',
-      },
-      signal: AbortSignal.timeout(7000),
+    const res = await fetchResilient('https://international.au.dk/about/profile/vacant-positions', {
+      headers: { Accept: 'text/html,application/xhtml+xml' },
+      timeoutMs: 15000,
+      retries: 1,
     });
-    if (!res.ok) return jobs;
+    if (!res || !res.ok) return jobs;
     const html = await res.text();
     const match = html.match(/\.vacancies\s*=\s*(\[[\s\S]*?\]);/);
     if (!match) return jobs;
@@ -908,14 +998,12 @@ export async function fetchAarhusUniversityJobs(): Promise<AggregatedJob[]> {
 export async function fetchTumJobs(): Promise<AggregatedJob[]> {
   const jobs: AggregatedJob[] = [];
   try {
-    const res = await fetch('https://jobs.tum.de/stellen/feed.xml?lang=en', {
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (compatible; SeekrBot/1.0)',
-        Accept: 'application/rss+xml, application/xml, text/xml',
-      },
-      signal: AbortSignal.timeout(7000),
+    const res = await fetchResilient('https://jobs.tum.de/stellen/feed.xml?lang=en', {
+      headers: { Accept: 'application/rss+xml, application/xml, text/xml' },
+      timeoutMs: 15000,
+      retries: 1,
     });
-    if (!res.ok) return jobs;
+    if (!res || !res.ok) return jobs;
     const xml = await res.text();
     const Parser = (await import('rss-parser')).default;
     const parser = new Parser();
@@ -964,14 +1052,12 @@ export async function fetchTumJobs(): Promise<AggregatedJob[]> {
 export async function fetchEthZurichJobs(): Promise<AggregatedJob[]> {
   const jobs: AggregatedJob[] = [];
   try {
-    const res = await fetch('https://jobs.ethz.ch/', {
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
-        Accept: 'text/html',
-      },
-      signal: AbortSignal.timeout(7000),
+    const res = await fetchResilient('https://jobs.ethz.ch/', {
+      headers: { Accept: 'text/html' },
+      timeoutMs: 15000,
+      retries: 1,
     });
-    if (!res.ok) return jobs;
+    if (!res || !res.ok) return jobs;
     const html = await res.text();
     const anchorRegex = /<a\b[^>]*href="(\/job\/view\/[^"]+)"[^>]*>([\s\S]*?)<\/a>/gi;
     let m: RegExpExecArray | null;
@@ -1039,17 +1125,15 @@ export async function fetchAcademicTransferJobs(): Promise<AggregatedJob[]> {
   const jobs: AggregatedJob[] = [];
   const pages = [1, 2, 3, 4];
 
-  await Promise.allSettled(
-    pages.map(async (page) => {
+  await runWithConcurrency(
+    pages.map((page) => async () => {
       try {
-        const res = await fetch(`https://www.academictransfer.com/en/jobs/?page=${page}`, {
-          headers: {
-            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
-            Accept: 'text/html',
-          },
-          signal: AbortSignal.timeout(8000),
+        const res = await fetchResilient(`https://www.academictransfer.com/en/jobs/?page=${page}`, {
+          headers: { Accept: 'text/html' },
+          timeoutMs: 16000,
+          retries: 1,
         });
-        if (!res.ok) return;
+        if (!res || !res.ok) return;
         const html = await res.text();
         const articles = html.match(/<article\b[^>]*class="[^"]*text-aqua-500[\s\S]*?<\/article>/gi) || [];
 
@@ -1096,7 +1180,8 @@ export async function fetchAcademicTransferJobs(): Promise<AggregatedJob[]> {
           });
         }
       } catch {}
-    })
+    }),
+    2
   );
 
   return jobs;
@@ -1143,21 +1228,19 @@ export async function fetchEuraxessJobs(): Promise<AggregatedJob[]> {
   const jobs: AggregatedJob[] = [];
   const pages = [0, 1, 2, 3, 4, 5];
 
-  await Promise.allSettled(
-    pages.map(async (page) => {
+  await runWithConcurrency(
+    pages.map((page) => async () => {
       try {
         const url =
           page === 0
             ? 'https://euraxess.ec.europa.eu/jobs/search'
             : `https://euraxess.ec.europa.eu/jobs/search?page=${page}`;
-        const res = await fetch(url, {
-          headers: {
-            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
-            Accept: 'text/html',
-          },
-          signal: AbortSignal.timeout(8000),
+        const res = await fetchResilient(url, {
+          headers: { Accept: 'text/html' },
+          timeoutMs: 16000,
+          retries: 1,
         });
-        if (!res.ok) return;
+        if (!res || !res.ok) return;
         const html = await res.text();
         const blocks = html.split(/<article\b[^>]*class="[^"]*ecl-content-item[^"]*"[^>]*>/i).slice(1);
 
@@ -1242,7 +1325,8 @@ export async function fetchEuraxessJobs(): Promise<AggregatedJob[]> {
           });
         }
       } catch {}
-    })
+    }),
+    3
   );
 
   return jobs;
@@ -1264,17 +1348,15 @@ async function fetchMadgexAcademicBoard(config: {
 }): Promise<AggregatedJob[]> {
   const jobs: AggregatedJob[] = [];
 
-  await Promise.allSettled(
-    config.listUrls.map(async (listUrl) => {
+  await runWithConcurrency(
+    config.listUrls.map((listUrl) => async () => {
       try {
-        const res = await fetch(listUrl, {
-          headers: {
-            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
-            Accept: 'text/html',
-          },
-          signal: AbortSignal.timeout(8000),
+        const res = await fetchResilient(listUrl, {
+          headers: { Accept: 'text/html' },
+          timeoutMs: 16000,
+          retries: 1,
         });
-        if (!res.ok) return;
+        if (!res || !res.ok) return;
         const html = await res.text();
         const chunks = html.split(/<li[^>]*class="[^"]*lister__item\b/i).slice(1);
 
@@ -1332,7 +1414,8 @@ async function fetchMadgexAcademicBoard(config: {
           });
         }
       } catch {}
-    })
+    }),
+    2
   );
 
   return jobs;
@@ -1345,26 +1428,33 @@ async function fetchMadgexAcademicBoard(config: {
 export async function fetchAcademicsComJobs(): Promise<AggregatedJob[]> {
   const jobs: AggregatedJob[] = [];
   try {
-    const res = await fetch('https://www.academics.com/jobs', {
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
-        Accept: 'text/html',
-      },
-      signal: AbortSignal.timeout(8000),
+    const res = await fetchResilient('https://www.academics.com/jobs', {
+      headers: { Accept: 'text/html' },
+      timeoutMs: 15000,
+      retries: 1,
     });
-    if (!res.ok) return jobs;
+    if (!res || !res.ok) return jobs;
     const html = await res.text();
 
-    // Extract Schema.org ItemList for verified exact titles & individual URLs
+    // Extract Schema.org ItemList (supports top-level object, array, or @graph)
     const jsonLdMatches = [...html.matchAll(/<script[^>]*type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/gi)];
     const listedItems: Array<{ name: string; url: string }> = [];
     for (const m of jsonLdMatches) {
       try {
         const parsed = JSON.parse(m[1]);
-        if (parsed?.['@type'] === 'ItemList' && Array.isArray(parsed.itemListElement)) {
-          for (const el of parsed.itemListElement) {
-            if (el?.item?.name && el?.item?.['@id']) {
-              listedItems.push({ name: String(el.item.name), url: String(el.item['@id']) });
+        const nodes = Array.isArray(parsed)
+          ? parsed
+          : Array.isArray(parsed?.['@graph'])
+          ? parsed['@graph']
+          : [parsed];
+        for (const node of nodes) {
+          if (node?.['@type'] === 'ItemList' && Array.isArray(node.itemListElement)) {
+            for (const el of node.itemListElement) {
+              const url = el?.item?.['@id'] || el?.item?.url || el?.url;
+              const name = el?.item?.name || el?.name;
+              if (name && url) {
+                listedItems.push({ name: String(name), url: String(url) });
+              }
             }
           }
         }
@@ -1458,12 +1548,12 @@ export async function fetchLiveAcademicAdzuna(appId: string, appKey: string): Pr
     { country: 'ca', what: 'assistant professor' },
   ];
 
-  await Promise.allSettled(
-    targets.map(async (target) => {
+  await runWithConcurrency(
+    targets.map((target) => async () => {
       try {
         const url = `https://api.adzuna.com/v1/api/jobs/${target.country}/search/1?app_id=${appId}&app_key=${appKey}&results_per_page=12&what=${encodeURIComponent(target.what)}`;
-        const res = await fetch(url, { signal: AbortSignal.timeout(5000) });
-        if (!res.ok) return;
+        const res = await fetchResilient(url, { timeoutMs: 12000, retries: 1 });
+        if (!res || !res.ok) return;
         const data: any = await res.json();
         if (data.results && Array.isArray(data.results)) {
           const meta = countryNames[target.country] || { name: 'Global', domain: 'edu' };
@@ -1493,7 +1583,8 @@ export async function fetchLiveAcademicAdzuna(appId: string, appKey: string): Pr
           });
         }
       } catch (_e) {}
-    })
+    }),
+    4
   );
 
   return jobs;
@@ -1506,14 +1597,15 @@ export async function fetchLiveAcademicAdzuna(appId: string, appKey: string): Pr
 export async function fetchDtuJobs(): Promise<AggregatedJob[]> {
   const jobs: AggregatedJob[] = [];
   try {
-    const res = await fetch(
+    const res = await fetchResilient(
       'https://efzu.fa.em2.oraclecloud.com/hcmRestApi/resources/latest/recruitingCEJobRequisitions?onlyData=true&expand=requisitionList.secondaryLocations&finder=findReqs;siteNumber=CX_1,limit=80',
       {
-        headers: { 'User-Agent': 'Mozilla/5.0 (compatible; SeekrBot/1.0)', Accept: 'application/json' },
-        signal: AbortSignal.timeout(8000),
+        headers: { Accept: 'application/json' },
+        timeoutMs: 15000,
+        retries: 1,
       }
     );
-    if (!res.ok) return jobs;
+    if (!res || !res.ok) return jobs;
     const data: any = await res.json();
     const list = data?.items?.[0]?.requisitionList;
     if (!Array.isArray(list)) return jobs;
@@ -1576,14 +1668,15 @@ export async function fetchDtuJobs(): Promise<AggregatedJob[]> {
 export async function fetchSduJobs(): Promise<AggregatedJob[]> {
   const jobs: AggregatedJob[] = [];
   try {
-    const res = await fetch(
+    const res = await fetchResilient(
       'https://fa-eosd-saasfaprod1.fa.ocs.oraclecloud.com/hcmRestApi/resources/latest/recruitingCEJobRequisitions?onlyData=true&expand=requisitionList.secondaryLocations&finder=findReqs;siteNumber=CX_1001,limit=80',
       {
-        headers: { 'User-Agent': 'Mozilla/5.0 (compatible; SeekrBot/1.0)', Accept: 'application/json' },
-        signal: AbortSignal.timeout(8000),
+        headers: { Accept: 'application/json' },
+        timeoutMs: 15000,
+        retries: 1,
       }
     );
-    if (!res.ok) return jobs;
+    if (!res || !res.ok) return jobs;
     const data: any = await res.json();
     const list = data?.items?.[0]?.requisitionList;
     if (!Array.isArray(list)) return jobs;
@@ -1646,14 +1739,12 @@ export async function fetchSduJobs(): Promise<AggregatedJob[]> {
 export async function fetchKuJobs(): Promise<AggregatedJob[]> {
   const jobs: AggregatedJob[] = [];
   try {
-    const res = await fetch('https://employment.ku.dk/all-vacancies/?get_rss=1', {
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (compatible; SeekrBot/1.0)',
-        Accept: 'application/rss+xml, application/xml, text/xml',
-      },
-      signal: AbortSignal.timeout(7000),
+    const res = await fetchResilient('https://employment.ku.dk/all-vacancies/?get_rss=1', {
+      headers: { Accept: 'application/rss+xml, application/xml, text/xml' },
+      timeoutMs: 15000,
+      retries: 1,
     });
-    if (!res.ok) return jobs;
+    if (!res || !res.ok) return jobs;
     const xml = await res.text();
     const Parser = (await import('rss-parser')).default;
     const parser = new Parser();
@@ -1704,14 +1795,12 @@ export async function fetchKuJobs(): Promise<AggregatedJob[]> {
 export async function fetchRucJobs(): Promise<AggregatedJob[]> {
   const jobs: AggregatedJob[] = [];
   try {
-    const res = await fetch('https://ruc.dk/en/vacant-positions-roskilde-university', {
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (compatible; SeekrBot/1.0)',
-        Accept: 'text/html',
-      },
-      signal: AbortSignal.timeout(7000),
+    const res = await fetchResilient('https://ruc.dk/en/vacant-positions-roskilde-university', {
+      headers: { Accept: 'text/html' },
+      timeoutMs: 15000,
+      retries: 1,
     });
-    if (!res.ok) return jobs;
+    if (!res || !res.ok) return jobs;
     const html = await res.text();
     const anchorRegex = /<a[^>]*href="(https:\/\/candidate\.hr-manager\.net\/ApplicationInit\.aspx\?[^"]+)"[^>]*>([\s\S]*?)<\/a>/gi;
     let m: RegExpExecArray | null;
@@ -1764,14 +1853,12 @@ export async function fetchRucJobs(): Promise<AggregatedJob[]> {
 export async function fetchUniversityOfHelsinkiJobs(): Promise<AggregatedJob[]> {
   const jobs: AggregatedJob[] = [];
   try {
-    const res = await fetch('https://jobs.helsinki.fi/feed.xml', {
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (compatible; SeekrBot/1.0)',
-        Accept: 'application/rss+xml, application/xml, text/xml',
-      },
-      signal: AbortSignal.timeout(8000),
+    const res = await fetchResilient('https://jobs.helsinki.fi/feed.xml', {
+      headers: { Accept: 'application/rss+xml, application/xml, text/xml' },
+      timeoutMs: 15000,
+      retries: 1,
     });
-    if (!res.ok) return jobs;
+    if (!res || !res.ok) return jobs;
     const xml = await res.text();
     const Parser = (await import('rss-parser')).default;
     const parser = new Parser();
@@ -1823,14 +1910,12 @@ export async function fetchUniversityOfHelsinkiJobs(): Promise<AggregatedJob[]> 
 export async function fetchUniversityOfViennaJobs(): Promise<AggregatedJob[]> {
   const jobs: AggregatedJob[] = [];
   try {
-    const res = await fetch('https://jobs.univie.ac.at/feed.xml?lang=en', {
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (compatible; SeekrBot/1.0)',
-        Accept: 'application/rss+xml, application/xml, text/xml',
-      },
-      signal: AbortSignal.timeout(8000),
+    const res = await fetchResilient('https://jobs.univie.ac.at/feed.xml?lang=en', {
+      headers: { Accept: 'application/rss+xml, application/xml, text/xml' },
+      timeoutMs: 18000,
+      retries: 2,
     });
-    if (!res.ok) return jobs;
+    if (!res || !res.ok) return jobs;
     const xml = await res.text();
     const Parser = (await import('rss-parser')).default;
     const parser = new Parser();
@@ -1886,14 +1971,12 @@ export async function fetchUniversityOfViennaJobs(): Promise<AggregatedJob[]> {
 export async function fetchEpflJobs(): Promise<AggregatedJob[]> {
   const jobs: AggregatedJob[] = [];
   try {
-    const res = await fetch('https://careers.epfl.ch/search/?q=&sortColumn=referencedate&sortDirection=desc', {
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
-        Accept: 'text/html',
-      },
-      signal: AbortSignal.timeout(8000),
+    const res = await fetchResilient('https://careers.epfl.ch/search/?q=&sortColumn=referencedate&sortDirection=desc', {
+      headers: { Accept: 'text/html' },
+      timeoutMs: 15000,
+      retries: 1,
     });
-    if (!res.ok) return jobs;
+    if (!res || !res.ok) return jobs;
     const html = await res.text();
     const rows = html.split(/<tr[^>]*class="[^"]*data-row[^"]*"[^>]*>/i).slice(1);
     const seen = new Set<string>();
@@ -1951,11 +2034,12 @@ export async function fetchEpflJobs(): Promise<AggregatedJob[]> {
 export async function fetchCernJobs(): Promise<AggregatedJob[]> {
   const jobs: AggregatedJob[] = [];
   try {
-    const res = await fetch('https://api.smartrecruiters.com/v1/companies/CERN/postings?limit=50', {
+    const res = await fetchResilient('https://api.smartrecruiters.com/v1/companies/CERN/postings?limit=50', {
       headers: { Accept: 'application/json' },
-      signal: AbortSignal.timeout(7000),
+      timeoutMs: 15000,
+      retries: 1,
     });
-    if (!res.ok) return jobs;
+    if (!res || !res.ok) return jobs;
     const data: any = await res.json();
     const list = data?.content;
     if (!Array.isArray(list)) return jobs;
@@ -2000,91 +2084,150 @@ export async function fetchCernJobs(): Promise<AggregatedJob[]> {
 }
 
 /**
- * 16. Norwegian Universities (NTNU & University of Oslo) — Official Vacancies Portals
+ * 16. Norwegian Universities (NTNU, University of Oslo & UiT) — Official Vacancies Portals
  * Direct single-position URLs: https://www.jobbnorge.no/en/available-jobs/job/<id>/<slug>
  */
-export async function fetchNorwayUniversityJobs(): Promise<AggregatedJob[]> {
+export async function fetchNtnuJobs(): Promise<AggregatedJob[]> {
   const jobs: AggregatedJob[] = [];
   const seen = new Set<string>();
+  const endpoints = [
+    'https://www.ntnu.edu/vacancies',
+    'https://www.ntnu.no/ledige-stillinger',
+  ];
 
-  await Promise.allSettled([
-    (async () => {
-      try {
-        const res = await fetch('https://www.ntnu.edu/vacancies', {
-          headers: { 'User-Agent': 'Mozilla/5.0 (compatible; SeekrBot/1.0)', Accept: 'text/html' },
-          signal: AbortSignal.timeout(7000),
+  for (const endpoint of endpoints) {
+    try {
+      const res = await fetchResilient(endpoint, {
+        headers: { Accept: 'text/html,application/xhtml+xml' },
+        timeoutMs: 20000,
+        retries: 2,
+      });
+      if (!res || !res.ok) continue;
+      const html = await res.text();
+      const re = /<a[^>]*href="(https:\/\/www\.jobbnorge\.no\/(?:en\/available-jobs\/job|ledige-stillinger\/stilling)\/(\d+)\/[^"]+)"[^>]*>([\s\S]*?)<\/a>/gi;
+      let m: RegExpExecArray | null;
+      while ((m = re.exec(html)) !== null) {
+        const directUrl = m[1].trim();
+        const jobId = m[2];
+        if (seen.has(jobId) || !isDirectJobPositionUrl(directUrl)) continue;
+        seen.add(jobId);
+        const title = cleanHtmlText(m[3]).replace(/\s*\(jobbnorge\.no\)\s*$/i, '').trim();
+        if (!title) continue;
+        const category = normalizeAcademicCategory(title);
+        jobs.push({
+          id: `ntnu-${jobId}`,
+          url: directUrl,
+          title,
+          company_name: 'NTNU (Norwegian University of Science and Technology)',
+          company_logo: 'https://www.google.com/s2/favicons?domain=ntnu.no&sz=128',
+          category,
+          tags: ['academic', 'europe', 'norway', 'trondheim', 'university', 'ntnu', category],
+          job_type: category === 'phd' ? 'fellowship' : category === 'postdoc' ? 'contract' : 'full_time',
+          publication_date: new Date().toISOString(),
+          candidate_required_location: 'Trondheim, Norway',
+          parsed_location: { continent: 'Europe', country: 'Norway', city: 'Trondheim' },
+          salary: '',
+          description: `${title} at NTNU (Norwegian University of Science and Technology) in Trondheim, Norway.`,
+          system: 'academic',
         });
-        if (!res.ok) return;
-        const html = await res.text();
-        const re = /<a[^>]*href="(https:\/\/www\.jobbnorge\.no\/en\/available-jobs\/job\/(\d+)\/[^"]+)"[^>]*>([\s\S]*?)<\/a>/gi;
-        let m: RegExpExecArray | null;
-        while ((m = re.exec(html)) !== null) {
-          const directUrl = m[1].trim();
-          const jobId = m[2];
-          if (seen.has(directUrl) || !isDirectJobPositionUrl(directUrl)) continue;
-          seen.add(directUrl);
-          const title = cleanHtmlText(m[3]).replace(/\s*\(jobbnorge\.no\)\s*$/i, '').trim();
-          if (!title) continue;
-          const category = normalizeAcademicCategory(title);
-          jobs.push({
-            id: `ntnu-${jobId}`,
-            url: directUrl,
-            title,
-            company_name: 'NTNU (Norwegian University of Science and Technology)',
-            company_logo: 'https://www.google.com/s2/favicons?domain=ntnu.no&sz=128',
-            category,
-            tags: ['academic', 'europe', 'norway', 'trondheim', 'university', 'ntnu', category],
-            job_type: category === 'phd' ? 'fellowship' : category === 'postdoc' ? 'contract' : 'full_time',
-            publication_date: new Date().toISOString(),
-            candidate_required_location: 'Trondheim, Norway',
-            parsed_location: { continent: 'Europe', country: 'Norway', city: 'Trondheim' },
-            salary: '',
-            description: `${title} at NTNU (Norwegian University of Science and Technology) in Trondheim, Norway.`,
-            system: 'academic',
-          });
-        }
-      } catch {}
-    })(),
-    (async () => {
-      try {
-        const res = await fetch('https://www.uio.no/english/about/vacancies/academic/', {
-          headers: { 'User-Agent': 'Mozilla/5.0 (compatible; SeekrBot/1.0)', Accept: 'text/html' },
-          signal: AbortSignal.timeout(7000),
-        });
-        if (!res.ok) return;
-        const html = await res.text();
-        const re = /<a[^>]*href="(https:\/\/www\.jobbnorge\.no\/en\/available-jobs\/job\/(\d+)\/[^"]+)"[^>]*>([\s\S]*?)<\/a>/gi;
-        let m: RegExpExecArray | null;
-        while ((m = re.exec(html)) !== null) {
-          const directUrl = m[1].trim();
-          const jobId = m[2];
-          if (seen.has(directUrl) || !isDirectJobPositionUrl(directUrl)) continue;
-          seen.add(directUrl);
-          const title = cleanHtmlText(m[3]).replace(/\s*\(jobbnorge\.no\)\s*$/i, '').trim();
-          if (!title) continue;
-          const category = normalizeAcademicCategory(title);
-          jobs.push({
-            id: `uio-${jobId}`,
-            url: directUrl,
-            title,
-            company_name: 'University of Oslo (UiO)',
-            company_logo: 'https://www.google.com/s2/favicons?domain=uio.no&sz=128',
-            category,
-            tags: ['academic', 'europe', 'norway', 'oslo', 'university', 'uio', category],
-            job_type: category === 'phd' ? 'fellowship' : category === 'postdoc' ? 'contract' : 'full_time',
-            publication_date: new Date().toISOString(),
-            candidate_required_location: 'Oslo, Norway',
-            parsed_location: { continent: 'Europe', country: 'Norway', city: 'Oslo' },
-            salary: '',
-            description: `${title} at University of Oslo (UiO) in Oslo, Norway.`,
-            system: 'academic',
-          });
-        }
-      } catch {}
-    })(),
-  ]);
+      }
+      if (jobs.length > 0) break;
+    } catch {}
+  }
 
   return jobs;
+}
+
+export async function fetchUioJobs(): Promise<AggregatedJob[]> {
+  const jobs: AggregatedJob[] = [];
+  const seen = new Set<string>();
+  try {
+    const res = await fetchResilient('https://www.uio.no/english/about/vacancies/academic/', {
+      headers: { Accept: 'text/html,application/xhtml+xml' },
+      timeoutMs: 16000,
+      retries: 2,
+    });
+    if (!res || !res.ok) return jobs;
+    const html = await res.text();
+    const re = /<a[^>]*href="(https:\/\/www\.jobbnorge\.no\/en\/available-jobs\/job\/(\d+)\/[^"]+)"[^>]*>([\s\S]*?)<\/a>/gi;
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(html)) !== null) {
+      const directUrl = m[1].trim();
+      const jobId = m[2];
+      if (seen.has(directUrl) || !isDirectJobPositionUrl(directUrl)) continue;
+      seen.add(directUrl);
+      const title = cleanHtmlText(m[3]).replace(/\s*\(jobbnorge\.no\)\s*$/i, '').trim();
+      if (!title) continue;
+      const category = normalizeAcademicCategory(title);
+      jobs.push({
+        id: `uio-${jobId}`,
+        url: directUrl,
+        title,
+        company_name: 'University of Oslo (UiO)',
+        company_logo: 'https://www.google.com/s2/favicons?domain=uio.no&sz=128',
+        category,
+        tags: ['academic', 'europe', 'norway', 'oslo', 'university', 'uio', category],
+        job_type: category === 'phd' ? 'fellowship' : category === 'postdoc' ? 'contract' : 'full_time',
+        publication_date: new Date().toISOString(),
+        candidate_required_location: 'Oslo, Norway',
+        parsed_location: { continent: 'Europe', country: 'Norway', city: 'Oslo' },
+        salary: '',
+        description: `${title} at University of Oslo (UiO) in Oslo, Norway.`,
+        system: 'academic',
+      });
+    }
+  } catch {}
+  return jobs;
+}
+
+export async function fetchUitJobs(): Promise<AggregatedJob[]> {
+  const jobs: AggregatedJob[] = [];
+  const seen = new Set<string>();
+  try {
+    const res = await fetchResilient('https://uit.no/ledigestillinger', {
+      headers: { Accept: 'text/html,application/xhtml+xml' },
+      timeoutMs: 16000,
+      retries: 1,
+    });
+    if (!res || !res.ok) return jobs;
+    const html = await res.text();
+    const re = /<a[^>]*href="(https?:\/\/(?:www\.)?jobbnorge\.no\/(?:en\/available-jobs\/job|ledige-stillinger\/stilling)\/(\d+)\/[^"]+)"[^>]*>([\s\S]*?)<\/a>/gi;
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(html)) !== null) {
+      const directUrl = m[1].trim();
+      const jobId = m[2];
+      if (seen.has(jobId) || !isDirectJobPositionUrl(directUrl)) continue;
+      seen.add(jobId);
+      const title = cleanHtmlText(m[3]).replace(/\s*\(jobbnorge\.no\)\s*$/i, '').trim();
+      if (!title) continue;
+      if (!/\b(phd|stipendiat|postdoc|postdoktor|professor|førsteamanuensis|universitetslektor|lecturer|research|forsker|fellow|engineer|scientist|assistant|overinge|avdelingsing)\b/i.test(title)) {
+        continue;
+      }
+      const category = normalizeAcademicCategory(title);
+      jobs.push({
+        id: `uit-${jobId}`,
+        url: directUrl,
+        title,
+        company_name: 'UiT The Arctic University of Norway',
+        company_logo: 'https://www.google.com/s2/favicons?domain=uit.no&sz=128',
+        category,
+        tags: ['academic', 'europe', 'norway', 'tromso', 'university', 'uit', category],
+        job_type: category === 'phd' ? 'fellowship' : category === 'postdoc' ? 'contract' : 'full_time',
+        publication_date: new Date().toISOString(),
+        candidate_required_location: 'Tromso, Norway',
+        parsed_location: { continent: 'Europe', country: 'Norway', city: 'Tromso' },
+        salary: '',
+        description: `${title} at UiT The Arctic University of Norway in Tromso, Norway.`,
+        system: 'academic',
+      });
+    }
+  } catch {}
+  return jobs;
+}
+
+export async function fetchNorwayUniversityJobs(): Promise<AggregatedJob[]> {
+  const [ntnu, uio, uit] = await Promise.all([fetchNtnuJobs(), fetchUioJobs(), fetchUitJobs()]);
+  return [...ntnu, ...uio, ...uit];
 }
 
 /**
@@ -2099,17 +2242,15 @@ export async function fetchJobsAcUkJobs(): Promise<AggregatedJob[]> {
     'https://www.jobs.ac.uk/search/?keywords=postdoc&locations=1000',
   ];
 
-  await Promise.allSettled(
-    listUrls.map(async (listUrl) => {
+  await runWithConcurrency(
+    listUrls.map((listUrl) => async () => {
       try {
-        const res = await fetch(listUrl, {
-          headers: {
-            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
-            Accept: 'text/html',
-          },
-          signal: AbortSignal.timeout(8000),
+        const res = await fetchResilient(listUrl, {
+          headers: { Accept: 'text/html' },
+          timeoutMs: 16000,
+          retries: 1,
         });
-        if (!res.ok) return;
+        if (!res || !res.ok) return;
         const html = await res.text();
         const blocks = html.split(/class="j-search-result__result\b/i).slice(1);
 
@@ -2186,10 +2327,285 @@ export async function fetchJobsAcUkJobs(): Promise<AggregatedJob[]> {
           });
         }
       } catch {}
-    })
+    }),
+    2
   );
 
   return jobs;
+}
+
+/**
+ * 18. Aalborg University (AAU, Denmark — ARWU 2026) — Official Vacancies JSON API
+ * Direct single-position URLs: https://www.vacancies.aau.dk/scientific-positions/show-vacancy?vacancyId=<id>
+ */
+export async function fetchAalborgUniversityJobs(): Promise<AggregatedJob[]> {
+  const jobs: AggregatedJob[] = [];
+  try {
+    const res = await fetchResilient('https://www.aaudxp-data.aau.dk/api/v1/vacancies', {
+      headers: { Accept: 'application/json' },
+      timeoutMs: 15000,
+      retries: 1,
+    });
+    if (!res || !res.ok) return jobs;
+    const list: any = await res.json();
+    if (!Array.isArray(list)) return jobs;
+
+    const cityCodeMap: Record<string, string> = {
+      aal: 'Aalborg',
+      cph: 'Copenhagen',
+      kbh: 'Copenhagen',
+      esb: 'Esbjerg',
+    };
+
+    for (const item of list) {
+      if (!item?.id || !item?.title) continue;
+      const title = cleanHtmlText(String(item.title));
+      const directUrl = `https://www.vacancies.aau.dk/scientific-positions/show-vacancy?vacancyId=${item.id}`;
+      if (!isDirectJobPositionUrl(directUrl)) continue;
+
+      const types: string[] = Array.isArray(item.types) ? item.types.map((t: any) => String(t).toLowerCase()) : [];
+      const isAcademicType = types.includes('vip') || types.includes('phd');
+      const isAcademicTitle =
+        /\b(phd|postdoc|postdoctoral|professor|lecturer|fellow|research|scientist|scholar|teaching|faculty|assistant|lektor|adjunkt|forsker|videnskabelig|stipendiat|engineer|analyst|developer|it-projektleder)\b/i.test(
+          title
+        );
+      if (!isAcademicType && !isAcademicTitle) continue;
+
+      const firstCityCode = Array.isArray(item.cities) && item.cities[0] ? String(item.cities[0]).toLowerCase() : 'aal';
+      const city = cityCodeMap[firstCityCode] || 'Aalborg';
+      const locationStr = `${city}, Denmark`;
+      const category = normalizeAcademicCategory(title);
+      const dept = cleanHtmlText(String(item.department || ''));
+      const desc = cleanHtmlText(String(item.introduction || item.description || ''));
+
+      jobs.push({
+        id: `aau-${item.id}`,
+        url: directUrl,
+        title,
+        company_name: 'Aalborg University',
+        company_logo: 'https://www.google.com/s2/favicons?domain=aau.dk&sz=128',
+        category,
+        tags: ['academic', 'europe', 'eu', 'denmark', city.toLowerCase(), 'university', 'aau', category],
+        job_type: category === 'phd' ? 'fellowship' : category === 'postdoc' ? 'contract' : 'full_time',
+        publication_date: new Date().toISOString(),
+        candidate_required_location: locationStr,
+        parsed_location: {
+          continent: 'Europe',
+          country: 'Denmark',
+          city,
+        },
+        salary: '',
+        description: desc ? desc.slice(0, 700) : `${title} at Aalborg University${dept ? ` (${dept})` : ''} in ${locationStr}.`,
+        system: 'academic',
+      });
+    }
+  } catch (err: any) {
+    console.warn('[Aalborg University] API unavailable:', err?.message || 'error');
+  }
+  return jobs;
+}
+
+/**
+ * 19. University of Edinburgh (United Kingdom — ARWU 2026 #38) — Oracle HCM REST API
+ * Direct single-position URLs: https://elxw.fa.em3.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1001/job/<Id>
+ */
+export async function fetchEdinburghJobs(): Promise<AggregatedJob[]> {
+  const jobs: AggregatedJob[] = [];
+  try {
+    const res = await fetchResilient(
+      'https://elxw.fa.em3.oraclecloud.com/hcmRestApi/resources/latest/recruitingCEJobRequisitions?onlyData=true&expand=requisitionList.secondaryLocations&finder=findReqs;siteNumber=CX_1001,limit=60',
+      {
+        headers: { Accept: 'application/json' },
+        timeoutMs: 15000,
+        retries: 1,
+      }
+    );
+    if (!res || !res.ok) return jobs;
+    const data: any = await res.json();
+    const list = data?.items?.[0]?.requisitionList;
+    if (!Array.isArray(list)) return jobs;
+
+    for (const item of list) {
+      if (!item?.Id || !item?.Title) continue;
+      const title = cleanHtmlText(String(item.Title));
+      const isAcademic =
+        /\b(phd|postdoc|postdoctoral|professor|lecturer|fellow|research|scientist|scholar|teaching|faculty|assistant|specialist|analyst|engineer|developer|technician|academic)\b/i.test(
+          title
+        );
+      if (!isAcademic) continue;
+
+      const directUrl = `https://elxw.fa.em3.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1001/job/${item.Id}`;
+      if (!isDirectJobPositionUrl(directUrl)) continue;
+
+      const category = normalizeAcademicCategory(title);
+      const dept = cleanHtmlText(String(item.Department || ''));
+      const shortDesc = cleanHtmlText(String(item.ShortDescriptionStr || ''));
+
+      jobs.push({
+        id: `edinburgh-${item.Id}`,
+        url: directUrl,
+        title,
+        company_name: 'The University of Edinburgh',
+        company_logo: 'https://www.google.com/s2/favicons?domain=ed.ac.uk&sz=128',
+        category,
+        tags: ['academic', 'europe', 'united kingdom', 'edinburgh', 'university', category],
+        job_type: category === 'phd' ? 'fellowship' : category === 'postdoc' ? 'contract' : 'full_time',
+        publication_date: parseDateSafe(item.PostedDate),
+        candidate_required_location: 'Edinburgh, United Kingdom',
+        parsed_location: {
+          continent: 'Europe',
+          country: 'United Kingdom',
+          city: 'Edinburgh',
+        },
+        salary: '',
+        description: shortDesc ? shortDesc.slice(0, 700) : `${title} at The University of Edinburgh${dept ? ` (${dept})` : ''} in Edinburgh, United Kingdom.`,
+        system: 'academic',
+      });
+    }
+  } catch (err: any) {
+    console.warn('[Edinburgh] Feed unavailable:', err?.message || 'error');
+  }
+  return jobs;
+}
+
+/**
+ * 20. Inria (France National Research Institute in Digital Science & AI — Partnering with Paris-Saclay, Sorbonne, PSL, Grenoble, Bordeaux, Lille, Rennes)
+ * Direct single-position URLs: https://jobs.inria.fr/public/classic/en/offres/<ref>
+ */
+export async function fetchInriaJobs(): Promise<AggregatedJob[]> {
+  const jobs: AggregatedJob[] = [];
+  try {
+    const res = await fetchResilient('https://jobs.inria.fr/public/classic/en/offres', {
+      headers: { Accept: 'text/html' },
+      timeoutMs: 16000,
+      retries: 1,
+    });
+    if (!res || !res.ok) return jobs;
+    const html = await res.text();
+    const blocks = html.split(/class="media list-group list-group-item resultats"/i).slice(1);
+    const seen = new Set<string>();
+
+    for (const b of blocks) {
+      const m = b.match(/href="(\/public\/classic\/en\/offres\/(20\d{2}-\d+))"[^>]*>([\s\S]*?)<\/a>/i);
+      if (!m) continue;
+      const directUrl = `https://jobs.inria.fr${m[1].trim()}`;
+      if (seen.has(directUrl) || !isDirectJobPositionUrl(directUrl)) continue;
+      seen.add(directUrl);
+
+      const title = cleanHtmlText(m[3]);
+      if (!title) continue;
+      if (!/\b(phd|postdoc|post-doctoral|postdoctoral|research|scientist|engineer|ingénieur|doctorant|chercheur|ai|llm|machine learning|quantum|robotics|bioinformatics|internship|fellow|professor)\b/i.test(title)) {
+        continue;
+      }
+
+      const cityM = b.match(/Town\/city\s*<\/b>\s*:\s*([^<\n]+)/i);
+      const teamM = b.match(/Inria Team\s*<\/b>\s*:\s*([^<\n]+)/i);
+      let city = cleanHtmlText(cityM?.[1] || '') || 'Paris';
+      if (/gif\s+su[ry]\s+yvette/i.test(city)) city = 'Gif-sur-Yvette';
+      else if (/sophia\s+antipolis|valbonne/i.test(city)) city = 'Sophia Antipolis';
+      else if (/saint[- ]martin[- ]d['’]h[eè]res|montbonnot/i.test(city)) city = 'Grenoble';
+      else if (/villeneuve[- ]d['’]ascq/i.test(city)) city = 'Lille';
+      else if (/villers[- ]l[eè]s[- ]nancy|vand[oœ]uvre/i.test(city)) city = 'Nancy';
+      else if (/talence/i.test(city)) city = 'Bordeaux';
+      else if (/villeurbanne/i.test(city)) city = 'Lyon';
+      else {
+        city = city.charAt(0).toUpperCase() + city.slice(1).toLowerCase();
+      }
+
+      const team = cleanHtmlText(teamM?.[1] || '');
+      const category = normalizeAcademicCategory(title);
+
+      jobs.push({
+        id: `inria-${m[2]}`,
+        url: directUrl,
+        title,
+        company_name: 'Inria (French National Institute for Research in Digital Science)',
+        company_logo: 'https://www.google.com/s2/favicons?domain=inria.fr&sz=128',
+        category,
+        tags: ['academic', 'europe', 'eu', 'france', city.toLowerCase(), 'research', 'inria', category],
+        job_type: category === 'phd' ? 'fellowship' : category === 'postdoc' ? 'contract' : 'full_time',
+        publication_date: new Date().toISOString(),
+        candidate_required_location: `${city}, France`,
+        parsed_location: {
+          continent: 'Europe',
+          country: 'France',
+          city,
+        },
+        salary: '',
+        description: `${title} at Inria${team ? ` (Team: ${team})` : ''} in ${city}, France.`,
+        system: 'academic',
+      });
+    }
+  } catch (err: any) {
+    console.warn('[Inria] Portal unavailable:', err?.message || 'error');
+  }
+  return jobs;
+}
+
+export interface NamedSourceFetcher {
+  key: string;
+  fetch: () => Promise<AggregatedJob[]>;
+}
+
+export function getAcademicSourceFetchers(appId: string, appKey: string): NamedSourceFetcher[] {
+  return [
+    { key: 'acad-au', fetch: fetchAarhusUniversityJobs },
+    { key: 'acad-dtu', fetch: fetchDtuJobs },
+    { key: 'acad-sdu', fetch: fetchSduJobs },
+    { key: 'acad-ku', fetch: fetchKuJobs },
+    { key: 'acad-ruc', fetch: fetchRucJobs },
+    { key: 'acad-aau', fetch: fetchAalborgUniversityJobs },
+    { key: 'acad-edinburgh', fetch: fetchEdinburghJobs },
+    { key: 'acad-inria', fetch: fetchInriaJobs },
+    { key: 'acad-helsinki', fetch: fetchUniversityOfHelsinkiJobs },
+    { key: 'acad-univie', fetch: fetchUniversityOfViennaJobs },
+    { key: 'acad-epfl', fetch: fetchEpflJobs },
+    { key: 'acad-cern', fetch: fetchCernJobs },
+    { key: 'acad-ntnu', fetch: fetchNtnuJobs },
+    { key: 'acad-uio', fetch: fetchUioJobs },
+    { key: 'acad-uit', fetch: fetchUitJobs },
+    { key: 'acad-jacuk', fetch: fetchJobsAcUkJobs },
+    { key: 'acad-tum', fetch: fetchTumJobs },
+    { key: 'acad-ethz', fetch: fetchEthZurichJobs },
+    { key: 'acad-at', fetch: fetchAcademicTransferJobs },
+    { key: 'acad-euraxess', fetch: fetchEuraxessJobs },
+    { key: 'acad-academics', fetch: fetchAcademicsComJobs },
+    {
+      key: 'acad-the',
+      fetch: () =>
+        fetchMadgexAcademicBoard({
+          sourceKey: 'the-unijobs',
+          baseUrl: 'https://www.timeshighereducation.com',
+          listUrls: [
+            'https://www.timeshighereducation.com/unijobs/listings/',
+            'https://www.timeshighereducation.com/unijobs/listings/?page=2',
+          ],
+          defaultDomain: 'timeshighereducation.com',
+        }),
+    },
+    {
+      key: 'acad-chronicle',
+      fetch: () =>
+        fetchMadgexAcademicBoard({
+          sourceKey: 'chronicle',
+          baseUrl: 'https://jobs.chronicle.com',
+          listUrls: ['https://jobs.chronicle.com/jobs/'],
+          defaultDomain: 'chronicle.com',
+          defaultCountry: 'United States',
+        }),
+    },
+    {
+      key: 'acad-nature',
+      fetch: () =>
+        fetchMadgexAcademicBoard({
+          sourceKey: 'nature',
+          baseUrl: 'https://www.nature.com',
+          listUrls: ['https://www.nature.com/naturecareers/jobs/'],
+          defaultDomain: 'nature.com',
+        }),
+    },
+    { key: 'acad-adzuna', fetch: () => fetchLiveAcademicAdzuna(appId, appKey) },
+  ];
 }
 
 /**
@@ -2197,47 +2613,8 @@ export async function fetchJobsAcUkJobs(): Promise<AggregatedJob[]> {
  * pointing straight to the individual job posting page.
  */
 export async function fetchAllLiveAcademicJobs(appId: string, appKey: string): Promise<AggregatedJob[]> {
-  const results = await Promise.allSettled([
-    fetchAarhusUniversityJobs(),
-    fetchDtuJobs(),
-    fetchSduJobs(),
-    fetchKuJobs(),
-    fetchRucJobs(),
-    fetchUniversityOfHelsinkiJobs(),
-    fetchUniversityOfViennaJobs(),
-    fetchEpflJobs(),
-    fetchCernJobs(),
-    fetchNorwayUniversityJobs(),
-    fetchJobsAcUkJobs(),
-    fetchTumJobs(),
-    fetchEthZurichJobs(),
-    fetchAcademicTransferJobs(),
-    fetchEuraxessJobs(),
-    fetchAcademicsComJobs(),
-    fetchMadgexAcademicBoard({
-      sourceKey: 'the-unijobs',
-      baseUrl: 'https://www.timeshighereducation.com',
-      listUrls: [
-        'https://www.timeshighereducation.com/unijobs/listings/',
-        'https://www.timeshighereducation.com/unijobs/listings/?page=2',
-      ],
-      defaultDomain: 'timeshighereducation.com',
-    }),
-    fetchMadgexAcademicBoard({
-      sourceKey: 'chronicle',
-      baseUrl: 'https://jobs.chronicle.com',
-      listUrls: ['https://jobs.chronicle.com/jobs/'],
-      defaultDomain: 'chronicle.com',
-      defaultCountry: 'United States',
-    }),
-    fetchMadgexAcademicBoard({
-      sourceKey: 'nature',
-      baseUrl: 'https://www.nature.com',
-      listUrls: ['https://www.nature.com/naturecareers/jobs/'],
-      defaultDomain: 'nature.com',
-    }),
-    fetchLiveAcademicAdzuna(appId, appKey),
-  ]);
+  const fetchers = getAcademicSourceFetchers(appId, appKey);
+  const results = await runWithConcurrency(fetchers.map((f) => f.fetch), 5);
 
   const combined: AggregatedJob[] = [];
   for (const r of results) {
@@ -2266,18 +2643,21 @@ export async function fetchArbetsformedlingenJobs(): Promise<{ industryJobs: Agg
   try {
     // Parallel fetch: Data/IT field + Higher Education & Academic research queries (Swedish + English)
     const [itRes, acadResSv, acadResEn] = await Promise.allSettled([
-      fetch('https://jobsearch.api.jobtechdev.se/search?occupation-field=apaJ_2ja_LuF&limit=60', {
-        headers: { 'Accept': 'application/json' },
-        signal: AbortSignal.timeout(10000)
-      }),
-      fetch('https://jobsearch.api.jobtechdev.se/search?q=postdoktor%20forskare%20doktorand%20universitet&limit=50', {
-        headers: { 'Accept': 'application/json' },
-        signal: AbortSignal.timeout(10000)
-      }),
-      fetch('https://jobsearch.api.jobtechdev.se/search?q=postdoctoral%20phd%20professor%20lecturer%20researcher&limit=40', {
-        headers: { 'Accept': 'application/json' },
-        signal: AbortSignal.timeout(10000)
-      })
+      fetchResilient('https://jobsearch.api.jobtechdev.se/search?occupation-field=apaJ_2ja_LuF&limit=60', {
+        headers: { Accept: 'application/json' },
+        timeoutMs: 15000,
+        retries: 1,
+      }).then((r) => (r || new Response(null, { status: 503 }))),
+      fetchResilient('https://jobsearch.api.jobtechdev.se/search?q=postdoktor%20forskare%20doktorand%20universitet&limit=50', {
+        headers: { Accept: 'application/json' },
+        timeoutMs: 15000,
+        retries: 1,
+      }).then((r) => (r || new Response(null, { status: 503 }))),
+      fetchResilient('https://jobsearch.api.jobtechdev.se/search?q=postdoctoral%20phd%20professor%20lecturer%20researcher&limit=40', {
+        headers: { Accept: 'application/json' },
+        timeoutMs: 15000,
+        retries: 1,
+      }).then((r) => (r || new Response(null, { status: 503 }))),
     ]);
 
     const seenHitIds = new Set<string>();

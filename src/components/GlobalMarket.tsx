@@ -499,9 +499,9 @@ export function GlobalMarket({
     let retryTimer: ReturnType<typeof setTimeout> | null = null;
     const MAX_STARTUP_RETRIES = 8;
 
-    const fetchJobs = async (attempt = 0) => {
+    const fetchJobs = async (attempt = 0, isSilentSync = false, syncRound = 0) => {
       try {
-        setLoading(true);
+        if (!isSilentSync) setLoading(true);
         const response = await fetch('/api/market-jobs?t=' + Date.now());
         const text = await response.text();
         const trimmed = text.trimStart();
@@ -512,14 +512,16 @@ export function GlobalMarket({
           text.includes('Starting Server...');
 
         if (isHtmlStartingResponse || (!response.ok && response.status >= 500)) {
-          if (attempt < MAX_STARTUP_RETRIES && !isCancelled) {
+          if (!isSilentSync && attempt < MAX_STARTUP_RETRIES && !isCancelled) {
             retryTimer = setTimeout(() => fetchJobs(attempt + 1), 1500);
             return;
           }
+          if (isSilentSync) return;
           throw new Error('Market server is starting up. Please try again in a moment.');
         }
 
         if (!response.ok) {
+          if (isSilentSync) return;
           throw new Error('Failed to fetch global market jobs.');
         }
 
@@ -527,10 +529,11 @@ export function GlobalMarket({
         try {
           data = JSON.parse(text);
         } catch {
-          if (attempt < MAX_STARTUP_RETRIES && !isCancelled) {
+          if (!isSilentSync && attempt < MAX_STARTUP_RETRIES && !isCancelled) {
             retryTimer = setTimeout(() => fetchJobs(attempt + 1), 1500);
             return;
           }
+          if (isSilentSync) return;
           throw new Error('Unable to load market jobs right now. Please try refreshing.');
         }
 
@@ -544,14 +547,18 @@ export function GlobalMarket({
           setAcademicJobs(data.academicJobs);
         }
         if ((!data.jobs || data.jobs.length === 0) && (!data.academicJobs || data.academicJobs.length === 0)) {
-          if (attempt < MAX_STARTUP_RETRIES) {
+          if (!isSilentSync && attempt < MAX_STARTUP_RETRIES) {
             retryTimer = setTimeout(() => fetchJobs(attempt + 1), 2000);
             return;
           }
         }
-        setLoading(false);
+        if (!isSilentSync) setLoading(false);
+
+        if (data.refreshing && syncRound < 3 && !isCancelled) {
+          retryTimer = setTimeout(() => fetchJobs(0, true, syncRound + 1), 10000);
+        }
       } catch (err: any) {
-        if (isCancelled) return;
+        if (isCancelled || isSilentSync) return;
         if (attempt < 2) {
           retryTimer = setTimeout(() => fetchJobs(attempt + 1), 1500);
           return;
@@ -562,7 +569,7 @@ export function GlobalMarket({
       }
     };
 
-    fetchJobs(0);
+    fetchJobs(0, false, 0);
     return () => {
       isCancelled = true;
       if (retryTimer) clearTimeout(retryTimer);

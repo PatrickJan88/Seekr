@@ -2638,7 +2638,14 @@
         "Strasbourg",
         "Saclay",
         "Bordeaux",
-        "Marseille"
+        "Marseille",
+        "Montpellier",
+        "Lille",
+        "Rennes",
+        "Palaiseau",
+        "Gif-sur-Yvette",
+        "Nancy",
+        "Sophia Antipolis"
     ],
     "Georgia": [
         "T'bilisi",
@@ -2688,7 +2695,23 @@
         "Bonn",
         "Freiburg",
         "Göttingen",
-        "Dresden"
+        "Dresden",
+        "Leipzig",
+        "Wuerzburg",
+        "Duisburg",
+        "Essen",
+        "Marburg",
+        "Potsdam",
+        "Bayreuth",
+        "Giessen",
+        "Halle",
+        "Jena",
+        "Konstanz",
+        "Regensburg",
+        "Ulm",
+        "Luebeck",
+        "Oldenburg",
+        "Rostock"
     ],
     "Greece": [
         "Athens",
@@ -2882,7 +2905,13 @@
         "Bologna",
         "Padua",
         "Pisa",
-        "Trento"
+        "Trento",
+        "Naples",
+        "Florence",
+        "Bari",
+        "Catania",
+        "Genoa",
+        "Pavia"
     ],
     "Latvia": [
         "Riga",
@@ -3439,7 +3468,10 @@
         "Valencia",
         "Bilbao",
         "Granada",
-        "Seville"
+        "Seville",
+        "Pamplona",
+        "Zaragoza",
+        "Santiago de Compostela"
     ],
     "Sweden": [
         "Stockholm",
@@ -3761,7 +3793,16 @@
         "Swansea",
         "Torfaen",
         "The Vale of Glamorgan",
-        "Wrexham"
+        "Wrexham",
+        "Bristol",
+        "Exeter",
+        "Glasgow",
+        "Brighton",
+        "Aberdeen",
+        "St Andrews",
+        "Dundee",
+        "Canterbury",
+        "Guildford"
     ],
     "Vatican City": [
         ""
@@ -5323,5 +5364,8 @@
         "Vargas",
         "Yaracuy",
         "Zulia"
+    ],
+    "Serbia": [
+        "Belgrade"
     ]
 }

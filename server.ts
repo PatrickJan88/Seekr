@@ -5,9 +5,11 @@ import { createServer as createViteServer } from "vite";
 import { GoogleGenAI, Type } from "@google/genai";
 import {
   fetchAllTopCompanyJobs,
-  fetchAllLiveAcademicJobs,
   fetchArbetsformedlingenJobs,
-  isDirectJobPositionUrl
+  fetchResilient,
+  getAcademicSourceFetchers,
+  isDirectJobPositionUrl,
+  runWithConcurrency,
 } from './src/services/jobAggregator';
 
 function safeParseJSON(text: string, fallback: any) {
@@ -944,6 +946,8 @@ cityMap.set('meyrin', { city: 'Geneva', country: 'Switzerland' });
 cityMap.set('trondheim', { city: 'Trondheim', country: 'Norway' });
 cityMap.set('oslo', { city: 'Oslo', country: 'Norway' });
 cityMap.set('bergen', { city: 'Bergen', country: 'Norway' });
+cityMap.set('tromso', { city: 'Tromso', country: 'Norway' });
+cityMap.set('tromsø', { city: 'Tromso', country: 'Norway' });
 cityMap.set('leuven', { city: 'Leuven', country: 'Belgium' });
 if (cityMap.has('munich')) cityMap.set('münchen', cityMap.get('munich')!);
 if (cityMap.has('cologne')) cityMap.set('köln', cityMap.get('cologne')!);
@@ -2173,13 +2177,17 @@ ${cvText ? `Candidate Existing CV Text:\n${cvText.substring(0, 10000)}` : ''}
     }
   });
 
-  // In-memory cache for global market jobs (populated exclusively from live direct-position sources)
+  // In-memory per-source caches so transient feed failures never wipe out or permanently miss sources
+  const industryBySource = new Map<string, any[]>();
+  const academicBySource = new Map<string, any[]>();
   let marketJobsCache: any[] = [];
   let academicJobsCache: any[] = [];
   let marketJobsLastFetch = 0;
   let isFetchingJobs = false;
   let activeRefreshPromise: Promise<void> | null = null;
-  const CACHE_TTL = 24 * 60 * 60 * 1000; // 24 hours
+  let recoveryTimer: NodeJS.Timeout | null = null;
+  let recoveryAttempt = 0;
+  const CACHE_TTL = 2 * 60 * 60 * 1000; // 2 hours
 
   const parsePublicationDate = (val: any): string => {
     if (!val) return new Date().toISOString();
@@ -2190,7 +2198,6 @@ ${cvText ? `Candidate Existing CV Text:\n${cvText.substring(0, 10000)}` : ''}
     }
     if (typeof val === 'string') {
       const trimmed = val.trim();
-      // Check for UK/European DD/MM/YYYY or DD/MM/YYYY HH:mm:ss (Reed format)
       const ddmmyyyyMatch = trimmed.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+(\d{1,2}):(\d{1,2})(?::(\d{1,2}))?)?$/);
       if (ddmmyyyyMatch) {
         const [_, day, month, year, hours = '0', minutes = '0', seconds = '0'] = ddmmyyyyMatch;
@@ -2216,589 +2223,547 @@ ${cvText ? `Candidate Existing CV Text:\n${cvText.substring(0, 10000)}` : ''}
     return new Date().toISOString();
   };
 
+  const normalizeAndDedupeSourceMap = (sourceMap: Map<string, any[]>) => {
+    const seenIds = new Set<string>();
+    const combined: any[] = [];
+    for (const batch of sourceMap.values()) {
+      for (const job of batch) {
+        if (!job || !job.id || !isDirectJobPositionUrl(job.url)) continue;
+        if (seenIds.has(job.id)) continue;
+        seenIds.add(job.id);
+        if (!job.parsed_location || job.parsed_location.continent === 'Other') {
+          try {
+            job.parsed_location = parseLocation(job.candidate_required_location);
+          } catch {
+            job.parsed_location = { continent: 'Other', country: 'Other', city: '' };
+          }
+        }
+        combined.push(job);
+      }
+    }
+    combined.sort((a, b) => {
+      const timeA = new Date(a.publication_date).getTime() || 0;
+      const timeB = new Date(b.publication_date).getTime() || 0;
+      return timeB - timeA;
+    });
+    return combined;
+  };
+
+  const rebuildMarketCaches = () => {
+    const nextInd = normalizeAndDedupeSourceMap(industryBySource);
+    const nextAcad = normalizeAndDedupeSourceMap(academicBySource);
+    if (nextInd.length > 0) marketJobsCache = nextInd;
+    if (nextAcad.length > 0) academicJobsCache = nextAcad;
+  };
+
+  const fetchRemotiveSource = async (): Promise<any[]> => {
+    const out: any[] = [];
+    const categories = ['software-dev', 'product', 'design', 'data'];
+    await runWithConcurrency(
+      categories.map((category) => async () => {
+        try {
+          const response = await fetchResilient(`https://remotive.com/api/remote-jobs?category=${category}&limit=25`, {
+            timeoutMs: 12000,
+            retries: 1,
+          });
+          if (!response || !response.ok) return;
+          const text = await response.text();
+          let data: any;
+          try { data = JSON.parse(text); } catch { return; }
+          if (data.jobs && Array.isArray(data.jobs)) {
+            const filteredJobs = data.jobs.filter((job: any) => {
+              const loc = (job.candidate_required_location || '').toLowerCase();
+              return loc.includes('europe') || loc.includes('uk') || loc.includes('emea') || loc.includes('worldwide') || loc.includes('global') || loc.includes('anywhere');
+            });
+            for (const job of filteredJobs) {
+              out.push({
+                ...job,
+                id: `remotive-${job.id}`,
+                publication_date: parsePublicationDate(job.publication_date)
+              });
+            }
+          }
+        } catch {}
+      }),
+      2
+    );
+    return out;
+  };
+
+  const fetchArbeitnowSource = async (): Promise<any[]> => {
+    try {
+      const response = await fetchResilient('https://www.arbeitnow.com/api/job-board-api', {
+        timeoutMs: 15000,
+        retries: 1,
+        headers: { Accept: 'application/json, text/plain, */*' },
+      });
+      if (!response || !response.ok) return [];
+      const text = await response.text();
+      let data: any;
+      try { data = JSON.parse(text); } catch { return []; }
+      if (data.data && Array.isArray(data.data)) {
+        return data.data.map((item: any) => ({
+          id: `arbeitnow-${item.slug || Date.now()}`,
+          url: item.url,
+          title: item.title,
+          company_name: item.company_name,
+          company_logo: '',
+          category: 'software-dev',
+          tags: item.tags || [],
+          job_type: item.job_types?.[0] || 'full_time',
+          publication_date: parsePublicationDate(item.created_at),
+          candidate_required_location: item.location || (item.remote ? 'Remote' : 'Unknown'),
+          salary: '',
+          description: item.description || ''
+        }));
+      }
+    } catch {}
+    return [];
+  };
+
+  const fetchWeWorkRemotelySource = async (): Promise<any[]> => {
+    try {
+      const response = await fetchResilient('https://weworkremotely.com/categories/remote-programming-jobs.rss', {
+        timeoutMs: 12000,
+        retries: 0,
+        headers: { Accept: 'application/rss+xml, application/xml, text/xml;q=0.9, */*;q=0.8' },
+      });
+      if (!response || !response.ok) return [];
+      const xmlText = await response.text();
+      const Parser = (await import('rss-parser')).default;
+      const parser = new Parser();
+      const feed = await parser.parseString(xmlText);
+      if (feed.items && Array.isArray(feed.items)) {
+        return feed.items.map((item: any) => {
+          const titleParts = item.title?.split(':') || [];
+          const company_name = titleParts.length > 1 ? titleParts[0].trim() : 'Unknown Company';
+          const title = titleParts.length > 1 ? titleParts.slice(1).join(':').trim() : item.title;
+          return {
+            id: `wwr-${item.guid || Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+            url: item.link,
+            title,
+            company_name,
+            company_logo: '',
+            category: 'software-dev',
+            tags: ['remote'],
+            job_type: 'full_time',
+            publication_date: parsePublicationDate(item.isoDate || item.pubDate),
+            candidate_required_location: 'Remote',
+            salary: '',
+            description: item.contentSnippet || item.content || ''
+          };
+        });
+      }
+    } catch {}
+    return [];
+  };
+
+  const fetchJoobleSource = async (): Promise<any[]> => {
+    const out: any[] = [];
+    const joobleKey = process.env.JOOBLE_API_KEY || "f5932433-ee6c-4433-bef6-10585e0b7606";
+    const queries = ['developer', 'software engineer', 'product manager', 'designer', 'data'];
+    await runWithConcurrency(
+      queries.map((query) => async () => {
+        try {
+          const response = await fetchResilient(`https://jooble.org/api/${joobleKey}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ keywords: query, location: 'Europe' }),
+            timeoutMs: 12000,
+            retries: 1,
+          });
+          if (!response || !response.ok) return;
+          const text = await response.text();
+          let data: any;
+          try { data = JSON.parse(text); } catch { return; }
+          if (data.jobs && Array.isArray(data.jobs)) {
+            for (const job of data.jobs) {
+              out.push({
+                id: `jooble-${job.id}`,
+                url: job.link,
+                title: job.title,
+                company_name: job.company || 'Unknown',
+                company_logo: '',
+                category: query === 'designer' ? 'design' : (query === 'data' ? 'data' : (query === 'product manager' ? 'product' : 'software-dev')),
+                tags: ['jooble', 'europe'],
+                job_type: job.type || 'full_time',
+                publication_date: parsePublicationDate(job.updated),
+                candidate_required_location: job.location || 'Unknown',
+                salary: job.salary || '',
+                description: job.snippet || ''
+              });
+            }
+          }
+        } catch {}
+      }),
+      3
+    );
+    return out;
+  };
+
+  const fetchJobicySource = async (): Promise<any[]> => {
+    try {
+      const response = await fetchResilient('https://jobicy.com/api/v2/remote-jobs?geo=emea&count=50', {
+        timeoutMs: 15000,
+        retries: 1,
+        headers: { Accept: 'application/json, text/plain, */*' },
+      });
+      if (!response || !response.ok) return [];
+      const text = await response.text();
+      let data: any;
+      try { data = JSON.parse(text); } catch { return []; }
+      if (data && data.jobs && Array.isArray(data.jobs)) {
+        return data.jobs.map((job: any) => ({
+          id: `jobicy-${job.id}`,
+          url: job.url,
+          title: job.jobTitle,
+          company_name: job.companyName || 'Unknown',
+          company_logo: job.companyLogo || '',
+          category: 'software-dev',
+          tags: job.jobIndustry || [],
+          job_type: job.jobType?.[0] || 'full_time',
+          publication_date: parsePublicationDate(job.pubDate || job.date || job.publication_date),
+          candidate_required_location: job.jobGeo || 'EMEA',
+          salary: '',
+          description: job.jobDescription || job.jobExcerpt || ''
+        }));
+      }
+    } catch {}
+    return [];
+  };
+
+  const fetchAdzunaIndustrySource = async (): Promise<any[]> => {
+    const out: any[] = [];
+    const appId = process.env.ADZUNA_APP_ID || "bbb9bf36";
+    const appKey = process.env.ADZUNA_APP_KEY || "912639b735ecfa6e7699135fbc31a469";
+    const countries = ['gb', 'de', 'fr', 'nl', 'it', 'es', 'pl'];
+    await runWithConcurrency(
+      countries.map((country) => async () => {
+        try {
+          const response = await fetchResilient(
+            `https://api.adzuna.com/v1/api/jobs/${country}/search/1?app_id=${appId}&app_key=${appKey}&results_per_page=10&what=developer`,
+            { timeoutMs: 12000, retries: 1 }
+          );
+          if (!response || !response.ok) return;
+          const text = await response.text();
+          let data: any;
+          try { data = JSON.parse(text); } catch { return; }
+          if (data.results && Array.isArray(data.results)) {
+            for (const job of data.results) {
+              out.push({
+                id: `adzuna-${job.id}`,
+                url: job.redirect_url,
+                title: job.title,
+                company_name: job.company?.display_name || 'Unknown',
+                company_logo: '',
+                category: 'software-dev',
+                tags: ['adzuna', 'europe'],
+                job_type: job.contract_type || 'full_time',
+                publication_date: parsePublicationDate(job.created),
+                candidate_required_location: job.location?.display_name || 'Europe',
+                salary: job.salary_min ? `${job.salary_min} - ${job.salary_max}` : '',
+                description: job.description || ''
+              });
+            }
+          }
+        } catch {}
+      }),
+      4
+    );
+    return out;
+  };
+
+  const fetchReedSource = async (): Promise<any[]> => {
+    try {
+      const reedKey = process.env.REED_API_KEY || "b391d941-0228-4cec-a21a-e6578ff43abe";
+      const authHeader = 'Basic ' + Buffer.from(reedKey + ':').toString('base64');
+      const response = await fetchResilient('https://www.reed.co.uk/api/1.0/search?keywords=developer&resultsToTake=50', {
+        timeoutMs: 15000,
+        retries: 1,
+        headers: { Authorization: authHeader },
+      });
+      if (!response || !response.ok) return [];
+      const text = await response.text();
+      let data: any;
+      try { data = JSON.parse(text); } catch { return []; }
+      if (data.results && Array.isArray(data.results)) {
+        return data.results.map((job: any) => ({
+          id: `reed-${job.jobId}`,
+          url: job.jobUrl,
+          title: job.jobTitle,
+          company_name: job.employerName || 'Unknown',
+          company_logo: '',
+          category: 'software-dev',
+          tags: ['reed', 'uk'],
+          job_type: job.contractType === 'Permanent' ? 'full_time' : 'contract',
+          publication_date: parsePublicationDate(job.date),
+          candidate_required_location: job.locationName || 'United Kingdom',
+          salary: job.minimumSalary ? `£${job.minimumSalary} - £${job.maximumSalary}` : '',
+          description: job.jobDescription || ''
+        }));
+      }
+    } catch {}
+    return [];
+  };
+
+  const fetchHackerNewsSource = async (): Promise<any[]> => {
+    try {
+      const response = await fetchResilient('https://hacker-news.firebaseio.com/v0/jobstories.json', { timeoutMs: 12000, retries: 1 });
+      if (!response || !response.ok) return [];
+      const text = await response.text();
+      let ids: any;
+      try { ids = JSON.parse(text); } catch { return []; }
+      if (!Array.isArray(ids)) return [];
+      const topIds = ids.slice(0, 30);
+      const itemResults = await runWithConcurrency(
+        topIds.map((id) => async () => {
+          const itemRes = await fetchResilient(`https://hacker-news.firebaseio.com/v0/item/${id}.json`, { timeoutMs: 8000, retries: 0 });
+          if (!itemRes || !itemRes.ok) return null;
+          try { return JSON.parse(await itemRes.text()); } catch { return null; }
+        }),
+        6
+      );
+      return itemResults
+        .filter((r): r is PromiseFulfilledResult<any> => r.status === 'fulfilled' && Boolean(r.value))
+        .map((r) => r.value)
+        .map((item: any) => ({
+          id: `hn-${item.id}`,
+          url: item.url || `https://news.ycombinator.com/item?id=${item.id}`,
+          title: item.title,
+          company_name: item.by || 'Hacker News User',
+          company_logo: 'https://news.ycombinator.com/y18.svg',
+          category: 'software-dev',
+          tags: ['yc', 'startup'],
+          job_type: 'full_time',
+          publication_date: parsePublicationDate(item.time),
+          candidate_required_location: 'Unknown',
+          salary: '',
+          description: 'Visit Hacker News or the provided link for more details.'
+        }));
+    } catch {}
+    return [];
+  };
+
+  const fetchSimplifyNewGradSource = async (): Promise<any[]> => {
+    try {
+      const endpoints = [
+        'https://raw.githubusercontent.com/SimplifyJobs/New-Grad-Positions/dev/.github/scripts/listings.json',
+        'https://raw.githubusercontent.com/SimplifyJobs/New-Grad-Positions/main/.github/scripts/listings.json'
+      ];
+      let rawData: any = null;
+      for (const ep of endpoints) {
+        try {
+          const res = await fetchResilient(ep, { timeoutMs: 15000, retries: 1 });
+          if (res && res.ok) {
+            const parsed = JSON.parse(await res.text());
+            if (Array.isArray(parsed) && parsed.length > 0) {
+              rawData = parsed;
+              break;
+            }
+          }
+        } catch {}
+      }
+      if (!Array.isArray(rawData)) return [];
+      const activeListings = rawData.filter((item: any) => item.active !== false && item.title && item.company_name);
+      return activeListings.slice(0, 150).map((item: any) => {
+        let locStr = 'Remote';
+        if (Array.isArray(item.locations) && item.locations.length > 0) {
+          locStr = item.locations.join(', ');
+        } else if (typeof item.locations === 'string' && item.locations) {
+          locStr = item.locations;
+        } else if (item.location) {
+          locStr = item.location;
+        }
+        const tags: string[] = ['new-grad', 'early-career'];
+        if (item.sponsorship) tags.push(item.sponsorship.toLowerCase());
+        if (item.category) tags.push(item.category.toLowerCase());
+        if (locStr.toLowerCase().includes('remote')) tags.push('remote');
+        const titleLower = (item.title || '').toLowerCase();
+        let category = 'software-dev';
+        if (titleLower.includes('data') || titleLower.includes('analytics')) category = 'data scientist';
+        else if (titleLower.includes('machine learning') || titleLower.includes('ml') || titleLower.includes('ai') || titleLower.includes('artificial intelligence') || titleLower.includes('deep learning')) category = 'machine learning';
+        else if (titleLower.includes('design') || titleLower.includes('ui') || titleLower.includes('ux') || titleLower.includes('product designer')) category = 'ux ui designer';
+        else if (titleLower.includes('product manager') || titleLower.includes('product management') || titleLower.includes('apm')) category = 'product manager';
+        else if (titleLower.includes('security') || titleLower.includes('cyber')) category = 'security';
+        else if (titleLower.includes('devops') || titleLower.includes('cloud') || titleLower.includes('infrastructure')) category = 'devops';
+        let domain = '';
+        try {
+          if (item.company_url) domain = new URL(item.company_url.startsWith('http') ? item.company_url : `https://${item.company_url}`).hostname.replace(/^www\./, '');
+          else if (item.url) domain = new URL(item.url).hostname.replace(/^www\./, '');
+        } catch {}
+        const logoUrl = domain ? `https://www.google.com/s2/favicons?domain=${domain}&sz=128` : '';
+        let pubDate = new Date().toISOString();
+        if (item.date_posted) {
+          if (typeof item.date_posted === 'number') pubDate = new Date(item.date_posted > 10000000000 ? item.date_posted : item.date_posted * 1000).toISOString();
+          else if (typeof item.date_posted === 'string') {
+            const d = new Date(item.date_posted);
+            if (!isNaN(d.getTime())) pubDate = d.toISOString();
+          }
+        }
+        const safeId = `simplify-${(item.company_name || '').replace(/[^a-zA-Z0-9]/g, '').toLowerCase()}-${(item.title || '').replace(/[^a-zA-Z0-9]/g, '').toLowerCase()}-${item.id || Math.random().toString(36).substring(2, 7)}`;
+        return {
+          id: safeId,
+          url: item.url || item.application_url || `https://github.com/SimplifyJobs/New-Grad-Positions`,
+          title: item.title,
+          company_name: item.company_name,
+          company_logo: logoUrl,
+          category,
+          tags,
+          job_type: 'full_time',
+          publication_date: pubDate,
+          candidate_required_location: locStr,
+          salary: item.salary || '',
+          description: `${item.title} at ${item.company_name}. Category: ${item.category || 'Engineering / AI'}. ${item.sponsorship ? `Sponsorship: ${item.sponsorship}.` : ''} Location: ${locStr}.`
+        };
+      });
+    } catch {}
+    return [];
+  };
+
+  const getIndustrySourceTasks = (): Array<{ key: string; target: 'industry' | 'both'; run: () => Promise<any[]> }> => [
+    { key: 'ind-remotive', target: 'industry', run: fetchRemotiveSource },
+    { key: 'ind-arbeitnow', target: 'industry', run: fetchArbeitnowSource },
+    { key: 'ind-wwr', target: 'industry', run: fetchWeWorkRemotelySource },
+    { key: 'ind-hn', target: 'industry', run: fetchHackerNewsSource },
+    { key: 'ind-simplify', target: 'industry', run: fetchSimplifyNewGradSource },
+    { key: 'ind-adzuna', target: 'industry', run: fetchAdzunaIndustrySource },
+    { key: 'ind-jobicy', target: 'industry', run: fetchJobicySource },
+    { key: 'ind-jooble', target: 'industry', run: fetchJoobleSource },
+    { key: 'ind-reed', target: 'industry', run: fetchReedSource },
+    { key: 'ind-topCompanies', target: 'industry', run: fetchAllTopCompanyJobs },
+    {
+      key: 'both-af',
+      target: 'both',
+      run: async () => {
+        const { industryJobs, academicJobs } = await fetchArbetsformedlingenJobs();
+        if (industryJobs.length > 0) industryBySource.set('both-af-ind', industryJobs);
+        if (academicJobs.length > 0) academicBySource.set('both-af-acad', academicJobs);
+        return [...industryJobs, ...academicJobs];
+      },
+    },
+  ];
+
+  const scheduleMissingSourceRecovery = (missingKeys: string[]) => {
+    if (missingKeys.length === 0 || recoveryAttempt >= 2) {
+      recoveryTimer = null;
+      return;
+    }
+    const delayMs = recoveryAttempt === 0 ? 12000 : 35000;
+    recoveryAttempt += 1;
+    if (recoveryTimer) clearTimeout(recoveryTimer);
+    recoveryTimer = setTimeout(async () => {
+      recoveryTimer = null;
+      const appId = process.env.ADZUNA_APP_ID || "bbb9bf36";
+      const appKey = process.env.ADZUNA_APP_KEY || "912639b735ecfa6e7699135fbc31a469";
+      const acadMap = new Map(getAcademicSourceFetchers(appId, appKey).map((f) => [f.key, f]));
+      const indMap = new Map(getIndustrySourceTasks().map((f) => [f.key, f]));
+      const stillMissing: string[] = [];
+
+      await runWithConcurrency(
+        missingKeys.map((key) => async () => {
+          try {
+            if (acadMap.has(key)) {
+              const items = await acadMap.get(key)!.fetch();
+              if (items.length > 0) {
+                academicBySource.set(key, items);
+                rebuildMarketCaches();
+              } else {
+                stillMissing.push(key);
+              }
+            } else if (indMap.has(key)) {
+              const t = indMap.get(key)!;
+              const items = await t.run();
+              if (items.length > 0) {
+                if (t.target === 'industry') industryBySource.set(key, items);
+                rebuildMarketCaches();
+              } else {
+                stillMissing.push(key);
+              }
+            }
+          } catch {
+            stillMissing.push(key);
+          }
+        }),
+        4
+      );
+
+      if (stillMissing.length > 0 && stillMissing.length < missingKeys.length) {
+        console.log(`[Market Jobs] Recovery pass #${recoveryAttempt} restored ${missingKeys.length - stillMissing.length} sources. Remaining: ${stillMissing.join(', ')}`);
+      }
+      if (stillMissing.length > 0 && recoveryAttempt < 2) {
+        scheduleMissingSourceRecovery(stillMissing);
+      }
+    }, delayMs);
+  };
+
   const refreshMarketJobsCache = async () => {
     if (activeRefreshPromise) return activeRefreshPromise;
     isFetchingJobs = true;
-    activeRefreshPromise = (async () => {
-    try {
-      let allJobs: any[] = [];
-      let allAcademicJobs: any[] = [];
-      
-      const fetchRemotive = async () => {
-        try {
-          const categories = ['software-dev', 'product', 'design', 'data'];
-          await Promise.allSettled(categories.map(async (category) => {
-            const response = await fetch(`https://remotive.com/api/remote-jobs?category=${category}&limit=25`, { signal: AbortSignal.timeout(5000) });
-            if (response.ok) {
-              
-              const text = await response.text();
-              let data;
-              try {
-                data = JSON.parse(text);
-              } catch (e) {
-                console.log("Invalid JSON response:", text.substring(0, 100));
-                return;
-              }
-
-              if (data.jobs && Array.isArray(data.jobs)) {
-                // Focus: Specifically for remote tech jobs in Europe or UK
-                const filteredJobs = data.jobs.filter((job: any) => {
-                  const loc = (job.candidate_required_location || '').toLowerCase();
-                  return loc.includes('europe') || loc.includes('uk') || loc.includes('emea') || loc.includes('worldwide') || loc.includes('global') || loc.includes('anywhere');
-                });
-                
-                allJobs = allJobs.concat(filteredJobs.map((job: any) => ({
-                  ...job,
-                  id: `remotive-${job.id}`,
-                  publication_date: parsePublicationDate(job.publication_date)
-                })));
-              }
-            }
-          }));
-        } catch (e) {
-          console.warn("[Remotive] Feed temporarily unavailable, continuing.");
-        }
-      };
-
-      const fetchArbeitnow = async () => {
-        try {
-          const response = await fetch('https://www.arbeitnow.com/api/job-board-api', {
-            signal: AbortSignal.timeout(8000),
-            headers: {
-              'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
-              'Accept': 'application/json, text/plain, */*'
-            }
-          });
-          if (response.ok) {
-            
-              const text = await response.text();
-              let data;
-              try {
-                data = JSON.parse(text);
-              } catch (e) {
-                return;
-              }
-
-            if (data.data && Array.isArray(data.data)) {
-              allJobs = allJobs.concat(data.data.map((item: any) => ({
-                id: `arbeitnow-${item.slug || Date.now()}`,
-                url: item.url,
-                title: item.title,
-                company_name: item.company_name,
-                company_logo: '',
-                category: 'software-dev', // Default mapping
-                tags: item.tags || [],
-                job_type: item.job_types?.[0] || 'full_time',
-                publication_date: parsePublicationDate(item.created_at),
-                candidate_required_location: item.location || (item.remote ? 'Remote' : 'Unknown'),
-                salary: '',
-                description: item.description || ''
-              })));
-            }
-          }
-        } catch (e) {
-          console.warn("[Arbeitnow] Feed temporarily unavailable, continuing.");
-        }
-      };
-
-      const fetchWeWorkRemotely = async () => {
-        try {
-          const response = await fetch('https://weworkremotely.com/categories/remote-programming-jobs.rss', {
-            signal: AbortSignal.timeout(5000),
-            headers: {
-              'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
-              'Accept': 'application/rss+xml, application/xml, text/xml;q=0.9, */*;q=0.8'
-            }
-          });
-          if (response.ok) {
-            const xmlText = await response.text();
-            const Parser = (await import('rss-parser')).default;
-            const parser = new Parser();
-            const feed = await parser.parseString(xmlText);
-            if (feed.items && Array.isArray(feed.items)) {
-              allJobs = allJobs.concat(feed.items.map((item: any) => {
-                const titleParts = item.title?.split(':') || [];
-                const company_name = titleParts.length > 1 ? titleParts[0].trim() : 'Unknown Company';
-                const title = titleParts.length > 1 ? titleParts.slice(1).join(':').trim() : item.title;
-                return {
-                  id: `wwr-${item.guid || Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
-                  url: item.link,
-                  title: title,
-                  company_name: company_name,
-                  company_logo: '',
-                  category: 'software-dev',
-                  tags: ['remote'],
-                  job_type: 'full_time',
-                  publication_date: parsePublicationDate(item.isoDate || item.pubDate),
-                  candidate_required_location: 'Remote',
-                  salary: '',
-                  description: item.contentSnippet || item.content || ''
-                };
-              }));
-            }
-          }
-        } catch (_e) {
-          // Gracefully continue if WeWorkRemotely feed is unreachable or blocked
-        }
-      };
-
-      
-      const fetchJooble = async () => {
-        try {
-          const joobleKey = process.env.JOOBLE_API_KEY || "f5932433-ee6c-4433-bef6-10585e0b7606";
-          const queries = ['developer', 'software engineer', 'product manager', 'designer', 'data'];
-          
-          await Promise.allSettled(queries.map(async (query) => {
-            const response = await fetch(`https://jooble.org/api/${joobleKey}`, { signal: AbortSignal.timeout(5000), 
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ keywords: query, location: 'Europe' })
-            });
-            
-            if (response.ok) {
-              
-              const text = await response.text();
-              let data;
-              try {
-                data = JSON.parse(text);
-              } catch (e) {
-                console.log("Invalid JSON response:", text.substring(0, 100));
-                return;
-              }
-
-              if (data.jobs && Array.isArray(data.jobs)) {
-                allJobs = allJobs.concat(data.jobs.map((job: any) => ({
-                  id: `jooble-${job.id}`,
-                  url: job.link,
-                  title: job.title,
-                  company_name: job.company || 'Unknown',
-                  company_logo: '',
-                  category: query === 'designer' ? 'design' : (query === 'data' ? 'data' : (query === 'product manager' ? 'product' : 'software-dev')),
-                  tags: ['jooble', 'europe'],
-                  job_type: job.type || 'full_time',
-                  publication_date: parsePublicationDate(job.updated),
-                  candidate_required_location: job.location || 'Unknown',
-                  salary: job.salary || '',
-                  description: job.snippet || ''
-                })));
-              }
-            }
-          }));
-        } catch (e) {
-          console.warn("[Jooble] Feed temporarily unavailable, continuing.");
-        }
-      };
-
-      
-      const fetchJobicy = async () => {
-        try {
-          // Fetch EMEA remote jobs with proper headers and generous timeout
-          const response = await fetch('https://jobicy.com/api/v2/remote-jobs?geo=emea&count=50', {
-            signal: AbortSignal.timeout(10000),
-            headers: {
-              'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
-              'Accept': 'application/json, text/plain, */*'
-            }
-          });
-          if (response.ok) {
-            const text = await response.text();
-            let data: any;
-            try {
-              data = JSON.parse(text);
-            } catch (e) {
-              return;
-            }
-
-            if (data && data.jobs && Array.isArray(data.jobs)) {
-              allJobs = allJobs.concat(data.jobs.map((job: any) => ({
-                id: `jobicy-${job.id}`,
-                url: job.url,
-                title: job.jobTitle,
-                company_name: job.companyName || 'Unknown',
-                company_logo: job.companyLogo || '',
-                category: 'software-dev', // Default mapping
-                tags: job.jobIndustry || [],
-                job_type: job.jobType?.[0] || 'full_time',
-                publication_date: parsePublicationDate(job.pubDate || job.date || job.publication_date),
-                candidate_required_location: job.jobGeo || 'EMEA',
-                salary: '',
-                description: job.jobDescription || job.jobExcerpt || ''
-              })));
-            }
-          }
-        } catch (e) {
-          console.warn("[Jobicy] Feed unavailable, continuing gracefully.");
-        }
-      };
-
-      
-      const fetchAdzuna = async () => {
-        try {
-          const appId = process.env.ADZUNA_APP_ID || "bbb9bf36";
-          const appKey = process.env.ADZUNA_APP_KEY || "912639b735ecfa6e7699135fbc31a469";
-          const countries = ['gb', 'de', 'fr', 'nl', 'it', 'es', 'pl'];
-          
-          await Promise.allSettled(countries.map(async (country) => {
-            const response = await fetch(`https://api.adzuna.com/v1/api/jobs/${country}/search/1?app_id=${appId}&app_key=${appKey}&results_per_page=10&what=developer`, { signal: AbortSignal.timeout(5000) });
-            
-            if (response.ok) {
-              
-              const text = await response.text();
-              let data;
-              try {
-                data = JSON.parse(text);
-              } catch (e) {
-                console.log("Invalid JSON response:", text.substring(0, 100));
-                return;
-              }
-
-              if (data.results && Array.isArray(data.results)) {
-                allJobs = allJobs.concat(data.results.map((job: any) => ({
-                  id: `adzuna-${job.id}`,
-                  url: job.redirect_url,
-                  title: job.title,
-                  company_name: job.company?.display_name || 'Unknown',
-                  company_logo: '',
-                  category: 'software-dev',
-                  tags: ['adzuna', 'europe'],
-                  job_type: job.contract_type || 'full_time',
-                  publication_date: parsePublicationDate(job.created),
-                  candidate_required_location: job.location?.display_name || 'Europe',
-                  salary: job.salary_min ? `${job.salary_min} - ${job.salary_max}` : '',
-                  description: job.description || ''
-                })));
-              }
-            }
-          }));
-        } catch (e) {
-          console.warn("[Adzuna] Feed temporarily unavailable, continuing.");
-        }
-      };
-
-      
-      const fetchReed = async () => {
-        try {
-          // You must provide the reed API key via env var, defaults to empty to not break if missing
-          const reedKey = process.env.REED_API_KEY || "b391d941-0228-4cec-a21a-e6578ff43abe";
-
-          // Reed requires basic auth with API key as username and empty password
-          const authHeader = 'Basic ' + Buffer.from(reedKey + ':').toString('base64');
-          
-          const response = await fetch('https://www.reed.co.uk/api/1.0/search?keywords=developer&resultsToTake=50', {
-            signal: AbortSignal.timeout(8000), 
-            headers: {
-              'Authorization': authHeader
-            }
-          });
-          
-          if (response.ok) {
-            
-              const text = await response.text();
-              let data;
-              try {
-                data = JSON.parse(text);
-              } catch (e) {
-                return;
-              }
-
-            if (data.results && Array.isArray(data.results)) {
-              allJobs = allJobs.concat(data.results.map((job: any) => ({
-                id: `reed-${job.jobId}`,
-                url: job.jobUrl,
-                title: job.jobTitle,
-                company_name: job.employerName || 'Unknown',
-                company_logo: '',
-                category: 'software-dev',
-                tags: ['reed', 'uk'],
-                job_type: job.contractType === 'Permanent' ? 'full_time' : 'contract',
-                publication_date: parsePublicationDate(job.date),
-                candidate_required_location: job.locationName || 'United Kingdom',
-                salary: job.minimumSalary ? `£${job.minimumSalary} - £${job.maximumSalary}` : '',
-                description: job.jobDescription || ''
-              })));
-            }
-          }
-        } catch (e) {
-          console.warn("[Reed] Feed temporarily unavailable, continuing.");
-        }
-      };
-
-      const fetchHackerNews = async () => {
-        try {
-          const response = await fetch('https://hacker-news.firebaseio.com/v0/jobstories.json', { signal: AbortSignal.timeout(8000) });
-          if (response.ok) {
-            
-            const text = await response.text();
-            let ids;
-            try {
-              ids = JSON.parse(text);
-            } catch(e) { return; }
-
-            if (Array.isArray(ids)) {
-              const topIds = ids.slice(0, 30);
-              const items = await Promise.all(topIds.map(async (id) => {
-                const itemRes = await fetch(`https://hacker-news.firebaseio.com/v0/item/${id}.json`, { signal: AbortSignal.timeout(5000) });
-                
-                if (itemRes.ok) {
-                  const itemText = await itemRes.text();
-                  try {
-                    return JSON.parse(itemText);
-                  } catch(e) { return null; }
-                }
-
-                return null;
-              }));
-              
-              allJobs = allJobs.concat(items.filter(Boolean).map((item: any) => ({
-                id: `hn-${item.id}`,
-                url: item.url || `https://news.ycombinator.com/item?id=${item.id}`,
-                title: item.title,
-                company_name: item.by || 'Hacker News User',
-                company_logo: 'https://news.ycombinator.com/y18.svg',
-                category: 'software-dev',
-                tags: ['yc', 'startup'],
-                job_type: 'full_time',
-                publication_date: parsePublicationDate(item.time),
-                candidate_required_location: 'Unknown',
-                salary: '',
-                description: 'Visit Hacker News or the provided link for more details.'
-              })));
-            }
-          }
-        } catch (e) {
-          console.warn("[HN] Feed temporarily unavailable, continuing.");
-        }
-      };
-
-      const fetchSimplifyNewGrad = async () => {
-        try {
-          const endpoints = [
-            'https://raw.githubusercontent.com/SimplifyJobs/New-Grad-Positions/dev/.github/scripts/listings.json',
-            'https://raw.githubusercontent.com/SimplifyJobs/New-Grad-Positions/main/.github/scripts/listings.json'
-          ];
-          let rawData: any = null;
-          for (const ep of endpoints) {
-            try {
-              const res = await fetch(ep, { signal: AbortSignal.timeout(6000) });
-              if (res.ok) {
-                const text = await res.text();
-                const parsed = JSON.parse(text);
-                if (Array.isArray(parsed) && parsed.length > 0) {
-                  rawData = parsed;
-                  break;
-                }
-              }
-            } catch (e) {}
-          }
-
-          if (Array.isArray(rawData)) {
-            const activeListings = rawData.filter((item: any) => item.active !== false && item.title && item.company_name);
-            const mapped = activeListings.slice(0, 150).map((item: any) => {
-              let locStr = 'Remote';
-              if (Array.isArray(item.locations) && item.locations.length > 0) {
-                locStr = item.locations.join(', ');
-              } else if (typeof item.locations === 'string' && item.locations) {
-                locStr = item.locations;
-              } else if (item.location) {
-                locStr = item.location;
-              }
-
-              const tags: string[] = ['new-grad', 'early-career'];
-              if (item.sponsorship) {
-                tags.push(item.sponsorship.toLowerCase());
-              }
-              if (item.category) {
-                tags.push(item.category.toLowerCase());
-              }
-              if (locStr.toLowerCase().includes('remote')) {
-                tags.push('remote');
-              }
-
-              const titleLower = (item.title || '').toLowerCase();
-              let category = 'software-dev';
-              if (titleLower.includes('data') || titleLower.includes('analytics')) {
-                category = 'data scientist';
-              } else if (titleLower.includes('machine learning') || titleLower.includes('ml') || titleLower.includes('ai') || titleLower.includes('artificial intelligence') || titleLower.includes('deep learning')) {
-                category = 'machine learning';
-              } else if (titleLower.includes('design') || titleLower.includes('ui') || titleLower.includes('ux') || titleLower.includes('product designer')) {
-                category = 'ux ui designer';
-              } else if (titleLower.includes('product manager') || titleLower.includes('product management') || titleLower.includes('apm')) {
-                category = 'product manager';
-              } else if (titleLower.includes('security') || titleLower.includes('cyber')) {
-                category = 'security';
-              } else if (titleLower.includes('devops') || titleLower.includes('cloud') || titleLower.includes('infrastructure')) {
-                category = 'devops';
-              }
-
-              let domain = '';
-              try {
-                if (item.company_url) {
-                  domain = new URL(item.company_url.startsWith('http') ? item.company_url : `https://${item.company_url}`).hostname.replace(/^www\./, '');
-                } else if (item.url) {
-                  domain = new URL(item.url).hostname.replace(/^www\./, '');
-                }
-              } catch (e) {}
-
-              const logoUrl = domain ? `https://www.google.com/s2/favicons?domain=${domain}&sz=128` : '';
-
-              let pubDate = new Date().toISOString();
-              if (item.date_posted) {
-                if (typeof item.date_posted === 'number') {
-                  pubDate = new Date(item.date_posted > 10000000000 ? item.date_posted : item.date_posted * 1000).toISOString();
-                } else if (typeof item.date_posted === 'string') {
-                  const d = new Date(item.date_posted);
-                  if (!isNaN(d.getTime())) {
-                    pubDate = d.toISOString();
-                  }
-                }
-              }
-
-              const safeId = `simplify-${(item.company_name || '').replace(/[^a-zA-Z0-9]/g, '').toLowerCase()}-${(item.title || '').replace(/[^a-zA-Z0-9]/g, '').toLowerCase()}-${item.id || Math.random().toString(36).substring(2, 7)}`;
-
-              return {
-                id: safeId,
-                url: item.url || item.application_url || `https://github.com/SimplifyJobs/New-Grad-Positions`,
-                title: item.title,
-                company_name: item.company_name,
-                company_logo: logoUrl,
-                category: category,
-                tags: tags,
-                job_type: 'full_time',
-                publication_date: pubDate,
-                candidate_required_location: locStr,
-                salary: item.salary || '',
-                description: `${item.title} at ${item.company_name}. Category: ${item.category || 'Engineering / AI'}. ${item.sponsorship ? `Sponsorship: ${item.sponsorship}.` : ''} Location: ${locStr}.`
-              };
-            });
-
-            allJobs = allJobs.concat(mapped);
-          }
-        } catch (e) {
-          console.warn("[SimplifyJobs] Feed temporarily unavailable, continuing.");
-        }
-      };
-
-      const fetchTopCompanies = async () => {
-        try {
-          const companyJobs = await fetchAllTopCompanyJobs();
-          if (Array.isArray(companyJobs) && companyJobs.length > 0) {
-            allJobs = allJobs.concat(companyJobs);
-          }
-        } catch (e) {
-          console.warn("[TopCompanies ATS] Feed temporarily unavailable, continuing.");
-        }
-      };
-
-      const fetchAcademicFeeds = async () => {
-        try {
-          const appId = process.env.ADZUNA_APP_ID || "bbb9bf36";
-          const appKey = process.env.ADZUNA_APP_KEY || "912639b735ecfa6e7699135fbc31a469";
-          const liveAcad = await fetchAllLiveAcademicJobs(appId, appKey);
-          if (Array.isArray(liveAcad) && liveAcad.length > 0) {
-            allAcademicJobs = allAcademicJobs.concat(liveAcad);
-          }
-        } catch (e) {
-          console.warn("[Academic Feeds] Feed temporarily unavailable, continuing.");
-        }
-      };
-
-      const fetchArbetsformedlingen = async () => {
-        try {
-          const { industryJobs, academicJobs } = await fetchArbetsformedlingenJobs();
-          if (Array.isArray(industryJobs) && industryJobs.length > 0) {
-            allJobs = allJobs.concat(industryJobs);
-          }
-          if (Array.isArray(academicJobs) && academicJobs.length > 0) {
-            allAcademicJobs = allAcademicJobs.concat(academicJobs);
-          }
-        } catch (e) {
-          console.warn("[Arbetsförmedlingen] Feed temporarily unavailable, continuing.");
-        }
-      };
-
-      // Run all fetches in parallel
-      await Promise.allSettled([
-        fetchRemotive(),
-        fetchArbeitnow(),
-        fetchWeWorkRemotely(),
-        fetchHackerNews(),
-        fetchSimplifyNewGrad(),
-        fetchAdzuna(),
-        fetchJobicy(),
-        fetchJooble(),
-        fetchReed(),
-        fetchTopCompanies(),
-        fetchAcademicFeeds(),
-        fetchArbetsformedlingen()
-      ]);
-
-      // Sort industry jobs by newest first
-      allJobs.sort((a, b) => {
-        const timeA = new Date(a.publication_date).getTime() || 0;
-        const timeB = new Date(b.publication_date).getTime() || 0;
-        return timeB - timeA;
-      });
-      
-      // Deduplicate industry by ID and keep only verified single-position URLs
-      const seenIds = new Set();
-      const uniqueJobs = [];
-      
-      for (const job of allJobs) {
-        if (!job || !job.id || !isDirectJobPositionUrl(job.url)) continue;
-        if (!seenIds.has(job.id)) {
-          seenIds.add(job.id);
-          if (!job.parsed_location || job.parsed_location.continent === 'Other') {
-            try {
-              job.parsed_location = parseLocation(job.candidate_required_location);
-            } catch {
-              job.parsed_location = { continent: 'Other', country: 'Other', city: '' };
-            }
-          }
-          uniqueJobs.push(job);
-        }
-      }
-
-      // Sort academic jobs by newest first
-      allAcademicJobs.sort((a, b) => {
-        const timeA = new Date(a.publication_date).getTime() || 0;
-        const timeB = new Date(b.publication_date).getTime() || 0;
-        return timeB - timeA;
-      });
-
-      // Deduplicate academic by ID and keep only verified single-position URLs
-      const seenAcadIds = new Set();
-      const uniqueAcadJobs = [];
-
-      for (const job of allAcademicJobs) {
-        if (!job || !job.id || !isDirectJobPositionUrl(job.url)) continue;
-        if (!seenAcadIds.has(job.id)) {
-          seenAcadIds.add(job.id);
-          if (!job.parsed_location || job.parsed_location.continent === 'Other') {
-            try {
-              job.parsed_location = parseLocation(job.candidate_required_location);
-            } catch {
-              job.parsed_location = { continent: 'Other', country: 'Other', city: '' };
-            }
-          }
-          uniqueAcadJobs.push(job);
-        }
-      }
-      
-      // Update cache
-      if (uniqueJobs.length > 0) {
-        marketJobsCache = uniqueJobs;
-      }
-      if (uniqueAcadJobs.length > 0) {
-        academicJobsCache = uniqueAcadJobs;
-      }
-      marketJobsLastFetch = Date.now();
-      console.log(`[Market Jobs] Aggregated ${marketJobsCache.length} industry jobs and ${academicJobsCache.length} academic jobs (100% direct position URLs).`);
-    } catch (error: any) {
-      console.warn("[Market Jobs] Refresh error:", error);
-    } finally {
-      isFetchingJobs = false;
-      activeRefreshPromise = null;
+    recoveryAttempt = 0;
+    if (recoveryTimer) {
+      clearTimeout(recoveryTimer);
+      recoveryTimer = null;
     }
+
+    activeRefreshPromise = (async () => {
+      try {
+        const appId = process.env.ADZUNA_APP_ID || "bbb9bf36";
+        const appKey = process.env.ADZUNA_APP_KEY || "912639b735ecfa6e7699135fbc31a469";
+        const acadFetchers = getAcademicSourceFetchers(appId, appKey);
+        const indFetchers = getIndustrySourceTasks();
+        const missedSources: string[] = [];
+
+        const tasks: Array<() => Promise<void>> = [
+          ...acadFetchers.map((src) => async () => {
+            try {
+              const items = await src.fetch();
+              if (Array.isArray(items) && items.length > 0) {
+                academicBySource.set(src.key, items);
+                rebuildMarketCaches();
+              } else {
+                missedSources.push(src.key);
+              }
+            } catch {
+              missedSources.push(src.key);
+            }
+          }),
+          ...indFetchers.map((src) => async () => {
+            try {
+              const items = await src.run();
+              if (Array.isArray(items) && items.length > 0) {
+                if (src.target === 'industry') {
+                  industryBySource.set(src.key, items);
+                }
+                rebuildMarketCaches();
+              } else {
+                missedSources.push(src.key);
+              }
+            } catch {
+              missedSources.push(src.key);
+            }
+          }),
+        ];
+
+        // Controlled concurrency prevents Render container DNS/TLS starvation across 100+ external portals
+        await runWithConcurrency(tasks, 6);
+        rebuildMarketCaches();
+        marketJobsLastFetch = Date.now();
+        console.log(
+          `[Market Jobs] Aggregated ${marketJobsCache.length} industry jobs and ${academicJobsCache.length} academic jobs.` +
+          (missedSources.length > 0 ? ` Missed (${missedSources.length}): ${missedSources.join(', ')}` : ' All sources active.')
+        );
+
+        // Automatically recover any temporarily missed sources (excluding WWR which frequently blocks datacenter IPs)
+        const recoverable = missedSources.filter((k) => k !== 'ind-wwr');
+        if (recoverable.length > 0) {
+          scheduleMissingSourceRecovery(recoverable);
+        }
+      } catch (error: any) {
+        console.warn("[Market Jobs] Refresh error:", error);
+      } finally {
+        isFetchingJobs = false;
+        activeRefreshPromise = null;
+      }
     })();
     return activeRefreshPromise;
   };
@@ -2808,28 +2773,31 @@ ${cvText ? `Candidate Existing CV Text:\n${cvText.substring(0, 10000)}` : ''}
       const now = Date.now();
       const system = req.query.system as string;
 
-      // On cold boot before first refresh finishes, start if needed and wait up to 10s so client receives live direct-URL jobs
+      // On cold boot before first refresh finishes, start if needed and wait up to 18s so client receives complete live jobs
       if (marketJobsLastFetch === 0) {
         const pending = activeRefreshPromise || refreshMarketJobsCache();
         await Promise.race([
           pending,
-          new Promise((resolve) => setTimeout(resolve, 10000))
+          new Promise((resolve) => setTimeout(resolve, 18000))
         ]);
       } else if (now - marketJobsLastFetch > CACHE_TTL && !isFetchingJobs) {
         refreshMarketJobsCache().catch(err => console.warn("[Market Jobs] Background refresh error:", err));
       }
 
+      const refreshing = isFetchingJobs || Boolean(recoveryTimer);
+
       if (system === 'academic') {
-        return res.json({ jobs: academicJobsCache, academicJobs: academicJobsCache, total: academicJobsCache.length });
+        return res.json({ jobs: academicJobsCache, academicJobs: academicJobsCache, total: academicJobsCache.length, refreshing });
       }
       if (system === 'industry') {
-        return res.json({ jobs: marketJobsCache, academicJobs: academicJobsCache, total: marketJobsCache.length });
+        return res.json({ jobs: marketJobsCache, academicJobs: academicJobsCache, total: marketJobsCache.length, refreshing });
       }
 
       return res.json({
         jobs: marketJobsCache,
         academicJobs: academicJobsCache,
-        total: marketJobsCache.length + academicJobsCache.length
+        total: marketJobsCache.length + academicJobsCache.length,
+        refreshing,
       });
     } catch (error: any) {
       res.status(500).json({ error: error.message || "Failed to fetch market jobs" });
