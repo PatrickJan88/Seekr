@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import { Loader2, ExternalLink, MapPin, Briefcase, Clock, Building2, Plus, Sparkles, X, GraduationCap, History, Share2, Check, Copy, Link2, MoreVertical } from 'lucide-react';
 import { toast } from 'sonner';
 import locationsData from '../data/locations.json';
@@ -100,6 +101,121 @@ interface GlobalMarketProps {
   initialSharedTarget?: SharedMarketRoute | null;
   onClearSharedTarget?: () => void;
   requestedTab?: { tab: 'market' | 'for-you'; seq: number } | null;
+}
+
+function JobCardNameWithTooltip({
+  title,
+  companyName,
+  href,
+  onClick,
+  locationText,
+}: {
+  title: string;
+  companyName: string;
+  href: string;
+  onClick?: () => void;
+  locationText?: string;
+}) {
+  const triggerRef = useRef<HTMLAnchorElement>(null);
+  const [tooltipPos, setTooltipPos] = useState<{
+    left: number;
+    top?: number;
+    bottom?: number;
+    placeBelow: boolean;
+    arrowOffsetLeft: number;
+  } | null>(null);
+
+  const showTooltip = () => {
+    const el = triggerRef.current;
+    if (!el || typeof window === 'undefined') return;
+    const rect = el.getBoundingClientRect();
+    const maxTooltipWidth = 320;
+    const padding = 12;
+    const clampedLeft = Math.max(
+      padding,
+      Math.min(rect.left, window.innerWidth - maxTooltipWidth - padding)
+    );
+    const placeBelow = rect.top < 120;
+    const arrowOffsetLeft = Math.max(
+      14,
+      Math.min(rect.left + Math.min(rect.width, 120) / 2 - clampedLeft, maxTooltipWidth - 20)
+    );
+    setTooltipPos({
+      left: clampedLeft,
+      ...(placeBelow
+        ? { top: rect.bottom + 8 }
+        : { bottom: window.innerHeight - rect.top + 8 }),
+      placeBelow,
+      arrowOffsetLeft,
+    });
+  };
+
+  const hideTooltip = () => setTooltipPos(null);
+
+  useEffect(() => {
+    if (!tooltipPos) return;
+    const handleScrollOrResize = () => setTooltipPos(null);
+    window.addEventListener('scroll', handleScrollOrResize, true);
+    window.addEventListener('resize', handleScrollOrResize);
+    return () => {
+      window.removeEventListener('scroll', handleScrollOrResize, true);
+      window.removeEventListener('resize', handleScrollOrResize);
+    };
+  }, [tooltipPos]);
+
+  return (
+    <div className="min-w-0 flex-1 relative z-20">
+      <a
+        ref={triggerRef}
+        href={href}
+        target="_blank"
+        rel="noopener noreferrer"
+        onClick={onClick}
+        onMouseEnter={showTooltip}
+        onMouseLeave={hideTooltip}
+        onFocus={showTooltip}
+        onBlur={hideTooltip}
+        className="block min-w-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0068f9] rounded-md"
+      >
+        <h3 className="font-bold text-[#121722] text-[15px] truncate group-hover:text-[#0068f9] transition-colors">
+          {title}
+        </h3>
+        <p className="text-sm text-[#777c86] font-medium truncate">
+          {companyName}
+        </p>
+      </a>
+
+      {tooltipPos && typeof document !== 'undefined' && createPortal(
+        <div
+          role="tooltip"
+          style={{
+            left: `${tooltipPos.left}px`,
+            ...(tooltipPos.placeBelow
+              ? { top: `${tooltipPos.top}px` }
+              : { bottom: `${tooltipPos.bottom}px` }),
+          }}
+          className="fixed z-[150] max-w-[320px] w-max pointer-events-none px-3 py-2 bg-[#121722] text-white rounded-lg shadow-xl border border-zinc-700/50 animate-in fade-in duration-100"
+        >
+          <p className="text-xs font-semibold leading-snug text-white break-words">
+            {title}
+          </p>
+          <p className="text-[11px] font-medium text-zinc-300 leading-snug mt-0.5 break-words">
+            {companyName}
+            {locationText ? ` · ${locationText}` : ''}
+          </p>
+          <div
+            style={{ left: `${tooltipPos.arrowOffsetLeft}px` }}
+            className={
+              tooltipPos.placeBelow
+                ? 'absolute bottom-full -mb-[1px] border-4 border-transparent border-b-[#121722]'
+                : 'absolute top-full -mt-[1px] border-4 border-transparent border-t-[#121722]'
+            }
+          />
+        </div>,
+        document.body
+      )}
+    </div>
+  );
 }
 
 
@@ -1553,10 +1669,22 @@ export function GlobalMarket({
                                 <Building2 size={20} />
                               </div>
                             )}
-                            <div className="min-w-0 flex-1">
-                              <h3 className="font-bold text-[#121722] text-[15px] truncate group-hover:text-[#0068f9] transition-colors">{job.title}</h3>
-                              <p className="text-sm text-[#777c86] font-medium truncate">{job.company_name}</p>
-                            </div>
+                            <JobCardNameWithTooltip
+                              title={job.title}
+                              companyName={job.company_name}
+                              href={job.url}
+                              locationText={
+                                job.candidate_required_location ||
+                                (job.parsed_location?.city
+                                  ? `${job.parsed_location.city}, ${job.parsed_location.country}`
+                                  : job.parsed_location?.country || '')
+                              }
+                              onClick={() => {
+                                if (trackingSystem === 'academic' && searchTerm.trim()) {
+                                  recordAcademicSearch(searchTerm, 1);
+                                }
+                              }}
+                            />
                           </div>
 
                           <div className="shrink-0 z-20 flex items-center gap-1.5">
@@ -1826,10 +1954,22 @@ export function GlobalMarket({
                         <Building2 size={20} />
                       </div>
                     )}
-                    <div className="min-w-0 flex-1">
-                      <h3 className="font-bold text-[#121722] text-[15px] truncate group-hover:text-[#0068f9] transition-colors">{job.title}</h3>
-                      <p className="text-sm text-[#777c86] font-medium truncate">{job.company_name}</p>
-                    </div>
+                    <JobCardNameWithTooltip
+                      title={job.title}
+                      companyName={job.company_name}
+                      href={job.url}
+                      locationText={
+                        job.candidate_required_location ||
+                        (job.parsed_location?.city
+                          ? `${job.parsed_location.city}, ${job.parsed_location.country}`
+                          : job.parsed_location?.country || '')
+                      }
+                      onClick={() => {
+                        if (trackingSystem === 'academic' && searchTerm.trim()) {
+                          recordAcademicSearch(searchTerm, 1);
+                        }
+                      }}
+                    />
                   </div>
                   <div className="shrink-0 z-20 flex items-center gap-1.5">
                     {hasUploadedCv && isMatchedUpActive && matchScore && (
