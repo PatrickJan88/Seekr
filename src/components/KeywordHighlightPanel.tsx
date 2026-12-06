@@ -46,9 +46,9 @@ export function KeywordHighlightPanel({
   };
 
   return (
-    <div className={`bg-white border border-[#efefef] rounded-xl p-5 sm:p-6 shadow-2xs space-y-4 ${className}`}>
+    <div className={`bg-white border border-[#efefef] rounded-xl p-5 sm:p-6 shadow-2xs flex flex-col gap-4 ${className}`}>
       {/* Header & Match Score Summary */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#efefef] pb-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#efefef] pb-4 shrink-0">
         <div className="flex items-center gap-2">
           <div className="w-7 h-7 rounded-full bg-[#e8f1ff] text-[#0068f9] flex items-center justify-center">
             <Tag size={16} />
@@ -69,7 +69,7 @@ export function KeywordHighlightPanel({
       </div>
 
       {/* Category Filter Buttons */}
-      <div className="flex flex-wrap items-center gap-1.5 max-w-full">
+      <div className="flex flex-wrap items-center gap-1.5 max-w-full shrink-0">
         {CATEGORIES.map(cat => (
           <button
             key={cat}
@@ -87,11 +87,11 @@ export function KeywordHighlightPanel({
       </div>
 
       {/* Grid of Matched and Missing Keywords */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 flex-1 items-stretch">
         
         {/* Matched Keywords Box */}
-        <div className="bg-[#faf9f7] border border-[#0068f9]/20 rounded-xl p-4.5 space-y-3">
-          <div className="flex items-center gap-2">
+        <div className="bg-[#faf9f7] border border-[#0068f9]/20 rounded-xl p-4.5 flex flex-col gap-3 h-full">
+          <div className="flex items-center gap-2 shrink-0">
             <CheckCircle2 size={16} className="text-[#0068f9] shrink-0" />
             <h5 className="text-xs font-bold text-[#121722]">
               Matched in Resume ({filteredMatched.length})
@@ -101,7 +101,7 @@ export function KeywordHighlightPanel({
           {filteredMatched.length === 0 ? (
             <p className="text-xs text-[#777c86] italic py-2">No matched keywords found with current filter.</p>
           ) : (
-            <div className="flex flex-wrap gap-2 pt-1">
+            <div className="flex flex-wrap content-start gap-2 pt-1">
               {filteredMatched.map((kw, idx) => (
                 <div
                   key={idx}
@@ -111,9 +111,6 @@ export function KeywordHighlightPanel({
                 >
                   <span className="w-1.5 h-1.5 rounded-full bg-[#0068f9] shrink-0"></span>
                   <span className="font-semibold text-xs">{kw.keyword}</span>
-                  <span className="text-[10px] text-[#777c86] bg-[#f4f4f4] px-1.5 py-0.2 rounded-[4px] font-medium">
-                    {kw.category}
-                  </span>
                   <Copy size={11} className="text-[#a5a5a5] opacity-0 group-hover:opacity-100 transition-opacity ml-0.5" />
                 </div>
               ))}
@@ -122,8 +119,8 @@ export function KeywordHighlightPanel({
         </div>
 
         {/* Missing Keywords Box */}
-        <div className="bg-[#faf9f7] border border-red-200/70 rounded-xl p-4.5 space-y-3">
-          <div className="flex items-center gap-2">
+        <div className="bg-[#faf9f7] border border-red-200/70 rounded-xl p-4.5 flex flex-col gap-3 h-full">
+          <div className="flex items-center gap-2 shrink-0">
             <AlertTriangle size={16} className="text-red-500 shrink-0" />
             <h5 className="text-xs font-bold text-[#121722]">
               Missing Keywords ({filteredMissing.length})
@@ -139,15 +136,12 @@ export function KeywordHighlightPanel({
                   key={idx}
                   className="p-2.5 bg-white border border-red-100 rounded-lg text-xs flex flex-col gap-1 hover:border-red-300 transition-all"
                 >
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
                       <span className="w-1.5 h-1.5 rounded-full bg-red-400 shrink-0"></span>
                       <span className="font-bold text-xs text-[#121722]">{kw.keyword}</span>
-                      <span className="text-[10px] text-[#777c86] bg-[#f4f4f4] px-1.5 py-0.2 rounded-[4px] font-medium">
-                        {kw.category}
-                      </span>
                     </div>
-                    <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-[4px] ${
+                    <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-[4px] shrink-0 ${
                       kw.importance === 'Critical'
                         ? 'bg-red-50 text-red-700 border border-red-200/60'
                         : 'bg-[#f4f4f4] text-[#555] border border-[#e5e5e5]'

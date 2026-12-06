@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
-import { Check, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Check } from 'lucide-react';
 import {
   Stepper,
   StepperIndicator,
@@ -81,6 +81,7 @@ function serializeComparablePrefs(prefs: MarketPreferences): string {
   return JSON.stringify({
     targetRoles: roles,
     newGradOnly: Boolean(prefs.newGradOnly),
+    visaSponsorship: Boolean(prefs.visaSponsorship),
     customFocusNote: (prefs.customFocusNote || '').trim(),
     continent: prefs.continent || '',
     country: prefs.country || '',
@@ -118,6 +119,7 @@ function normalizeInitialDraft(prefs: MarketPreferences): MarketPreferences {
   return {
     ...prefs,
     enabled: true,
+    visaSponsorship: Boolean(prefs.visaSponsorship),
     targetRoles: roles,
     targetRole: roles[0] || '',
     locations,
@@ -143,7 +145,7 @@ export function MarketPreferencesModal({
   const isPreviouslySaved = initialPreferences.updatedAt > 0;
   const [draft, setDraft] = useState<MarketPreferences>(() => normalizeInitialDraft(initialPreferences));
   const [step, setStep] = useState<MarketPreferenceStep>(initialStep);
-  const [roleSelected, setRoleSelected] = useState<boolean>(isPreviouslySaved);
+  const [roleSelected, setRoleSelected] = useState<boolean>(true);
   const [locationSelected, setLocationSelected] = useState<boolean>(isPreviouslySaved);
   const [dateSelected, setDateSelected] = useState<boolean>(isPreviouslySaved);
   const [cadenceSelected, setCadenceSelected] = useState<boolean>(isPreviouslySaved);
@@ -157,7 +159,7 @@ export function MarketPreferencesModal({
     const savedBefore = initialPreferences.updatedAt > 0;
     setDraft(normalizeInitialDraft(initialPreferences));
     setStep(initialStep);
-    setRoleSelected(savedBefore);
+    setRoleSelected(true);
     setLocationSelected(savedBefore);
     setDateSelected(savedBefore);
     setCadenceSelected(savedBefore);
@@ -187,10 +189,8 @@ export function MarketPreferencesModal({
   const allConditionsSelected =
     roleSelected && locationSelected && dateSelected && scheduleSelected;
 
-  // Save remains inactive if user has not selected/adjusted settings, and requires all conditions on fresh setup
-  const canSave = isPreviouslySaved && !didReset
-    ? allConditionsSelected && hasAnyAdjustment
-    : allConditionsSelected;
+  const canDone = allConditionsSelected;
+  const shouldPersistOnDone = !(isPreviouslySaved && !didReset && !hasAnyAdjustment);
 
   const selectedRoleLabels: string[] = [];
   for (const roleVal of draft.targetRoles) {
@@ -301,7 +301,7 @@ export function MarketPreferencesModal({
       reviewDays: [],
       reviewTime: '',
     });
-    setRoleSelected(false);
+    setRoleSelected(true);
     setLocationSelected(false);
     setDateSelected(false);
     setCadenceSelected(false);
@@ -311,8 +311,12 @@ export function MarketPreferencesModal({
     setStep(1);
   };
 
-  const handleSaveAndSubmit = () => {
-    if (!canSave) return;
+  const handleDoneClick = () => {
+    if (!canDone) return;
+    if (!shouldPersistOnDone) {
+      onClose();
+      return;
+    }
     onSave(
       {
         ...draft,
@@ -407,29 +411,9 @@ export function MarketPreferencesModal({
         {/* Fixed-Height Streamlined Single-Parameter Body */}
         <div className="p-5 sm:p-6 overflow-y-auto custom-scrollbar flex-1 flex flex-col justify-start">
           <div className="space-y-3 animate-in fade-in duration-150">
-            {/* Option Page Header with Left/Right Icon-Only Step Navigation */}
-            <div className="flex items-center justify-between gap-2">
+            {/* Option Page Header */}
+            <div>
               <h4 className="text-sm font-bold text-[#121722]">{stepTitle}</h4>
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  aria-label="Previous step"
-                  disabled={step === 1}
-                  onClick={() => setStep((prev) => (prev > 1 ? ((prev - 1) as MarketPreferenceStep) : 1))}
-                  className="w-8 h-8 rounded-lg border border-[#efefef] bg-[#faf9f7] hover:bg-white text-[#121722] flex items-center justify-center transition-colors cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed disabled:hover:bg-[#faf9f7]"
-                >
-                  <ChevronLeft size={15} />
-                </button>
-                <button
-                  type="button"
-                  aria-label="Next step"
-                  disabled={step === 5}
-                  onClick={() => setStep((prev) => (prev < 5 ? ((prev + 1) as MarketPreferenceStep) : 5))}
-                  className="w-8 h-8 rounded-lg border border-[#efefef] bg-[#faf9f7] hover:bg-white text-[#121722] flex items-center justify-center transition-colors cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed disabled:hover:bg-[#faf9f7]"
-                >
-                  <ChevronRight size={15} />
-                </button>
-              </div>
             </div>
 
             {step === 1 ? (
@@ -482,6 +466,31 @@ export function MarketPreferencesModal({
                   maxLength={120}
                   className="w-full h-[38px] px-3.5 rounded-lg border border-[#efefef] bg-[#faf9f7] text-[13px] text-[#121722] placeholder:text-[#a5a5a5] focus:outline-none focus:border-[#0068f9] focus:bg-white transition-colors"
                 />
+                <div className="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-lg bg-[#faf9f7] border border-[#efefef]">
+                  <span className="text-xs font-medium text-[#121722]">Visa Sponsorship</span>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={draft.visaSponsorship}
+                    aria-label="Visa Sponsorship"
+                    onClick={() => {
+                      setRoleSelected(true);
+                      setDraft((prev) => ({
+                        ...prev,
+                        visaSponsorship: !prev.visaSponsorship,
+                      }));
+                    }}
+                    className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
+                      draft.visaSponsorship ? 'bg-[#0068f9]' : 'bg-[#d9dce3]'
+                    }`}
+                  >
+                    <span
+                      className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow-xs transition-transform ${
+                        draft.visaSponsorship ? 'translate-x-4.5' : 'translate-x-1'
+                      }`}
+                    />
+                  </button>
+                </div>
               </div>
             ) : step === 2 ? (
               <div className="space-y-3">
@@ -675,21 +684,34 @@ export function MarketPreferencesModal({
           </button>
 
           <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="h-9 px-3.5 rounded-lg border border-[#efefef] bg-white hover:bg-[#faf9f7] text-xs font-semibold text-[#121722] transition-colors cursor-pointer"
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              disabled={!canSave}
-              onClick={handleSaveAndSubmit}
-              className="h-9 px-4 rounded-lg bg-[#0068f9] hover:bg-[#024bb1] text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer disabled:bg-[#0068f9]/40 disabled:hover:bg-[#0068f9]/40 disabled:cursor-not-allowed disabled:shadow-none"
-            >
-              Save
-            </button>
+            {step > 1 && (
+              <button
+                type="button"
+                onClick={() => setStep((prev) => (prev > 1 ? ((prev - 1) as MarketPreferenceStep) : 1))}
+                className="h-9 px-3.5 rounded-lg border border-[#efefef] bg-white hover:bg-[#faf9f7] text-xs font-semibold text-[#121722] transition-colors cursor-pointer"
+              >
+                Back
+              </button>
+            )}
+
+            {step < 5 ? (
+              <button
+                type="button"
+                onClick={() => setStep((prev) => (prev < 5 ? ((prev + 1) as MarketPreferenceStep) : 5))}
+                className="h-9 px-4 rounded-lg bg-[#0068f9] hover:bg-[#024bb1] text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer"
+              >
+                Next
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={!canDone}
+                onClick={handleDoneClick}
+                className="h-9 px-4 rounded-lg bg-[#0068f9] hover:bg-[#024bb1] text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer disabled:bg-[#0068f9]/40 disabled:hover:bg-[#0068f9]/40 disabled:cursor-not-allowed disabled:shadow-none"
+              >
+                Done
+              </button>
+            )}
           </div>
         </div>
       </div>

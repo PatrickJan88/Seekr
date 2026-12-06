@@ -47,7 +47,7 @@ export function DateFilterMenu({
           className={cn(
             "flex items-center rounded-lg shadow-2xs transition-colors h-[38px] w-full max-w-full min-w-0 cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#0068f9]",
             compactToolbar
-              ? "gap-2 @[600px]:gap-1.5 @[860px]:gap-2 px-3.5 @[600px]:px-2.5 @[860px]:px-3.5 @[1040px]:px-4 text-[13px] @[600px]:text-[12px] @[860px]:text-[13px] @[600px]:max-w-[122px] @[720px]:max-w-[148px] @[860px]:max-w-[168px] @[1040px]:max-w-[185px]"
+              ? "gap-2 @[680px]:gap-1.5 @[860px]:gap-2 px-3.5 @[680px]:px-2.5 @[860px]:px-3 @[1020px]:px-3.5 text-[13px] @[680px]:text-[12px] @[860px]:text-[13px] @[680px]:max-w-[112px] @[860px]:max-w-[136px] @[1020px]:max-w-[160px] @[1180px]:max-w-[180px]"
               : "gap-2 px-4 text-[13px] sm:w-auto sm:max-w-[160px] xl:max-w-[180px]",
             isActive
               ? "bg-[#e8f1ff] text-[#0068f9] border border-[#0068f9]/30"

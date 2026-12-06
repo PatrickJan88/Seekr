@@ -826,6 +826,36 @@ export function GlobalMarket({
         if (!isNewGrad) return false;
       }
 
+      if (prefs.visaSponsorship) {
+        const tagsLower = (job.tags || []).map((t) => t.toLowerCase());
+        if (
+          tagsLower.some(
+            (t) =>
+              t.includes('does not offer sponsorship') ||
+              t.includes('no sponsorship') ||
+              t.includes('citizen')
+          )
+        ) {
+          return false;
+        }
+        const combinedText = `${job.title || ''} ${job.candidate_required_location || ''} ${stripHtml(job.description, 8000)}`;
+        const requiresCitizenshipOrLocalPassport =
+          /\b(eu\/eea\s+(?:citizenship|passport|national)|eu\s+citizenship\s+required|eea\s+citizenship\s+required|citizenship\s+(?:is\s+)?required|(?:us|u\.s\.|eu|eea|uk|british|swiss|german|french|dutch|canadian|australian|local)\s+citizens?\s+only|must\s+be\s+a[n]?\s+(?:us|u\.s\.|eu|eea|uk|british|swiss|german|french|dutch|canadian|australian)\s+citizen|hold\s+(?:an?\s+)?(?:eu\/eea|eu|local)\s+passport|active\s+(?:top\s+secret|secret|security)\s+clearance\s+required)\b/i.test(
+            combinedText
+          );
+        const requiresExistingWorkAuth =
+          /\b(must\s+already\s+(?:be\s+authorized|have\s+(?:the\s+)?right|have\s+permission)\s+to\s+work|must\s+be\s+(?:legally\s+)?authorized\s+to\s+work\b[^.]{0,60}\bwithout\s+(?:visa\s+)?sponsorship|must\s+have\s+(?:existing|valid)\s+(?:work\s+authorization|right\s+to\s+work|work\s+permit)|unrestricted\s+right\s+to\s+work|already\s+(?:hold|possess)\s+(?:valid\s+)?(?:work\s+authorization|a\s+work\s+permit))\b/i.test(
+            combinedText
+          );
+        const rulesOutSponsorship =
+          /\b(does\s+not\s+(?:offer|provide)\s+(?:visa\s+)?sponsorship|no\s+(?:visa\s+)?sponsorship(?:\s+(?:available|offered|provided|is\s+available))?|visa\s+sponsorship\s+(?:is\s+)?not\s+(?:available|offered|provided)|unable\s+to\s+sponsor|cannot\s+sponsor|will\s+not\s+sponsor|not\s+(?:able|eligible)\s+to\s+sponsor|no\s+work[- ]?permit\s+(?:support|sponsorship)|cannot\s+provide\s+(?:a\s+)?work\s+permit)\b/i.test(
+            combinedText
+          );
+        if (requiresCitizenshipOrLocalPassport || requiresExistingWorkAuth || rulesOutSponsorship) {
+          return false;
+        }
+      }
+
       return true;
     });
 
@@ -834,6 +864,14 @@ export function GlobalMarket({
       let boost = 0;
       for (const kw of focusKeywords) {
         if (haystack.includes(kw)) boost += 25;
+      }
+      if (prefs.visaSponsorship) {
+        const offersSponsorship =
+          Boolean(job.tags && job.tags.some((t) => t.toLowerCase().includes('offers sponsorship'))) ||
+          /\b(visa\s+sponsorship\s+(?:is\s+)?(?:available|offered|provided)|offers?\s+visa\s+sponsorship|work[- ]?permit\s+support)\b/i.test(
+            haystack
+          );
+        if (offersSponsorship) boost += 18;
       }
       if (effectiveProfile) {
         boost += scoreJobMatch(job, effectiveProfile).totalScore;
@@ -890,6 +928,7 @@ export function GlobalMarket({
           preferences: {
             targetRoleLabel: describeTargetRolePreference(prefs, trackingSystem),
             newGradOnly: trackingSystem === 'industry' ? prefs.newGradOnly : false,
+            visaSponsorship: Boolean(prefs.visaSponsorship),
             customFocusNote: prefs.customFocusNote,
             locationLabel: formatLocationPreference(prefs),
             datePostedLabel: formatDatePreference(prefs.datePosted),
@@ -906,7 +945,7 @@ export function GlobalMarket({
             salary: job.salary || '',
             job_type: job.job_type || '',
             tags: job.tags || [],
-            descriptionSnippet: stripHtml(job.description, 650),
+            descriptionSnippet: stripHtml(job.description, 1500),
           })),
         }),
       });
@@ -1165,260 +1204,258 @@ export function GlobalMarket({
 
   return (
     <div className="relative w-full flex-1 flex flex-col min-h-0">
-      <div className="bg-white px-4 pt-4 pb-2.5 sm:px-6 sm:pt-6 sm:pb-3 rounded-2xl border border-[#efefef] shadow-2xs w-full flex-1 min-h-0 flex flex-col relative overflow-hidden">
-        <div className="pb-4 sm:pb-6 border-b border-[#efefef] shrink-0 @container">
-        
-        <div className="flex flex-wrap @[600px]:flex-nowrap items-center gap-2 @[600px]:gap-1.5 @[860px]:gap-2.5 @[1040px]:gap-3 w-full min-w-0">
-          {/* All Locations - auto-reduces width to fit */}
-          <div className="min-w-[130px] flex-1 @[600px]:min-w-0 @[600px]:flex-initial @[600px]:shrink z-50">
-            <NestedLocationMenu
-              locationTree={locationTree}
-              continentFilter={continentFilter}
-              countryFilter={countryFilter}
-              cityFilter={cityFilter}
-              onSelectContinent={setContinentFilter}
-              onSelectCountry={setCountryFilter}
-              onSelectCity={setCityFilter}
-              compactToolbar
+      <div className="bg-white p-4 sm:p-6 rounded-2xl border border-[#efefef] shadow-2xs w-full flex-1 min-h-0 flex flex-col relative overflow-hidden gap-4">
+        <div className="shrink-0 @container">
+          <div className="flex flex-wrap @[680px]:flex-nowrap items-center justify-between gap-2.5 @[680px]:gap-2 @[960px]:gap-3 w-full min-w-0">
+            <SlidingTabs<'market' | 'for-you'>
+              value={activeMarketTab}
+              onChange={(tab) => setActiveMarketTab(tab)}
+              useTabRoles
+              ariaLabel="Job Market views"
+              className="shrink-0"
+              tabClassName="px-3 @[860px]:px-4"
+              items={[
+                { id: 'market', label: 'Job Market' },
+                {
+                  id: 'for-you',
+                  label: 'Jobs for You',
+                  badge:
+                    marketPrefs.enabled && tailoredJobCards.length > 0 ? (
+                      <span className="text-[11px] font-semibold px-1.5 py-0.5 rounded-[4px] bg-[#e8f1ff] text-[#0068f9] leading-none">
+                        {tailoredJobCards.length}
+                      </span>
+                    ) : undefined,
+                },
+              ]}
             />
-          </div>
 
-          {/* All Roles (includes New Grad for Industry Seekr) */}
-          <div className="min-w-[130px] flex-1 @[600px]:min-w-0 @[600px]:flex-initial @[600px]:shrink z-50">
-            <NestedRoleMenu
-              roleCategories={getRoleCategories(trackingSystem)}
-              typeFilter={typeFilter}
-              onSelectType={setTypeFilter}
-              showNewGradOption={trackingSystem === 'industry'}
-              newGradFilter={newGradFilter}
-              onToggleNewGrad={() => setNewGradFilter(prev => !prev)}
-              onClearNewGrad={() => setNewGradFilter(false)}
-              compactToolbar
-            />
-          </div>
-
-          {/* Date Posted - auto-reduces width to fit */}
-          <div className="min-w-[130px] flex-1 @[600px]:min-w-0 @[600px]:flex-initial @[600px]:shrink z-50">
-            <DateFilterMenu
-              dateFilter={dateFilter}
-              onSelectDate={setDateFilter}
-              compactToolbar
-            />
-          </div>
-
-          {/* Expandable Search Box - fluid width that auto-reduces on medium screens and expands on wider screens */}
-          <div
-            className="flex items-center w-full @[600px]:w-auto @[600px]:flex-1 @[600px]:min-w-[84px] @[600px]:max-w-[320px] @[600px]:ml-auto shrink-0 @[600px]:shrink"
-            ref={searchContainerRef}
-          >
-            <ExpandableSearchInput
-              fluid
-              value={searchTerm}
-              onChange={(val) => {
-                setSearchTerm(val);
-                if (trackingSystem === 'academic') {
-                  setShowSearchHistory(true);
-                }
-              }}
-              placeholder={trackingSystem === 'academic' ? 'Search university' : 'Search market'}
-              onFocus={() => {
-                if (trackingSystem === 'academic') {
-                  setShowSearchHistory(true);
-                }
-              }}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && trackingSystem === 'academic' && searchTerm.trim()) {
-                  recordAcademicSearch(searchTerm, 1);
-                  setShowSearchHistory(false);
-                }
-              }}
-              onCollapse={() => {
-                if (trackingSystem === 'academic' && searchTerm.trim().length >= 2) {
-                  recordAcademicSearch(searchTerm);
-                }
-                setShowSearchHistory(false);
-              }}
-              onClear={() => {
-                if (trackingSystem === 'academic') {
-                  setShowSearchHistory(true);
-                }
-              }}
-            >
-              {/* Search History Dropdown — rendered strictly when saved history matches exist */}
-              {showSearchHistory && trackingSystem === 'academic' && filteredSearchHistory.length > 0 && (
-                <div className="absolute right-0 top-full mt-1.5 w-[max(100%,280px)] max-w-[calc(100vw-32px)] bg-white border border-[#efefef] rounded-2xl shadow-xl z-[100] overflow-hidden animate-in fade-in-80 zoom-in-95">
-                  <div className="flex items-center justify-between px-3 py-2 border-b border-[#f0f0f0] bg-slate-50/70">
-                    <span className="text-xs font-semibold text-[#777c86] inline-flex items-center gap-1.5">
-                      <History size={12} className="text-[#777c86]" />
-                      <span>Search History</span>
-                    </span>
-                    <button
-                      type="button"
-                      onMouseDown={(e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                      }}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        clearAcademicSearchHistory();
-                      }}
-                      className="text-[11px] font-medium text-[#777c86] hover:text-rose-600 transition-colors cursor-pointer"
-                    >
-                      Clear
-                    </button>
-                  </div>
-
-                  <div className="max-h-[220px] overflow-y-auto p-1.5 flex flex-col gap-0.5 custom-scrollbar">
-                    {filteredSearchHistory.map((term) => (
-                      <div
-                        key={term}
-                        className="w-full flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-[10px] hover:bg-[#faf9f7] transition-colors group"
-                      >
-                        <button
-                          type="button"
-                          onMouseDown={(e) => {
-                            e.preventDefault();
-                            setSearchTerm(term);
-                            recordAcademicSearch(term, 1);
-                            setShowSearchHistory(false);
-                          }}
-                          className="flex-1 min-w-0 flex items-center gap-2 text-left text-[13px] cursor-pointer"
-                        >
-                          <Clock size={13} className="text-[#a5a5a5] group-hover:text-[#0068f9] shrink-0 transition-colors" />
-                          <span className="text-[#121722] font-medium truncate group-hover:text-[#0068f9] transition-colors">
-                            {term}
-                          </span>
-                        </button>
-                        <button
-                          type="button"
-                          aria-label={`Remove ${term} from search history`}
-                          onMouseDown={(e) => {
-                            e.preventDefault();
-                            e.stopPropagation();
-                          }}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            removeAcademicSearchItem(term);
-                          }}
-                          className="p-1 rounded-[6px] text-[#a5a5a5] hover:text-rose-600 hover:bg-rose-50 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-all cursor-pointer shrink-0"
-                        >
-                          <X size={12} />
-                        </button>
-                      </div>
-                    ))}
-                  </div>
+            {activeMarketTab === 'market' ? (
+              <div className="flex flex-wrap @[680px]:flex-nowrap items-center gap-2 @[680px]:gap-1.5 @[960px]:gap-2 @[1120px]:gap-2.5 w-full @[680px]:w-auto @[680px]:flex-1 @[680px]:justify-end min-w-0">
+                {/* All Locations - auto-reduces width to fit */}
+                <div className="min-w-[110px] flex-1 @[680px]:min-w-0 @[680px]:flex-initial @[680px]:shrink z-50">
+                  <NestedLocationMenu
+                    locationTree={locationTree}
+                    continentFilter={continentFilter}
+                    countryFilter={countryFilter}
+                    cityFilter={cityFilter}
+                    onSelectContinent={setContinentFilter}
+                    onSelectCountry={setCountryFilter}
+                    onSelectCity={setCityFilter}
+                    compactToolbar
+                  />
                 </div>
-              )}
-            </ExpandableSearchInput>
 
-          </div>
-        </div>
+                {/* All Roles (includes New Grad for Industry Seekr) */}
+                <div className="min-w-[110px] flex-1 @[680px]:min-w-0 @[680px]:flex-initial @[680px]:shrink z-50">
+                  <NestedRoleMenu
+                    roleCategories={getRoleCategories(trackingSystem)}
+                    typeFilter={typeFilter}
+                    onSelectType={setTypeFilter}
+                    showNewGradOption={trackingSystem === 'industry'}
+                    newGradFilter={newGradFilter}
+                    onToggleNewGrad={() => setNewGradFilter(prev => !prev)}
+                    onClearNewGrad={() => setNewGradFilter(false)}
+                    compactToolbar
+                  />
+                </div>
 
-        {/* Shared Link Context Banner */}
-        {initialSharedTarget && (
-          <div className="mt-3.5 px-4 py-2.5 bg-[#f5f9ff] border border-[#0068f9]/20 rounded-xl flex items-center justify-between gap-2 text-xs text-[#121722] animate-in fade-in duration-200">
-            <div className="flex items-center gap-2 min-w-0">
-              <Link2 size={14} className="text-[#0068f9] shrink-0" />
-              <span className="truncate font-medium">
-                {matchedSharedJob
-                  ? `${matchedSharedJob.title} at ${matchedSharedJob.company_name}`
-                  : initialSharedTarget.jobTitle && initialSharedTarget.companyName
-                  ? `${initialSharedTarget.jobTitle} at ${initialSharedTarget.companyName}`
-                  : 'Showing shared Job Market selection'}
-              </span>
-            </div>
-            <div className="flex items-center gap-1.5 shrink-0">
-              {matchedSharedJob?.url && (
-                <a
-                  href={matchedSharedJob.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-[#0068f9] hover:bg-[#024bb1] text-white text-[11px] font-semibold transition-colors whitespace-nowrap"
+                {/* Date Posted - auto-reduces width to fit */}
+                <div className="min-w-[110px] flex-1 @[680px]:min-w-0 @[680px]:flex-initial @[680px]:shrink z-50">
+                  <DateFilterMenu
+                    dateFilter={dateFilter}
+                    onSelectDate={setDateFilter}
+                    compactToolbar
+                  />
+                </div>
+
+                {/* Expandable Search Box - fluid width that auto-reduces on medium screens and expands on wider screens */}
+                <div
+                  className="flex items-center w-full @[680px]:w-auto @[680px]:flex-1 @[680px]:min-w-[84px] @[680px]:max-w-[260px] @[1180px]:max-w-[300px] shrink-0 @[680px]:shrink"
+                  ref={searchContainerRef}
                 >
-                  <span>Open Position</span>
-                  <ExternalLink size={11} />
-                </a>
-              )}
-              <button
-                type="button"
-                aria-label="Close shared banner"
-                title="Close"
-                onClick={() => {
-                  setSearchTerm('');
-                  setContinentFilter('');
-                  setCountryFilter('');
-                  setCityFilter('');
-                  setTypeFilter('');
-                  setDateFilter('');
-                  setNewGradFilter(false);
-                  onClearSharedTarget?.();
-                }}
-                className="p-1 rounded-md text-[#0068f9]/70 hover:text-[#0068f9] hover:bg-[#0068f9]/10 transition-colors cursor-pointer shrink-0"
-              >
-                <X size={14} />
-              </button>
-            </div>
-          </div>
-        )}
+                  <ExpandableSearchInput
+                    fluid
+                    value={searchTerm}
+                    onChange={(val) => {
+                      setSearchTerm(val);
+                      if (trackingSystem === 'academic') {
+                        setShowSearchHistory(true);
+                      }
+                    }}
+                    placeholder={trackingSystem === 'academic' ? 'Search university' : 'Search market'}
+                    onFocus={() => {
+                      if (trackingSystem === 'academic') {
+                        setShowSearchHistory(true);
+                      }
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && trackingSystem === 'academic' && searchTerm.trim()) {
+                        recordAcademicSearch(searchTerm, 1);
+                        setShowSearchHistory(false);
+                      }
+                    }}
+                    onCollapse={() => {
+                      if (trackingSystem === 'academic' && searchTerm.trim().length >= 2) {
+                        recordAcademicSearch(searchTerm);
+                      }
+                      setShowSearchHistory(false);
+                    }}
+                    onClear={() => {
+                      if (trackingSystem === 'academic') {
+                        setShowSearchHistory(true);
+                      }
+                    }}
+                  >
+                    {/* Search History Dropdown — rendered strictly when saved history matches exist */}
+                    {showSearchHistory && trackingSystem === 'academic' && filteredSearchHistory.length > 0 && (
+                      <div className="absolute right-0 top-full mt-1.5 w-[max(100%,280px)] max-w-[calc(100vw-32px)] bg-white border border-[#efefef] rounded-2xl shadow-xl z-[100] overflow-hidden animate-in fade-in-80 zoom-in-95">
+                        <div className="flex items-center justify-between px-3 py-2 border-b border-[#f0f0f0] bg-slate-50/70">
+                          <span className="text-xs font-semibold text-[#777c86] inline-flex items-center gap-1.5">
+                            <History size={12} className="text-[#777c86]" />
+                            <span>Search History</span>
+                          </span>
+                          <button
+                            type="button"
+                            onMouseDown={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                            }}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              clearAcademicSearchHistory();
+                            }}
+                            className="text-[11px] font-medium text-[#777c86] hover:text-rose-600 transition-colors cursor-pointer"
+                          >
+                            Clear
+                          </button>
+                        </div>
 
-      </div>
-
-      {/* Automation Tabs Below the Grey Line (always visible) */}
-      <div className="pt-3.5 pb-1 flex flex-wrap items-center justify-between gap-2.5 shrink-0">
-        <SlidingTabs<'market' | 'for-you'>
-          value={activeMarketTab}
-          onChange={(tab) => setActiveMarketTab(tab)}
-          useTabRoles
-          ariaLabel="Job Market views"
-          items={[
-            { id: 'market', label: 'Job Market' },
-            {
-              id: 'for-you',
-              label: 'Jobs for You',
-              badge:
-                marketPrefs.enabled && tailoredJobCards.length > 0 ? (
-                  <span className="text-[11px] font-semibold px-1.5 py-0.5 rounded-[4px] bg-[#e8f1ff] text-[#0068f9] leading-none">
-                    {tailoredJobCards.length}
-                  </span>
-                ) : undefined,
-            },
-          ]}
-        />
-
-        {activeMarketTab === 'for-you' && (
-          <div className="flex items-center gap-2.5 text-xs">
-            <button
-              type="button"
-              id="job-market-settings-btn"
-              onClick={() => openMarketPreferences(1)}
-              className="h-8 px-2.5 rounded-lg border border-[#efefef] bg-white hover:bg-[#faf9f7] text-xs font-medium text-[#121722] transition-colors cursor-pointer"
-            >
-              Job Alert
-            </button>
-            {marketPrefs.updatedAt > 0 && (
-              <button
-                type="button"
-                role="switch"
-                aria-checked={marketPrefs.enabled}
-                aria-label="Toggle Job Alert"
-                title={marketPrefs.enabled ? 'Turn off Job Alert' : 'Turn on Job Alert'}
-                onClick={handleToggleAutomationSwitch}
-                className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
-                  marketPrefs.enabled ? 'bg-[#0068f9]' : 'bg-[#d9dce3]'
-                }`}
-              >
-                <span
-                  className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow-xs transition-transform ${
-                    marketPrefs.enabled ? 'translate-x-4.5' : 'translate-x-1'
-                  }`}
-                />
-              </button>
+                        <div className="max-h-[220px] overflow-y-auto p-1.5 flex flex-col gap-0.5 custom-scrollbar">
+                          {filteredSearchHistory.map((term) => (
+                            <div
+                              key={term}
+                              className="w-full flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-[10px] hover:bg-[#faf9f7] transition-colors group"
+                            >
+                              <button
+                                type="button"
+                                onMouseDown={(e) => {
+                                  e.preventDefault();
+                                  setSearchTerm(term);
+                                  recordAcademicSearch(term, 1);
+                                  setShowSearchHistory(false);
+                                }}
+                                className="flex-1 min-w-0 flex items-center gap-2 text-left text-[13px] cursor-pointer"
+                              >
+                                <Clock size={13} className="text-[#a5a5a5] group-hover:text-[#0068f9] shrink-0 transition-colors" />
+                                <span className="text-[#121722] font-medium truncate group-hover:text-[#0068f9] transition-colors">
+                                  {term}
+                                </span>
+                              </button>
+                              <button
+                                type="button"
+                                aria-label={`Remove ${term} from search history`}
+                                onMouseDown={(e) => {
+                                  e.preventDefault();
+                                  e.stopPropagation();
+                                }}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  removeAcademicSearchItem(term);
+                                }}
+                                className="p-1 rounded-[6px] text-[#a5a5a5] hover:text-rose-600 hover:bg-rose-50 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-all cursor-pointer shrink-0"
+                              >
+                                <X size={12} />
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </ExpandableSearchInput>
+                </div>
+              </div>
+            ) : (
+              <div className="flex items-center gap-2.5 text-xs ml-auto shrink-0">
+                <button
+                  type="button"
+                  id="job-market-settings-btn"
+                  onClick={() => openMarketPreferences(1)}
+                  className="h-[38px] px-3.5 rounded-lg border border-[#efefef] bg-white hover:bg-[#faf9f7] text-[13px] font-medium text-[#121722] shadow-2xs transition-colors cursor-pointer"
+                >
+                  Job Alert
+                </button>
+                {marketPrefs.updatedAt > 0 && (
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={marketPrefs.enabled}
+                    aria-label="Toggle Job Alert"
+                    title={marketPrefs.enabled ? 'Turn off Job Alert' : 'Turn on Job Alert'}
+                    onClick={handleToggleAutomationSwitch}
+                    className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
+                      marketPrefs.enabled ? 'bg-[#0068f9]' : 'bg-[#d9dce3]'
+                    }`}
+                  >
+                    <span
+                      className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow-xs transition-transform ${
+                        marketPrefs.enabled ? 'translate-x-4.5' : 'translate-x-1'
+                      }`}
+                    />
+                  </button>
+                )}
+              </div>
             )}
           </div>
-        )}
-      </div>
 
-      <div className="flex-1 min-h-0 overflow-y-auto bg-transparent relative pt-4 sm:pt-5 pb-1 custom-scrollbar">
+          {/* Shared Link Context Banner */}
+          {initialSharedTarget && (
+            <div className="mt-3.5 px-4 py-2.5 bg-[#f5f9ff] border border-[#0068f9]/20 rounded-xl flex items-center justify-between gap-2 text-xs text-[#121722] animate-in fade-in duration-200">
+              <div className="flex items-center gap-2 min-w-0">
+                <Link2 size={14} className="text-[#0068f9] shrink-0" />
+                <span className="truncate font-medium">
+                  {matchedSharedJob
+                    ? `${matchedSharedJob.title} at ${matchedSharedJob.company_name}`
+                    : initialSharedTarget.jobTitle && initialSharedTarget.companyName
+                    ? `${initialSharedTarget.jobTitle} at ${initialSharedTarget.companyName}`
+                    : 'Showing shared Job Market selection'}
+                </span>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                {matchedSharedJob?.url && (
+                  <a
+                    href={matchedSharedJob.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-[#0068f9] hover:bg-[#024bb1] text-white text-[11px] font-semibold transition-colors whitespace-nowrap"
+                  >
+                    <span>Open Position</span>
+                    <ExternalLink size={11} />
+                  </a>
+                )}
+                <button
+                  type="button"
+                  aria-label="Close shared banner"
+                  title="Close"
+                  onClick={() => {
+                    setSearchTerm('');
+                    setContinentFilter('');
+                    setCountryFilter('');
+                    setCityFilter('');
+                    setTypeFilter('');
+                    setDateFilter('');
+                    setNewGradFilter(false);
+                    onClearSharedTarget?.();
+                  }}
+                  className="p-1 rounded-md text-[#0068f9]/70 hover:text-[#0068f9] hover:bg-[#0068f9]/10 transition-colors cursor-pointer shrink-0"
+                >
+                  <X size={14} />
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+
+        <div className="flex-1 min-h-0 overflow-y-auto bg-transparent relative custom-scrollbar">
         {loading ? (
           <div className="h-full min-h-[260px] flex flex-col items-center justify-center text-[#777c86]">
             <Loader2 className="animate-spin mb-3 text-[#0068f9]" size={32} />

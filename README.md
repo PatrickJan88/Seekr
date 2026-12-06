@@ -13,7 +13,7 @@
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.8-3178C6?logo=typescript&style=flat-square)](https://www.typescriptlang.org/)
 [![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-v4-06B6D4?logo=tailwindcss&style=flat-square)](https://tailwindcss.com/)
 [![Firebase](https://img.shields.io/badge/Firebase-v12-FFCA28?logo=firebase&style=flat-square)](https://firebase.google.com/)
-[![Gemini API](https://img.shields.io/badge/Google_Gemini-2.5_Flash-8E75B2?logo=google&style=flat-square)](https://ai.google.dev/)
+[![Gemini API](https://img.shields.io/badge/Google_Gemini-API-8E75B2?logo=google&style=flat-square)](https://ai.google.dev/)
 [![Node/Express](https://img.shields.io/badge/Express-4.21-000000?logo=express&style=flat-square)](https://expressjs.com/)
 
 [**Live Application Preview**](https://seekr-v5am.onrender.com/) • [**Portfolio**](https://pofeiportfolio.vercel.app/) • [**Report an Issue**](https://github.com/PatrickJan88/Seekr/issues)
@@ -33,6 +33,17 @@
 Version `4.5.0` introduces a redesigned **Collapsed Floating Bottom Dock** with 1-click direct workspace navigation and hover-revealed sub-tab shortcuts, a modular **Card-Based Settings & Analytics Architecture**, always-on **Interview Preparation Automation**, and expanded **CWUR & All-Continent Job Market Discovery**.
 
 ### Major Highlights
+
+*   **Jobs for You & Automated Job Alert Pipeline**:
+    *   **5-Step Job Alert Configuration Wizard**: Configure **Target Role** (multi-select roles, keywords, and **Visa Sponsorship** toggle, defaulting to **All Roles**), multi-select **Location**, **Date Posted**, optional **CV Upload**, and recurring **Schedule** cadence with **Reset**, **Back**, **Next**, and **Done** navigation.
+    *   **Visa Sponsorship & Work Authorization Screening**: When **Visa Sponsorship** is enabled, candidate roles are screened for local/EU/EEA citizenship exclusions, existing work-authorization requirements without sponsorship, and explicit sponsorship/work-permit exclusions, while quoting available employer wording in tailored picks.
+    *   **Scheduled AI Tailoring (`/api/market-tailor`)**: Generates personalized **Jobs for You** cards inside a unified single-row tabbed header alongside **Job Market**, with extracted work model, compensation, key requirements, CV match badges (when a CV is uploaded), and automated in-app notifications.
+    *   **Shareable Opportunities & Search History**: Generate direct share links and formatted briefs for individual listings or filtered search results, plus persistent Academic search history.
+
+*   **AI Evaluator & Studio Enhancements**:
+    *   **Prioritized Assessment Layout**: Places **Score Overview** and **Resume Scoring & Keyword Highlighting** directly beneath the target position header, followed by the 3-column **Cover Letter Studio**, **Interview Prep Studio**, and **Resume Tailoring Studio** cards.
+    *   **Streamlined Keyword Highlighting**: Features compact category filters (**Hard Skills**, **Tools & Frameworks**, **Soft Skills**, **Domain Knowledge**) and balanced, equal-height **Matched in Resume** and **Missing Keywords** panels.
+    *   **Personal Story Studio & Command Search**: Includes dedicated **Personal Story Studio** alongside all career studios and global keyboard command navigation.
 
 *   **Collapsed Floating Bottom Dock & Direct Entry Navigation**:
     *   **1-Click Primary Destinations**: Restructured the floating dock with direct single-click entry icons for **Overview**, **AI Evaluator**, and **Company 360**, paired with upward expandable drawers for **Tracker**, **Studios**, **Actions**, and **More**.
@@ -182,17 +193,19 @@ Version `4.0.0` introduces dedicated standalone left-panel access for Company 36
 ## Core Features & Modules
 
 ```
-├── 📊 Pipeline & Overview (Sankey Flow Chart & Activity Funnel)
-├── 🌍 Global Job Market (Live Feed Aggregator & 1-Click Import)
-├── 📋 Applications Manager (Kanban Board & Data Table ListView)
-├── 📈 Deep Analytics (Conversion Funnels, Timeline Trends & Salary Distributions)
-├── 🤖 AI Career Studios
-│   ├── 🎯 CV Match & Evaluator (ATS Score, Keyword Heatmap & Gaps)
-│   ├── ✍️ Cover Letter Studio (Custom AI Generation)
-│   ├── 🎙️ Interview Prep Studio (STAR Guides & Custom Q&A)
-│   └── 📄 Resume Tailoring Studio (Section-by-Section ATS Alignment)
-├── 📎 Smart Document Attachment System (Client-Side Compression & Lightbox)
-└── ⚙️ Settings & System Customization (Industry vs. Academic Tracking)
+├── Pipeline & Overview (Sankey Flow Chart & Activity Funnel)
+├── Global Job Market (Job Market Feed, Jobs for You & Job Alert Automation)
+├── Applications Manager (Kanban Board & Data Table ListView)
+├── Deep Analytics (Global Map, Progress Summary & Status Distribution)
+├── AI Career Studios
+│   ├── CV Match & Evaluator (Score Overview, Keyword Highlighting & History)
+│   ├── Company 360 Intelligence Studio (Teardowns, SWOT & Interview Pitch)
+│   ├── Cover Letter Studio (Custom AI Generation)
+│   ├── Interview Prep Studio (STAR Guides & Custom Q&A)
+│   ├── Resume Tailoring Studio (Section-by-Section ATS Alignment)
+│   └── Personal Story Studio (Narrative & Pitch Builder)
+├── Smart Document Attachment System (Client-Side Compression & Lightbox)
+└── Settings & System Customization (Industry vs. Academic Tracking)
 ```
 
 ### 1. The Intelligent Pipeline
@@ -262,6 +275,11 @@ Version `4.0.0` introduces dedicated standalone left-panel access for Company 36
 ## Version History & Changelog
 
 ### **v4.5.0** — *Current Release*
+*   Added **Jobs for You & Job Alert Automation** with a 5-step configuration modal (**Target Role** with **Visa Sponsorship** toggle, multi-select **Locations**, **Date Posted**, optional **CV Upload**, and recurring **Schedule**), **Back / Next / Done** navigation, and AI-tailored opportunity cards via `/api/market-tailor`.
+*   Implemented **Visa Sponsorship Screening** to filter out roles requiring EU/EEA or local citizenship, requiring existing work authorization without sponsorship, or ruling out visa sponsorship/work-permit support.
+*   Aligned **Job Market** and **Jobs for You** tabs into a unified responsive top toolbar matching **My Applications**, hid CV match percentages when no CV is uploaded, and added shareable opportunity/results links.
+*   Refined **AI Evaluator** layout by placing **Score Overview** and **Resume Scoring & Keyword Highlighting** directly beneath the position card, restoring the 3-column Studio cards below, and equalizing **Matched in Resume** / **Missing Keywords** panel heights.
+*   Added **Personal Story Studio** and **Command Search** for fast workspace navigation and pitch crafting.
 *   Redesigned **Collapsed Floating Bottom Dock** with 1-click direct entry icons (**Overview**, **AI Evaluator**, **Company 360**), renamed **Tracker** drawer group, hover-revealed numbered sub-tab deep-links (`1, 2, 3`), and left-aligned cobalt active dot indicators.
 *   Rebuilt **Settings Page** into compact, centered standalone cards (`max-w-3xl`) with radio-card **Tracking System** selection, clean icon-free selectors, flush left/right footer alignment, and streamlined account/resume/support sections.
 *   Enabled **Interview Preparation Automation** by default for all saved tailored resumes without manual settings toggles.

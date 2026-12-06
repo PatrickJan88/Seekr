@@ -3839,8 +3839,17 @@ Return ONLY a valid JSON object strictly matching this schema:
         salary: String(j.salary || "").slice(0, 80),
         job_type: String(j.job_type || "").slice(0, 40),
         tags: Array.isArray(j.tags) ? j.tags.slice(0, 6) : [],
-        descriptionSnippet: String(j.descriptionSnippet || "").slice(0, 650)
+        descriptionSnippet: String(j.descriptionSnippet || "").slice(0, 1500)
       }));
+
+      const visaSponsorshipFilterBlock = preferences.visaSponsorship
+        ? `
+- Visa Sponsorship Filter (ENABLED): Filter out and EXCLUDE from tailoredJobs any role that meets any of these disqualifiers:
+  1. Citizenship: The employer requires an EU/EEA or local passport/citizenship or security clearance that excludes non-EU or foreign applicants.
+  2. Existing work authorization: The employer requires you to already hold unrestricted permission/authorization to work in that country without sponsorship.
+  3. Visa sponsorship or work-permit support: The employer explicitly rules out visa sponsorship or work-permit support.
+  For qualifying roles kept in tailoredJobs, check whether the employer explicitly offers sponsorship/work-permit support or leaves it unconfirmed, and quote/reference the employer's wording in tailoredReason when available (or note if sponsorship support is unconfirmed).`
+        : "";
 
       const prompt = `
 Analyze the candidate's individual Job Market preferences, optional CV background, and the candidate job postings below.
@@ -3849,6 +3858,7 @@ For the top best-matching openings (up to 6 jobs, ranked highest fitScore first)
 Candidate Preferences:
 - Sector: ${preferences.trackingSystem === "academic" ? "Academic & Research" : "Industry & Tech"}
 - Target Role: ${preferences.targetRoleLabel || "All Roles"}${preferences.newGradOnly ? " (New Grad / Early Career)" : ""}
+- Visa Sponsorship Required: ${preferences.visaSponsorship ? "Yes (filter out roles requiring local citizenship, existing work authorization without sponsorship, or ruling out sponsorship)" : "No restriction"}
 - Custom Focus Keywords: ${preferences.customFocusNote || "None specified"}
 - Preferred Location: ${preferences.locationLabel || "All Locations"}
 - Posting Window: ${preferences.datePostedLabel || "Any time"}
@@ -3864,7 +3874,7 @@ Instructions:
 - Keep extractedRequirements to 2-4 crisp keywords/phrases actually grounded in the job posting.
 - Keep extractedWorkModel concise (e.g., "Remote", "Hybrid", "On-site", or "Flexible").
 - Keep extractedCompensation concise (use actual salary/stipend if present in the job or description, otherwise "Not specified").
-- Keep tailoredReason to 1 concise, helpful sentence tied directly to the candidate's target role, location, focus, or CV skills.
+- Keep tailoredReason to 1 concise, helpful sentence tied directly to the candidate's target role, location, focus, or CV skills.${visaSponsorshipFilterBlock}
 - Keep digestSummary to 1-2 crisp sentences summarizing what this tailored batch offers the user.
 `.trim();
 

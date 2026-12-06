@@ -14,6 +14,7 @@ export interface MarketPreferences {
   targetRole: string;
   targetRoles: string[];
   newGradOnly: boolean;
+  visaSponsorship: boolean;
   customFocusNote: string;
   continent: string;
   country: string;
@@ -64,6 +65,7 @@ export function createDefaultMarketPreferences(): MarketPreferences {
     targetRole: '',
     targetRoles: [],
     newGradOnly: false,
+    visaSponsorship: false,
     customFocusNote: '',
     continent: '',
     country: '',
@@ -226,6 +228,7 @@ export function getPreferencesSignature(
     targetRole: prefs.targetRole,
     targetRoles: roles,
     newGradOnly: prefs.newGradOnly,
+    visaSponsorship: Boolean(prefs.visaSponsorship),
     customFocusNote: (prefs.customFocusNote || '').trim(),
     continent: prefs.continent,
     country: prefs.country,
@@ -318,6 +321,7 @@ export function loadMarketPreferences(
       targetRole: parsedRoles[0] || '',
       targetRoles: parsedRoles,
       newGradOnly: trackingSystem === 'industry' ? Boolean(parsed?.newGradOnly) : false,
+      visaSponsorship: Boolean(parsed?.visaSponsorship),
       customFocusNote: typeof parsed?.customFocusNote === 'string' ? parsed.customFocusNote : '',
       continent: firstLoc?.continent || '',
       country: firstLoc?.country || '',
