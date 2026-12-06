@@ -3980,26 +3980,42 @@ Instructions:
 
   if (process.env.NODE_ENV !== "production") {
     let viteMiddleware: express.RequestHandler | null = null;
-    const vitePromise = createViteServer({
-      server: { middlewareMode: true, hmr: false, ws: false },
-      appType: "spa"
-    }).then((vite) => {
-      viteMiddleware = vite.middlewares;
-      return vite;
-    });
-
-    vitePromise.catch((err) => {
-      console.error("Fatal Vite middleware startup error:", err);
-      process.exit(1);
-    });
+    let vitePromise: Promise<any> | null = null;
+    const ensureVite = () => {
+      if (!vitePromise) {
+        vitePromise = createViteServer({
+          server: { middlewareMode: true, hmr: false, ws: false, watch: null },
+          appType: "spa"
+        }).then((vite) => {
+          viteMiddleware = vite.middlewares;
+          return vite;
+        });
+        vitePromise.catch((err) => {
+          console.error("Fatal Vite middleware startup error:", err);
+          process.exit(1);
+        });
+      }
+      return vitePromise;
+    };
 
     app.use((req, res, next) => {
       if (viteMiddleware) {
         return viteMiddleware(req, res, next);
       }
-      vitePromise
+      ensureVite()
         .then((vite) => vite.middlewares(req, res, next))
         .catch(next);
+    });
+
+    app.listen(PORT, "0.0.0.0", () => {
+      console.log(`Server running on http://0.0.0.0:${PORT}`);
+      ensureVite();
+      // Defer initial live market aggregation until after HTTP server and Vite middleware are listening cleanly
+      setTimeout(() => {
+        if (marketJobsLastFetch === 0 && !activeRefreshPromise) {
+          refreshMarketJobsCache().catch(err => console.warn("[Market Jobs] Initial warm-up error:", err));
+        }
+      }, 3500);
     });
   } else {
     const distPath = path.join(process.cwd(), "dist");
@@ -4007,17 +4023,16 @@ Instructions:
     app.get("*", (req, res) => {
       res.sendFile(path.join(distPath, "index.html"));
     });
-  }
 
-  app.listen(PORT, "0.0.0.0", () => {
-    console.log(`Server running on http://0.0.0.0:${PORT}`);
-    // Defer initial live market aggregation until after HTTP server and Vite middleware are listening cleanly
-    setTimeout(() => {
-      if (marketJobsLastFetch === 0 && !activeRefreshPromise) {
-        refreshMarketJobsCache().catch(err => console.warn("[Market Jobs] Initial warm-up error:", err));
-      }
-    }, 800);
-  });
+    app.listen(PORT, "0.0.0.0", () => {
+      console.log(`Server running on http://0.0.0.0:${PORT}`);
+      setTimeout(() => {
+        if (marketJobsLastFetch === 0 && !activeRefreshPromise) {
+          refreshMarketJobsCache().catch(err => console.warn("[Market Jobs] Initial warm-up error:", err));
+        }
+      }, 3500);
+    });
+  }
 }
 
 startServer().catch((err) => {
