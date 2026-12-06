@@ -151,6 +151,7 @@ export function MarketPreferencesModal({
   const [cadenceSelected, setCadenceSelected] = useState<boolean>(isPreviouslySaved);
   const [timeSelected, setTimeSelected] = useState<boolean>(isPreviouslySaved);
   const [didReset, setDidReset] = useState<boolean>(false);
+  const [step1ExplicitRoleChoice, setStep1ExplicitRoleChoice] = useState<boolean>(false);
   const [cvUpdatedInModal, setCvUpdatedInModal] = useState<boolean>(false);
   const backdropMouseDownRef = useRef(false);
 
@@ -165,6 +166,7 @@ export function MarketPreferencesModal({
     setCadenceSelected(savedBefore);
     setTimeSelected(savedBefore);
     setDidReset(false);
+    setStep1ExplicitRoleChoice(false);
     setCvUpdatedInModal(false);
   }, [isOpen, initialPreferences, initialStep]);
 
@@ -188,6 +190,23 @@ export function MarketPreferencesModal({
     Boolean(draft.reviewTime);
   const allConditionsSelected =
     roleSelected && locationSelected && dateSelected && scheduleSelected;
+
+  const hasStep1Change =
+    draft.targetRoles.length > 0 ||
+    draft.newGradOnly ||
+    draft.customFocusNote.trim().length > 0 ||
+    draft.visaSponsorship ||
+    step1ExplicitRoleChoice;
+  const isFirstTimeSetup = !isPreviouslySaved || didReset;
+  const canNext = !isFirstTimeSetup
+    ? true
+    : step === 1
+      ? hasStep1Change
+      : step === 2
+        ? locationSelected
+        : step === 3
+          ? dateSelected
+          : true;
 
   const canDone = allConditionsSelected;
   const shouldPersistOnDone = !(isPreviouslySaved && !didReset && !hasAnyAdjustment);
@@ -227,6 +246,7 @@ export function MarketPreferencesModal({
 
   const handleClearAllRoles = () => {
     setRoleSelected(true);
+    setStep1ExplicitRoleChoice(true);
     setDraft((prev) => ({
       ...prev,
       targetRoles: [],
@@ -307,6 +327,7 @@ export function MarketPreferencesModal({
     setCadenceSelected(false);
     setTimeSelected(false);
     setDidReset(true);
+    setStep1ExplicitRoleChoice(false);
     setCvUpdatedInModal(false);
     setStep(1);
   };
@@ -697,8 +718,12 @@ export function MarketPreferencesModal({
             {step < 5 ? (
               <button
                 type="button"
-                onClick={() => setStep((prev) => (prev < 5 ? ((prev + 1) as MarketPreferenceStep) : 5))}
-                className="h-9 px-4 rounded-lg bg-[#0068f9] hover:bg-[#024bb1] text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer"
+                disabled={!canNext}
+                onClick={() => {
+                  if (!canNext) return;
+                  setStep((prev) => (prev < 5 ? ((prev + 1) as MarketPreferenceStep) : 5));
+                }}
+                className="h-9 px-4 rounded-lg bg-[#0068f9] hover:bg-[#024bb1] text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer disabled:bg-[#0068f9]/40 disabled:hover:bg-[#0068f9]/40 disabled:cursor-not-allowed disabled:shadow-none"
               >
                 Next
               </button>
