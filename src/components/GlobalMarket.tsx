@@ -258,8 +258,6 @@ export function GlobalMarket({
     selectedRole,
     trackingSystem,
   });
-  const prevContinentRef = useRef(continentFilter);
-  const prevCountryRef = useRef(countryFilter);
 
   const accountScope = getAccountScopeId(auth.currentUser, isDemo);
   const searchHistoryStorageKey = `seekr_academic_market_search_history_${accountScope}`;
@@ -612,21 +610,23 @@ export function GlobalMarket({
     return tree;
   }, []);
 
-  // Reset child filters only when parent actually changes (preserves shared URL filters on mount)
-  useEffect(() => {
-    if (prevContinentRef.current !== continentFilter) {
-      prevContinentRef.current = continentFilter;
-      setCountryFilter('');
-      setCityFilter('');
-    }
-  }, [continentFilter]);
-
-  useEffect(() => {
-    if (prevCountryRef.current !== countryFilter) {
-      prevCountryRef.current = countryFilter;
-      setCityFilter('');
-    }
-  }, [countryFilter]);
+  const cityMatchesFilter = (jobCity: string | undefined, filterCity: string) => {
+    if (!filterCity) return true;
+    const norm = (val: string) =>
+      val
+        .toLowerCase()
+        .replace(/\([^)]*\)/g, '')
+        .replace(/\barhus\b/g, 'aarhus')
+        .replace(/\bkobenhavn\b|\bkøbenhavn\b/g, 'copenhagen')
+        .replace(/\bgöteborg\b/g, 'gothenburg')
+        .replace(/\bmünchen\b/g, 'munich')
+        .replace(/\bwien\b/g, 'vienna')
+        .replace(/\bgenève\b/g, 'geneva')
+        .trim();
+    const normJob = norm(jobCity || '');
+    const normFilter = norm(filterCity);
+    return normJob === normFilter || normJob.includes(normFilter) || normFilter.includes(normJob);
+  };
 
   // Search matching logic aligned with whole site
   const scoreMatch = (text: string | undefined, q: string) => {
@@ -706,7 +706,7 @@ export function GlobalMarket({
       } else {
         if (continentFilter && continentFilter !== continent) matchesLocation = false;
         if (countryFilter && countryFilter !== country) matchesLocation = false;
-        if (cityFilter && city !== cityFilter) matchesLocation = false;
+        if (cityFilter && !cityMatchesFilter(city, cityFilter)) matchesLocation = false;
       }
       
       // Date match
@@ -908,7 +908,7 @@ export function GlobalMarket({
           }
           if (loc.continent && loc.continent !== continent) return false;
           if (loc.country && loc.country !== country) return false;
-          if (loc.city && city !== loc.city) return false;
+          if (loc.city && !cityMatchesFilter(city, loc.city)) return false;
           return true;
         });
         if (!matchesAnyLocation) return false;
@@ -1212,8 +1212,6 @@ export function GlobalMarket({
     setDigestError(null);
 
     if (options.syncToolbarFilters) {
-      prevContinentRef.current = nextPrefs.continent;
-      prevCountryRef.current = nextPrefs.country;
       setContinentFilter(nextPrefs.continent);
       setCountryFilter(nextPrefs.country);
       setCityFilter(nextPrefs.city);
@@ -1357,6 +1355,11 @@ export function GlobalMarket({
                     onSelectContinent={setContinentFilter}
                     onSelectCountry={setCountryFilter}
                     onSelectCity={setCityFilter}
+                    onSelectLocation={(loc) => {
+                      setContinentFilter(loc.continent);
+                      setCountryFilter(loc.country);
+                      setCityFilter(loc.city);
+                    }}
                     compactToolbar
                   />
                 </div>

@@ -696,6 +696,15 @@ const INSTITUTION_DOMAIN_HINTS: Array<[RegExp, string]> = [
   [/chalmers/i, 'chalmers.se'],
   [/copenhagen|\bku\b/i, 'ku.dk'],
   [/technical university of denmark|\bdtu\b/i, 'dtu.dk'],
+  [/university of southern denmark|\bsdu\b/i, 'sdu.dk'],
+  [/roskilde university|\bruc\b/i, 'ruc.dk'],
+  [/aalborg university|\baau\b/i, 'aau.dk'],
+  [/copenhagen business school|\bcbs\b/i, 'cbs.dk'],
+  [/university of helsinki|helsingin yliopisto/i, 'helsinki.fi'],
+  [/aalto university/i, 'aalto.fi'],
+  [/\bntnu\b|norwegian university of science/i, 'ntnu.no'],
+  [/university of oslo|\buio\b/i, 'uio.no'],
+  [/\bcern\b/i, 'cern.ch'],
   [/ku leuven/i, 'kuleuven.be'],
   [/ghent university/i, 'ugent.be'],
   [/oxford/i, 'ox.ac.uk'],
@@ -705,6 +714,14 @@ const INSTITUTION_DOMAIN_HINTS: Array<[RegExp, string]> = [
   [/edinburgh/i, 'ed.ac.uk'],
   [/manchester/i, 'manchester.ac.uk'],
   [/exeter/i, 'exeter.ac.uk'],
+  [/liverpool/i, 'liverpool.ac.uk'],
+  [/leeds/i, 'leeds.ac.uk'],
+  [/king'?s college london/i, 'kcl.ac.uk'],
+  [/trinity college dublin/i, 'tcd.ie'],
+  [/university college dublin|\bucd\b/i, 'ucd.ie'],
+  [/sorbonne/i, 'sorbonne-universite.fr'],
+  [/politecnico di milano/i, 'polimi.it'],
+  [/bologna/i, 'unibo.it'],
   [/mcgill/i, 'mcgill.ca'],
   [/toronto/i, 'utoronto.ca'],
   [/\bmit\b|massachusetts institute/i, 'mit.edu'],
@@ -788,8 +805,9 @@ export function isDirectJobPositionUrl(rawUrl: string): boolean {
     ];
 
     const hasJobQueryId =
-      /(?:job|id|posting|vacancy|req|ad|gh_jid|ashby_jid|lever-source)=/i.test(search) ||
+      /(?:job|id|posting|vacancy|req|ad|show|gh_jid|ashby_jid|lever-source)=/i.test(search) ||
       u.searchParams.has('id') ||
+      u.searchParams.has('show') ||
       u.searchParams.has('jobId') ||
       u.searchParams.has('gh_jid');
 
@@ -1019,7 +1037,7 @@ export async function fetchEthZurichJobs(): Promise<AggregatedJob[]> {
  */
 export async function fetchAcademicTransferJobs(): Promise<AggregatedJob[]> {
   const jobs: AggregatedJob[] = [];
-  const pages = [1, 2];
+  const pages = [1, 2, 3, 4];
 
   await Promise.allSettled(
     pages.map(async (page) => {
@@ -1084,13 +1102,46 @@ export async function fetchAcademicTransferJobs(): Promise<AggregatedJob[]> {
   return jobs;
 }
 
+const EURAXESS_COUNTRY_NORMALIZATION: Record<string, string> = {
+  czechia: 'Czech Republic',
+  'czech republic': 'Czech Republic',
+  'republic of ireland': 'Ireland',
+  uk: 'United Kingdom',
+  'great britain': 'United Kingdom',
+  nederland: 'Netherlands',
+  deutschland: 'Germany',
+  danmark: 'Denmark',
+  sverige: 'Sweden',
+  norge: 'Norway',
+  suomi: 'Finland',
+  österreich: 'Austria',
+  osterreich: 'Austria',
+  schweiz: 'Switzerland',
+  suisse: 'Switzerland',
+  españa: 'Spain',
+  italia: 'Italy',
+  belgië: 'Belgium',
+  belgique: 'Belgium',
+  polska: 'Poland',
+  portugal: 'Portugal',
+  ellada: 'Greece',
+};
+
+const EU_COUNTRY_SET = new Set([
+  'austria', 'belgium', 'bulgaria', 'croatia', 'cyprus', 'czech republic', 'denmark',
+  'estonia', 'finland', 'france', 'germany', 'greece', 'hungary', 'iceland', 'ireland',
+  'italy', 'latvia', 'lithuania', 'luxembourg', 'malta', 'netherlands', 'norway',
+  'poland', 'portugal', 'romania', 'serbia', 'slovakia', 'slovenia', 'spain',
+  'sweden', 'switzerland', 'ukraine', 'united kingdom', 'europe',
+]);
+
 /**
  * 5. EURAXESS (Official European Commission Research Careers Portal)
  * Direct single-position URLs: https://euraxess.ec.europa.eu/jobs/<id>
  */
 export async function fetchEuraxessJobs(): Promise<AggregatedJob[]> {
   const jobs: AggregatedJob[] = [];
-  const pages = [0, 1, 2];
+  const pages = [0, 1, 2, 3, 4, 5];
 
   await Promise.allSettled(
     pages.map(async (page) => {
@@ -1139,13 +1190,23 @@ export async function fetchEuraxessJobs(): Promise<AggregatedJob[]> {
               .map((p) => p.trim())
               .filter(Boolean);
             if (parts.length > 0) {
-              country = parts[0];
-              // Pick the last non-numeric, non-street segment or 3rd segment as city when present
+              const rawC = parts[0].trim();
+              country = EURAXESS_COUNTRY_NORMALIZATION[rawC.toLowerCase()] || rawC;
+              // Pick the first non-numeric, non-street/institution segment as city when present
               const candidateCity = parts.find(
-                (p, idx) => idx > 0 && !/^\d+$/.test(p) && !/department|faculty|institute|university|school|centre|center/i.test(p)
+                (p, idx) =>
+                  idx > 0 &&
+                  !/^\d+$/.test(p) &&
+                  !/^(number of offers|postal|po box)/i.test(p) &&
+                  !/department|faculty|institute|university|universitet|universität|universiteit|université|università|universidad|politecnico|hogeschool|högskola|hospital|medical|clinic|laborator|research|school|centre|center|group|division|rue|road|street|avenue|campus|building|floor/i.test(p)
               );
-              if (candidateCity && candidateCity.length <= 40) {
+              if (candidateCity && candidateCity.length <= 40 && !/\d{3,}/.test(candidateCity)) {
                 city = candidateCity;
+              } else if (parts[1] && /\b(universitet|university|universität)\b/i.test(parts[1])) {
+                const stripped = parts[1].replace(/\b(universitet|university|universität|of|in)\b/gi, '').trim();
+                if (stripped && stripped.length >= 3 && stripped.length <= 25 && !/\d/.test(stripped)) {
+                  city = stripped;
+                }
               }
             }
           }
@@ -1153,6 +1214,7 @@ export async function fetchEuraxessJobs(): Promise<AggregatedJob[]> {
           const locationStr = city ? `${city}, ${country}` : country;
           const jobId = linkMatch[1].split('/').pop() || Math.random().toString(36).slice(2, 8);
           const category = normalizeAcademicCategory(title);
+          const isEuCountry = EU_COUNTRY_SET.has(country.toLowerCase());
 
           jobs.push({
             id: `euraxess-${jobId}`,
@@ -1165,6 +1227,15 @@ export async function fetchEuraxessJobs(): Promise<AggregatedJob[]> {
             job_type: category === 'phd' ? 'fellowship' : category === 'postdoc' ? 'contract' : 'full_time',
             publication_date: parseDateSafe(postedMatch?.[1]),
             candidate_required_location: locationStr,
+            ...(isEuCountry
+              ? {
+                  parsed_location: {
+                    continent: 'Europe',
+                    country,
+                    city,
+                  },
+                }
+              : {}),
             salary: '',
             description: cleanHtmlText(descMatch?.[1] || '') || `${title} at ${institution} in ${locationStr}.`,
             system: 'academic',
@@ -1429,12 +1500,715 @@ export async function fetchLiveAcademicAdzuna(appId: string, appKey: string): Pr
 }
 
 /**
+ * 8. Technical University of Denmark (DTU) — Official Oracle HCM REST API
+ * Direct single-position URLs: https://efzu.fa.em2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/job/<Id>
+ */
+export async function fetchDtuJobs(): Promise<AggregatedJob[]> {
+  const jobs: AggregatedJob[] = [];
+  try {
+    const res = await fetch(
+      'https://efzu.fa.em2.oraclecloud.com/hcmRestApi/resources/latest/recruitingCEJobRequisitions?onlyData=true&expand=requisitionList.secondaryLocations&finder=findReqs;siteNumber=CX_1,limit=80',
+      {
+        headers: { 'User-Agent': 'Mozilla/5.0 (compatible; SeekrBot/1.0)', Accept: 'application/json' },
+        signal: AbortSignal.timeout(8000),
+      }
+    );
+    if (!res.ok) return jobs;
+    const data: any = await res.json();
+    const list = data?.items?.[0]?.requisitionList;
+    if (!Array.isArray(list)) return jobs;
+
+    for (const item of list) {
+      if (!item?.Id || !item?.Title) continue;
+      const title = cleanHtmlText(String(item.Title));
+      const directUrl = `https://efzu.fa.em2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/job/${item.Id}`;
+      if (!isDirectJobPositionUrl(directUrl)) continue;
+
+      const isAcademicOrResearch =
+        /\b(phd|postdoc|postdoctoral|professor|lecturer|fellow|research|scientist|scholar|teaching|faculty|assistant|specialist|analyst|engineer|developer|physicist|chemist|biologist|quantum|data|lab|academic|student|coordinator|technician)\b/i.test(
+          title
+        );
+      if (!isAcademicOrResearch) continue;
+
+      const rawLoc = String(item.PrimaryLocation || 'Kgs. Lyngby, Denmark');
+      const parts = rawLoc.split(',').map((p) => p.trim()).filter(Boolean);
+      let city = parts[0] || 'Kgs. Lyngby';
+      if (/kongens\s+lyngby|kgs\.?\s*lyngby/i.test(city)) city = 'Kgs. Lyngby';
+      else if (/copenhagen|københavn/i.test(city)) city = 'Copenhagen';
+      else if (/risø|roskilde/i.test(rawLoc)) city = 'Roskilde';
+      else if (/denmark/i.test(city)) city = 'Kgs. Lyngby';
+
+      const locationStr = `${city}, Denmark`;
+      const category = normalizeAcademicCategory(title);
+      const shortDesc = cleanHtmlText(String(item.ShortDescriptionStr || ''));
+
+      jobs.push({
+        id: `dtu-${item.Id}`,
+        url: directUrl,
+        title,
+        company_name: 'Technical University of Denmark (DTU)',
+        company_logo: 'https://www.google.com/s2/favicons?domain=dtu.dk&sz=128',
+        category,
+        tags: ['academic', 'europe', 'eu', 'denmark', city.toLowerCase(), 'university', 'dtu', category],
+        job_type: category === 'phd' ? 'fellowship' : category === 'postdoc' ? 'contract' : 'full_time',
+        publication_date: parseDateSafe(item.PostedDate),
+        candidate_required_location: locationStr,
+        parsed_location: {
+          continent: 'Europe',
+          country: 'Denmark',
+          city,
+        },
+        salary: '',
+        description: shortDesc || `${title} at Technical University of Denmark (DTU) in ${locationStr}.`,
+        system: 'academic',
+      });
+    }
+  } catch (err: any) {
+    console.warn('[DTU] Feed unavailable:', err?.message || 'error');
+  }
+  return jobs;
+}
+
+/**
+ * 9. University of Southern Denmark (SDU) — Official Oracle HCM REST API
+ * Direct single-position URLs: https://fa-eosd-saasfaprod1.fa.ocs.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1001/job/<Id>
+ */
+export async function fetchSduJobs(): Promise<AggregatedJob[]> {
+  const jobs: AggregatedJob[] = [];
+  try {
+    const res = await fetch(
+      'https://fa-eosd-saasfaprod1.fa.ocs.oraclecloud.com/hcmRestApi/resources/latest/recruitingCEJobRequisitions?onlyData=true&expand=requisitionList.secondaryLocations&finder=findReqs;siteNumber=CX_1001,limit=80',
+      {
+        headers: { 'User-Agent': 'Mozilla/5.0 (compatible; SeekrBot/1.0)', Accept: 'application/json' },
+        signal: AbortSignal.timeout(8000),
+      }
+    );
+    if (!res.ok) return jobs;
+    const data: any = await res.json();
+    const list = data?.items?.[0]?.requisitionList;
+    if (!Array.isArray(list)) return jobs;
+
+    for (const item of list) {
+      if (!item?.Id || !item?.Title) continue;
+      const title = cleanHtmlText(String(item.Title));
+      const directUrl = `https://fa-eosd-saasfaprod1.fa.ocs.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1001/job/${item.Id}`;
+      if (!isDirectJobPositionUrl(directUrl)) continue;
+
+      const isAcademicOrResearch =
+        /\b(phd|postdoc|postdoctoral|professor|lecturer|fellow|research|scientist|scholar|teaching|faculty|assistant|specialist|analyst|engineer|lektor|adjunkt|forsker|videnskabelig|stipendiat|instructor|clinical|academic)\b/i.test(
+          title
+        );
+      if (!isAcademicOrResearch) continue;
+
+      const rawLoc = String(item.PrimaryLocation || 'Odense M, Denmark');
+      const parts = rawLoc.split(',').map((p) => p.trim()).filter(Boolean);
+      let city = parts[0] || 'Odense';
+      if (/^odense(\s+[a-z])?$/i.test(city)) city = 'Odense';
+      else if (/sønderborg|sonderborg/i.test(city)) city = 'Sonderborg';
+      else if (/copenhagen|københavn/i.test(city)) city = 'Copenhagen';
+      else if (/denmark/i.test(city)) city = 'Odense';
+
+      const locationStr = `${city}, Denmark`;
+      const category = normalizeAcademicCategory(title);
+      const shortDesc = cleanHtmlText(String(item.ShortDescriptionStr || ''));
+
+      jobs.push({
+        id: `sdu-${item.Id}`,
+        url: directUrl,
+        title,
+        company_name: 'University of Southern Denmark (SDU)',
+        company_logo: 'https://www.google.com/s2/favicons?domain=sdu.dk&sz=128',
+        category,
+        tags: ['academic', 'europe', 'eu', 'denmark', city.toLowerCase(), 'university', 'sdu', category],
+        job_type: category === 'phd' ? 'fellowship' : category === 'postdoc' ? 'contract' : 'full_time',
+        publication_date: parseDateSafe(item.PostedDate),
+        candidate_required_location: locationStr,
+        parsed_location: {
+          continent: 'Europe',
+          country: 'Denmark',
+          city,
+        },
+        salary: '',
+        description: shortDesc || `${title} at University of Southern Denmark (SDU) in ${locationStr}.`,
+        system: 'academic',
+      });
+    }
+  } catch (err: any) {
+    console.warn('[SDU] Feed unavailable:', err?.message || 'error');
+  }
+  return jobs;
+}
+
+/**
+ * 10. University of Copenhagen (KU) — Official RSS XML Feed
+ * Direct single-position URLs: https://employment.ku.dk/all-vacancies/?show=<id>
+ */
+export async function fetchKuJobs(): Promise<AggregatedJob[]> {
+  const jobs: AggregatedJob[] = [];
+  try {
+    const res = await fetch('https://employment.ku.dk/all-vacancies/?get_rss=1', {
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (compatible; SeekrBot/1.0)',
+        Accept: 'application/rss+xml, application/xml, text/xml',
+      },
+      signal: AbortSignal.timeout(7000),
+    });
+    if (!res.ok) return jobs;
+    const xml = await res.text();
+    const Parser = (await import('rss-parser')).default;
+    const parser = new Parser();
+    const feed = await parser.parseString(xml);
+
+    for (const item of feed.items || []) {
+      const title = cleanHtmlText(item.title || '');
+      const rawLink = String(item.link || item.guid || '').trim();
+      const showMatch = rawLink.match(/[?&]show=(\d+)/);
+      const directUrl = showMatch
+        ? `https://employment.ku.dk/all-vacancies/?show=${showMatch[1]}`
+        : rawLink;
+      if (!title || !directUrl || !isDirectJobPositionUrl(directUrl)) continue;
+
+      const category = normalizeAcademicCategory(title);
+      const desc = cleanHtmlText(item.contentSnippet || item.content || '');
+      jobs.push({
+        id: `ku-${showMatch?.[1] || encodeURIComponent(title).slice(0, 24)}`,
+        url: directUrl,
+        title,
+        company_name: 'University of Copenhagen',
+        company_logo: 'https://www.google.com/s2/favicons?domain=ku.dk&sz=128',
+        category,
+        tags: ['academic', 'europe', 'eu', 'denmark', 'copenhagen', 'university', 'ku', category],
+        job_type: category === 'phd' ? 'fellowship' : category === 'postdoc' ? 'contract' : 'full_time',
+        publication_date: parseDateSafe(item.isoDate || item.pubDate),
+        candidate_required_location: 'Copenhagen, Denmark',
+        parsed_location: {
+          continent: 'Europe',
+          country: 'Denmark',
+          city: 'Copenhagen',
+        },
+        salary: '',
+        description: desc ? desc.slice(0, 700) : `${title} at University of Copenhagen in Copenhagen, Denmark.`,
+        system: 'academic',
+      });
+    }
+  } catch (err: any) {
+    console.warn('[KU] Feed unavailable:', err?.message || 'error');
+  }
+  return jobs;
+}
+
+/**
+ * 11. Roskilde University (RUC, Denmark) — Official Vacancies Page
+ * Direct single-position URLs: https://candidate.hr-manager.net/ApplicationInit.aspx?...
+ */
+export async function fetchRucJobs(): Promise<AggregatedJob[]> {
+  const jobs: AggregatedJob[] = [];
+  try {
+    const res = await fetch('https://ruc.dk/en/vacant-positions-roskilde-university', {
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (compatible; SeekrBot/1.0)',
+        Accept: 'text/html',
+      },
+      signal: AbortSignal.timeout(7000),
+    });
+    if (!res.ok) return jobs;
+    const html = await res.text();
+    const anchorRegex = /<a[^>]*href="(https:\/\/candidate\.hr-manager\.net\/ApplicationInit\.aspx\?[^"]+)"[^>]*>([\s\S]*?)<\/a>/gi;
+    let m: RegExpExecArray | null;
+    const seen = new Set<string>();
+
+    while ((m = anchorRegex.exec(html)) !== null) {
+      const directUrl = m[1].replace(/&amp;/gi, '&').trim();
+      if (seen.has(directUrl) || !isDirectJobPositionUrl(directUrl)) continue;
+      seen.add(directUrl);
+
+      const title = cleanHtmlText(m[2]);
+      if (!title) continue;
+      if (!/\b(postdoc|postdoctoral|phd|professor|lektor|adjunkt|forsker|fellow|lecturer|research|teaching|scientific|scholar)\b/i.test(title)) {
+        continue;
+      }
+
+      const projMatch = directUrl.match(/ProjectId=(\d+)/i);
+      const category = normalizeAcademicCategory(title);
+      jobs.push({
+        id: `ruc-${projMatch?.[1] || Math.random().toString(36).slice(2, 9)}`,
+        url: directUrl,
+        title,
+        company_name: 'Roskilde University (RUC)',
+        company_logo: 'https://www.google.com/s2/favicons?domain=ruc.dk&sz=128',
+        category,
+        tags: ['academic', 'europe', 'eu', 'denmark', 'roskilde', 'university', 'ruc', category],
+        job_type: category === 'phd' ? 'fellowship' : category === 'postdoc' ? 'contract' : 'full_time',
+        publication_date: new Date().toISOString(),
+        candidate_required_location: 'Roskilde, Denmark',
+        parsed_location: {
+          continent: 'Europe',
+          country: 'Denmark',
+          city: 'Roskilde',
+        },
+        salary: '',
+        description: `${title} at Roskilde University (RUC) in Roskilde, Denmark.`,
+        system: 'academic',
+      });
+    }
+  } catch (err: any) {
+    console.warn('[RUC] Feed unavailable:', err?.message || 'error');
+  }
+  return jobs;
+}
+
+/**
+ * 12. University of Helsinki (Finland) — Official RSS XML Feed
+ * Direct single-position URLs: https://jobs.helsinki.fi/job/...
+ */
+export async function fetchUniversityOfHelsinkiJobs(): Promise<AggregatedJob[]> {
+  const jobs: AggregatedJob[] = [];
+  try {
+    const res = await fetch('https://jobs.helsinki.fi/feed.xml', {
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (compatible; SeekrBot/1.0)',
+        Accept: 'application/rss+xml, application/xml, text/xml',
+      },
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!res.ok) return jobs;
+    const xml = await res.text();
+    const Parser = (await import('rss-parser')).default;
+    const parser = new Parser();
+    const feed = await parser.parseString(xml);
+
+    for (const item of feed.items || []) {
+      const link = String(item.link || '').trim();
+      const rawTitle = cleanHtmlText(item.title || '');
+      if (!link || !rawTitle || !isDirectJobPositionUrl(link)) continue;
+
+      const locParenMatch = rawTitle.match(/\(([^(),]+),\s*FI\)\s*$/i);
+      const city = locParenMatch?.[1]?.trim() || 'Helsinki';
+      const title = rawTitle.replace(/\s*\([^(),]+,\s*FI\)\s*$/i, '').trim();
+      const category = normalizeAcademicCategory(title);
+      const desc = cleanHtmlText(item.contentSnippet || item.content || '');
+      const cleanGuid = String(item.guid || title).replace(/[^a-zA-Z0-9_-]/g, '').slice(-32);
+
+      jobs.push({
+        id: `helsinki-${cleanGuid}`,
+        url: link,
+        title,
+        company_name: 'University of Helsinki',
+        company_logo: 'https://www.google.com/s2/favicons?domain=helsinki.fi&sz=128',
+        category,
+        tags: ['academic', 'europe', 'eu', 'finland', city.toLowerCase(), 'university', category],
+        job_type: category === 'phd' ? 'fellowship' : category === 'postdoc' ? 'contract' : 'full_time',
+        publication_date: parseDateSafe(item.isoDate || item.pubDate),
+        candidate_required_location: `${city}, Finland`,
+        parsed_location: {
+          continent: 'Europe',
+          country: 'Finland',
+          city,
+        },
+        salary: '',
+        description: desc ? desc.slice(0, 700) : `${title} at University of Helsinki in ${city}, Finland.`,
+        system: 'academic',
+      });
+    }
+  } catch (err: any) {
+    console.warn('[University of Helsinki] RSS unavailable:', err?.message || 'error');
+  }
+  return jobs;
+}
+
+/**
+ * 13. University of Vienna (Austria) — Official RSS XML Feed
+ * Direct single-position URLs: https://jobs.univie.ac.at/job/...
+ */
+export async function fetchUniversityOfViennaJobs(): Promise<AggregatedJob[]> {
+  const jobs: AggregatedJob[] = [];
+  try {
+    const res = await fetch('https://jobs.univie.ac.at/feed.xml?lang=en', {
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (compatible; SeekrBot/1.0)',
+        Accept: 'application/rss+xml, application/xml, text/xml',
+      },
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!res.ok) return jobs;
+    const xml = await res.text();
+    const Parser = (await import('rss-parser')).default;
+    const parser = new Parser();
+    const feed = await parser.parseString(xml);
+
+    for (const item of feed.items || []) {
+      const link = String(item.link || '').trim();
+      const rawTitle = cleanHtmlText(item.title || '');
+      if (!link || !rawTitle || !isDirectJobPositionUrl(link)) continue;
+
+      const title = rawTitle.replace(/\s*\(AT\)\s*$/i, '').trim();
+      const isAcademic =
+        /\b(phd|praedoc|prae-doc|postdoc|postdoctoral|professor|lecturer|fellow|research|scientist|scholar|teaching|faculty|assistant|specialist|analyst|engineer|wissenschaft|universitätsassistent|studienassistent|senior scientist|senior lecturer|data|lab)\b/i.test(
+          title
+        );
+      if (!isAcademic) continue;
+
+      const category = normalizeAcademicCategory(title);
+      const desc = cleanHtmlText(item.contentSnippet || item.content || '');
+      const cleanGuid = String(item.guid || title).replace(/[^a-zA-Z0-9_-]/g, '').slice(-32);
+
+      jobs.push({
+        id: `univie-${cleanGuid}`,
+        url: link,
+        title,
+        company_name: 'University of Vienna',
+        company_logo: 'https://www.google.com/s2/favicons?domain=univie.ac.at&sz=128',
+        category,
+        tags: ['academic', 'europe', 'eu', 'austria', 'vienna', 'university', category],
+        job_type: category === 'phd' ? 'fellowship' : category === 'postdoc' ? 'contract' : 'full_time',
+        publication_date: parseDateSafe(item.isoDate || item.pubDate),
+        candidate_required_location: 'Vienna, Austria',
+        parsed_location: {
+          continent: 'Europe',
+          country: 'Austria',
+          city: 'Vienna',
+        },
+        salary: '',
+        description: desc ? desc.slice(0, 700) : `${title} at University of Vienna in Vienna, Austria.`,
+        system: 'academic',
+      });
+    }
+  } catch (err: any) {
+    console.warn('[University of Vienna] RSS unavailable:', err?.message || 'error');
+  }
+  return jobs;
+}
+
+/**
+ * 14. EPFL (Switzerland) — Official Career Portal
+ * Direct single-position URLs: https://careers.epfl.ch/job/<slug>/<id>/
+ */
+export async function fetchEpflJobs(): Promise<AggregatedJob[]> {
+  const jobs: AggregatedJob[] = [];
+  try {
+    const res = await fetch('https://careers.epfl.ch/search/?q=&sortColumn=referencedate&sortDirection=desc', {
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+        Accept: 'text/html',
+      },
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!res.ok) return jobs;
+    const html = await res.text();
+    const rows = html.split(/<tr[^>]*class="[^"]*data-row[^"]*"[^>]*>/i).slice(1);
+    const seen = new Set<string>();
+
+    for (const row of rows) {
+      const linkMatch = row.match(/<a[^>]*href="(\/job\/[^"]+)"[^>]*class="jobTitle-link"[^>]*>([\s\S]*?)<\/a>/i) ||
+        row.match(/<a[^>]*class="jobTitle-link"[^>]*href="(\/job\/[^"]+)"[^>]*>([\s\S]*?)<\/a>/i);
+      if (!linkMatch) continue;
+
+      const directUrl = `https://careers.epfl.ch${linkMatch[1].trim()}`;
+      if (seen.has(directUrl) || !isDirectJobPositionUrl(directUrl)) continue;
+      seen.add(directUrl);
+
+      const title = cleanHtmlText(linkMatch[2]);
+      if (!title) continue;
+
+      const cityMatch = row.match(/<span[^>]*class="jobShifttype"[^>]*>([\s\S]*?)<\/span>/i);
+      const deptMatch = row.match(/<span[^>]*class="jobDepartment"[^>]*>([\s\S]*?)<\/span>/i);
+      const city = cleanHtmlText(cityMatch?.[1] || '') || 'Lausanne';
+      const dept = cleanHtmlText(deptMatch?.[1] || '');
+      const idMatch = linkMatch[1].match(/\/(\d+)\/?$/);
+      const category = normalizeAcademicCategory(title);
+
+      jobs.push({
+        id: `epfl-${idMatch?.[1] || Math.random().toString(36).slice(2, 9)}`,
+        url: directUrl,
+        title,
+        company_name: 'EPFL (École Polytechnique Fédérale de Lausanne)',
+        company_logo: 'https://www.google.com/s2/favicons?domain=epfl.ch&sz=128',
+        category,
+        tags: ['academic', 'europe', 'switzerland', city.toLowerCase(), 'university', 'epfl', category],
+        job_type: category === 'phd' ? 'fellowship' : category === 'postdoc' ? 'contract' : 'full_time',
+        publication_date: new Date().toISOString(),
+        candidate_required_location: `${city}, Switzerland`,
+        parsed_location: {
+          continent: 'Europe',
+          country: 'Switzerland',
+          city,
+        },
+        salary: '',
+        description: `${title} at EPFL${dept ? ` (${dept})` : ''} in ${city}, Switzerland.`,
+        system: 'academic',
+      });
+    }
+  } catch (err: any) {
+    console.warn('[EPFL] Portal unavailable:', err?.message || 'error');
+  }
+  return jobs;
+}
+
+/**
+ * 15. CERN (Switzerland / France) — SmartRecruiters Public API
+ * Direct single-position URLs: https://jobs.smartrecruiters.com/CERN/<id>
+ */
+export async function fetchCernJobs(): Promise<AggregatedJob[]> {
+  const jobs: AggregatedJob[] = [];
+  try {
+    const res = await fetch('https://api.smartrecruiters.com/v1/companies/CERN/postings?limit=50', {
+      headers: { Accept: 'application/json' },
+      signal: AbortSignal.timeout(7000),
+    });
+    if (!res.ok) return jobs;
+    const data: any = await res.json();
+    const list = data?.content;
+    if (!Array.isArray(list)) return jobs;
+
+    for (const item of list) {
+      if (!item?.id || !item?.name) continue;
+      const title = cleanHtmlText(String(item.name));
+      const directUrl = `https://jobs.smartrecruiters.com/CERN/${item.id}`;
+      if (!isDirectJobPositionUrl(directUrl)) continue;
+
+      const countryCode = String(item.location?.country || 'ch').toLowerCase();
+      const country = countryCode === 'fr' ? 'France' : 'Switzerland';
+      const city = cleanHtmlText(String(item.location?.city || 'Geneva')) || 'Geneva';
+      const dept = cleanHtmlText(String(item.department?.label || ''));
+      const category = normalizeAcademicCategory(title);
+
+      jobs.push({
+        id: `cern-${item.id}`,
+        url: directUrl,
+        title,
+        company_name: 'CERN',
+        company_logo: 'https://www.google.com/s2/favicons?domain=cern.ch&sz=128',
+        category,
+        tags: ['academic', 'europe', country.toLowerCase(), city.toLowerCase(), 'research', 'cern', category],
+        job_type: category === 'phd' ? 'fellowship' : category === 'postdoc' ? 'contract' : 'full_time',
+        publication_date: parseDateSafe(item.releasedDate),
+        candidate_required_location: `${city}, ${country}`,
+        parsed_location: {
+          continent: 'Europe',
+          country,
+          city,
+        },
+        salary: '',
+        description: `${title} at CERN${dept ? ` (Department: ${dept})` : ''} in ${city}, ${country}.`,
+        system: 'academic',
+      });
+    }
+  } catch (err: any) {
+    console.warn('[CERN] API unavailable:', err?.message || 'error');
+  }
+  return jobs;
+}
+
+/**
+ * 16. Norwegian Universities (NTNU & University of Oslo) — Official Vacancies Portals
+ * Direct single-position URLs: https://www.jobbnorge.no/en/available-jobs/job/<id>/<slug>
+ */
+export async function fetchNorwayUniversityJobs(): Promise<AggregatedJob[]> {
+  const jobs: AggregatedJob[] = [];
+  const seen = new Set<string>();
+
+  await Promise.allSettled([
+    (async () => {
+      try {
+        const res = await fetch('https://www.ntnu.edu/vacancies', {
+          headers: { 'User-Agent': 'Mozilla/5.0 (compatible; SeekrBot/1.0)', Accept: 'text/html' },
+          signal: AbortSignal.timeout(7000),
+        });
+        if (!res.ok) return;
+        const html = await res.text();
+        const re = /<a[^>]*href="(https:\/\/www\.jobbnorge\.no\/en\/available-jobs\/job\/(\d+)\/[^"]+)"[^>]*>([\s\S]*?)<\/a>/gi;
+        let m: RegExpExecArray | null;
+        while ((m = re.exec(html)) !== null) {
+          const directUrl = m[1].trim();
+          const jobId = m[2];
+          if (seen.has(directUrl) || !isDirectJobPositionUrl(directUrl)) continue;
+          seen.add(directUrl);
+          const title = cleanHtmlText(m[3]).replace(/\s*\(jobbnorge\.no\)\s*$/i, '').trim();
+          if (!title) continue;
+          const category = normalizeAcademicCategory(title);
+          jobs.push({
+            id: `ntnu-${jobId}`,
+            url: directUrl,
+            title,
+            company_name: 'NTNU (Norwegian University of Science and Technology)',
+            company_logo: 'https://www.google.com/s2/favicons?domain=ntnu.no&sz=128',
+            category,
+            tags: ['academic', 'europe', 'norway', 'trondheim', 'university', 'ntnu', category],
+            job_type: category === 'phd' ? 'fellowship' : category === 'postdoc' ? 'contract' : 'full_time',
+            publication_date: new Date().toISOString(),
+            candidate_required_location: 'Trondheim, Norway',
+            parsed_location: { continent: 'Europe', country: 'Norway', city: 'Trondheim' },
+            salary: '',
+            description: `${title} at NTNU (Norwegian University of Science and Technology) in Trondheim, Norway.`,
+            system: 'academic',
+          });
+        }
+      } catch {}
+    })(),
+    (async () => {
+      try {
+        const res = await fetch('https://www.uio.no/english/about/vacancies/academic/', {
+          headers: { 'User-Agent': 'Mozilla/5.0 (compatible; SeekrBot/1.0)', Accept: 'text/html' },
+          signal: AbortSignal.timeout(7000),
+        });
+        if (!res.ok) return;
+        const html = await res.text();
+        const re = /<a[^>]*href="(https:\/\/www\.jobbnorge\.no\/en\/available-jobs\/job\/(\d+)\/[^"]+)"[^>]*>([\s\S]*?)<\/a>/gi;
+        let m: RegExpExecArray | null;
+        while ((m = re.exec(html)) !== null) {
+          const directUrl = m[1].trim();
+          const jobId = m[2];
+          if (seen.has(directUrl) || !isDirectJobPositionUrl(directUrl)) continue;
+          seen.add(directUrl);
+          const title = cleanHtmlText(m[3]).replace(/\s*\(jobbnorge\.no\)\s*$/i, '').trim();
+          if (!title) continue;
+          const category = normalizeAcademicCategory(title);
+          jobs.push({
+            id: `uio-${jobId}`,
+            url: directUrl,
+            title,
+            company_name: 'University of Oslo (UiO)',
+            company_logo: 'https://www.google.com/s2/favicons?domain=uio.no&sz=128',
+            category,
+            tags: ['academic', 'europe', 'norway', 'oslo', 'university', 'uio', category],
+            job_type: category === 'phd' ? 'fellowship' : category === 'postdoc' ? 'contract' : 'full_time',
+            publication_date: new Date().toISOString(),
+            candidate_required_location: 'Oslo, Norway',
+            parsed_location: { continent: 'Europe', country: 'Norway', city: 'Oslo' },
+            salary: '',
+            description: `${title} at University of Oslo (UiO) in Oslo, Norway.`,
+            system: 'academic',
+          });
+        }
+      } catch {}
+    })(),
+  ]);
+
+  return jobs;
+}
+
+/**
+ * 17. Jobs.ac.uk (UK & European Academic Positions)
+ * Direct single-position URLs: https://www.jobs.ac.uk/job/<id>/<slug>
+ */
+export async function fetchJobsAcUkJobs(): Promise<AggregatedJob[]> {
+  const jobs: AggregatedJob[] = [];
+  const seen = new Set<string>();
+  const listUrls = [
+    'https://www.jobs.ac.uk/search/?keywords=&category=0100&locations=1000',
+    'https://www.jobs.ac.uk/search/?keywords=postdoc&locations=1000',
+  ];
+
+  await Promise.allSettled(
+    listUrls.map(async (listUrl) => {
+      try {
+        const res = await fetch(listUrl, {
+          headers: {
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+            Accept: 'text/html',
+          },
+          signal: AbortSignal.timeout(8000),
+        });
+        if (!res.ok) return;
+        const html = await res.text();
+        const blocks = html.split(/class="j-search-result__result\b/i).slice(1);
+
+        for (const b of blocks) {
+          const linkMatch = b.match(/<a[^>]*href="(\/job\/[^"]+)"[^>]*>([\s\S]*?)<\/a>/i);
+          if (!linkMatch) continue;
+          const directUrl = `https://www.jobs.ac.uk${linkMatch[1].trim()}`;
+          if (seen.has(directUrl) || !isDirectJobPositionUrl(directUrl)) continue;
+          seen.add(directUrl);
+
+          const title = cleanHtmlText(linkMatch[2]);
+          if (!title) continue;
+          const empMatch = b.match(/class="j-search-result__employer"[^>]*>([\s\S]*?)<\/div>/i);
+          const locMatch = b.match(/<div>\s*Location:\s*([\s\S]*?)<\/div>/i);
+          const deptMatch = b.match(/class="j-search-result__department"[^>]*>([\s\S]*?)<\/div>/i);
+          const salMatch = b.match(/<strong>\s*Salary:\s*<\/strong>\s*([^<\n]+)/i);
+
+          const institution = cleanHtmlText(empMatch?.[1] || '') || 'UK / European University';
+          const rawCity = cleanHtmlText(locMatch?.[1] || '')
+            .replace(/,\s*(hybrid|remote|on-site)$/i, '')
+            .replace(/\b(hybrid|remote)\b/gi, '')
+            .replace(/,\s*$/, '')
+            .trim();
+          const dept = cleanHtmlText(deptMatch?.[1] || '');
+          const salary = cleanHtmlText(salMatch?.[1] || '');
+          const category = normalizeAcademicCategory(title);
+
+          // Infer country accurately (avoid tagging Sydney/Australia or North America as Europe/UK)
+          const locContext = `${rawCity} ${institution}`;
+          let continent = 'Europe';
+          let country = 'United Kingdom';
+          let city = rawCity || 'London';
+          if (/\baustralia|sydney|melbourne|brisbane|perth|adelaide|canberra\b/i.test(locContext)) {
+            continent = 'Oceania';
+            country = 'Australia';
+          } else if (/\bnew zealand|auckland|wellington|christchurch\b/i.test(locContext)) {
+            continent = 'Oceania';
+            country = 'New Zealand';
+          } else if (/\bsingapore|hong kong|china|japan|tokyo|seoul\b/i.test(locContext)) {
+            continent = 'Asia';
+            country = /singapore/i.test(locContext) ? 'Singapore' : /hong kong/i.test(locContext) ? 'Hong Kong' : /japan|tokyo/i.test(locContext) ? 'Japan' : 'China';
+          } else if (/\bunited states|\busa\b|boston|new york|california\b/i.test(locContext)) {
+            continent = 'Americas';
+            country = 'United States';
+          } else if (/\bcanada|toronto|vancouver|montreal\b/i.test(locContext)) {
+            continent = 'Americas';
+            country = 'Canada';
+          } else if (/\bireland|dublin|galway|cork|limerick\b/i.test(locContext)) country = 'Ireland';
+          else if (/\bgermany|berlin|munich|heidelberg\b/i.test(locContext)) country = 'Germany';
+          else if (/\bnetherlands|amsterdam|delft|leiden|utrecht\b/i.test(locContext)) country = 'Netherlands';
+          else if (/\bsweden|stockholm|uppsala|lund\b/i.test(locContext)) country = 'Sweden';
+          else if (/\bdenmark|copenhagen|aarhus\b/i.test(locContext)) country = 'Denmark';
+
+          const idPart = linkMatch[1].split('/')[2] || Math.random().toString(36).slice(2, 9);
+          jobs.push({
+            id: `jacuk-${idPart}`,
+            url: directUrl,
+            title,
+            company_name: institution,
+            company_logo: resolveAcademicLogo(institution, 'jobs.ac.uk'),
+            category,
+            tags: ['academic', continent.toLowerCase(), country.toLowerCase(), city.toLowerCase(), 'university', category].filter(Boolean),
+            job_type: category === 'phd' ? 'fellowship' : category === 'postdoc' ? 'contract' : 'full_time',
+            publication_date: new Date().toISOString(),
+            candidate_required_location: `${city}, ${country}`,
+            parsed_location: {
+              continent,
+              country,
+              city,
+            },
+            salary,
+            description: `${title} at ${institution}${dept ? ` (${dept})` : ''} in ${city}, ${country}.`,
+            system: 'academic',
+          });
+        }
+      } catch {}
+    })
+  );
+
+  return jobs;
+}
+
+/**
  * Aggregate ALL live Academic Job Feeds — every single result carries a verified direct URL
  * pointing straight to the individual job posting page.
  */
 export async function fetchAllLiveAcademicJobs(appId: string, appKey: string): Promise<AggregatedJob[]> {
   const results = await Promise.allSettled([
     fetchAarhusUniversityJobs(),
+    fetchDtuJobs(),
+    fetchSduJobs(),
+    fetchKuJobs(),
+    fetchRucJobs(),
+    fetchUniversityOfHelsinkiJobs(),
+    fetchUniversityOfViennaJobs(),
+    fetchEpflJobs(),
+    fetchCernJobs(),
+    fetchNorwayUniversityJobs(),
+    fetchJobsAcUkJobs(),
     fetchTumJobs(),
     fetchEthZurichJobs(),
     fetchAcademicTransferJobs(),

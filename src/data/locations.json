@@ -2447,7 +2447,10 @@
         "Steiermark",
         "Tirol",
         "Vorarlberg",
-        "Wien"
+        "Wien",
+        "Graz",
+        "Innsbruck",
+        "Linz"
     ],
     "Belarus": [
         "Minsk",
@@ -2469,7 +2472,10 @@
         "Namur",
         "Oost-Vlaanderen",
         "Vlaams-Brabant",
-        "West-Vlaanderen"
+        "West-Vlaanderen",
+        "Leuven",
+        "Ghent",
+        "Antwerp"
     ],
     "Bosnia/Herzegovina": [
         "Sarajevo"
@@ -2541,7 +2547,9 @@
         "Stredocesky",
         "Ustecky",
         "Vysocina",
-        "Zlinsky"
+        "Zlinsky",
+        "Prague",
+        "Brno"
     ],
     "Denmark": [
         "Copenhagen (Kobenhavn)",
@@ -2559,7 +2567,15 @@
         "Storstrom",
         "Vejle",
         "Vestsjalland",
-        "Viborg"
+        "Viborg",
+        "Copenhagen",
+        "Aarhus",
+        "Odense",
+        "Kgs. Lyngby",
+        "Aalborg",
+        "Kolding",
+        "Esbjerg",
+        "Sonderborg"
     ],
     "Estonia": [
         "Harjumaa (Tallinn)",
@@ -2585,7 +2601,11 @@
         "Ita-Suomen Laani",
         "Lansi-Suomen Laani",
         "Lappi",
-        "Oulun Laani"
+        "Oulun Laani",
+        "Espoo",
+        "Tampere",
+        "Turku",
+        "Oulu"
     ],
     "France": [
         "Paris",
@@ -2610,7 +2630,15 @@
         "Picardie",
         "Poitou-Charentes",
         "Provence-Alpes-Cote d'Azur",
-        "Rhone-Alpes"
+        "Rhone-Alpes",
+        "Lyon",
+        "Toulouse",
+        "Grenoble",
+        "Nice",
+        "Strasbourg",
+        "Saclay",
+        "Bordeaux",
+        "Marseille"
     ],
     "Georgia": [
         "T'bilisi",
@@ -2651,7 +2679,16 @@
         "Sachsen",
         "Sachsen-Anhalt",
         "Schleswig-Holstein",
-        "Thueringen"
+        "Thueringen",
+        "Munich",
+        "Heidelberg",
+        "Aachen",
+        "Karlsruhe",
+        "Tübingen",
+        "Bonn",
+        "Freiburg",
+        "Göttingen",
+        "Dresden"
     ],
     "Greece": [
         "Athens",
@@ -2815,7 +2852,8 @@
         "Waterford",
         "Westmeath",
         "Wexford",
-        "Wicklow"
+        "Wicklow",
+        "Maynooth"
     ],
     "Italy": [
         "Rome",
@@ -2838,7 +2876,13 @@
         "Trentino-Alto Adige",
         "Umbria",
         "Valle d'Aosta",
-        "Veneto"
+        "Veneto",
+        "Milan",
+        "Turin",
+        "Bologna",
+        "Padua",
+        "Pisa",
+        "Trento"
     ],
     "Latvia": [
         "Riga",
@@ -3071,7 +3115,14 @@
         "Overijssel",
         "Utrecht",
         "Zeeland",
-        "Zuid-Holland"
+        "Zuid-Holland",
+        "Delft",
+        "Leiden",
+        "Eindhoven",
+        "Wageningen",
+        "Maastricht",
+        "Nijmegen",
+        "Rotterdam"
     ],
     "Norway": [
         "Oslo",
@@ -3092,7 +3143,11 @@
         "Telemark",
         "Troms",
         "Vest-Agder",
-        "Vestfold"
+        "Vestfold",
+        "Trondheim",
+        "Bergen",
+        "Tromso",
+        "Stavanger"
     ],
     "Poland": [
         "Warsaw",
@@ -3111,7 +3166,10 @@
         "Swietokrzyskie",
         "Warminsko-Mazurskie",
         "Wielkopolskie",
-        "Zachodniopomorskie"
+        "Zachodniopomorskie",
+        "Krakow",
+        "Wroclaw",
+        "Gdansk"
     ],
     "Portugal": [
         "Lisbon",
@@ -3376,7 +3434,12 @@
         "Melilla",
         "Murcia",
         "Navarra",
-        "Pais Vasco (Basque Country)"
+        "Pais Vasco (Basque Country)",
+        "Barcelona",
+        "Valencia",
+        "Bilbao",
+        "Granada",
+        "Seville"
     ],
     "Sweden": [
         "Stockholm",
@@ -3399,7 +3462,10 @@
         "Vasterbottens",
         "Vasternorrlands",
         "Vastmanlands",
-        "Vastra Gotalands"
+        "Vastra Gotalands",
+        "Gothenburg",
+        "Lund",
+        "Linkoping"
     ],
     "Switzerland": [
         "Bern",
@@ -3427,7 +3493,10 @@
         "Valais",
         "Vaud",
         "Zug",
-        "Zurich"
+        "Zurich",
+        "Lausanne",
+        "Geneva",
+        "Basel"
     ],
     "Ukraine": [
         "Kiev (Kyyiv)",

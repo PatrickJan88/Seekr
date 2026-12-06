@@ -909,6 +909,9 @@ countryMap.set('scotland', countryMap.get('united kingdom')!);
 countryMap.set('wales', countryMap.get('united kingdom')!);
 countryMap.set('deutschland', countryMap.get('germany')!);
 countryMap.set('de', countryMap.get('germany')!);
+countryMap.set('czechia', countryMap.get('czech republic')!);
+countryMap.set('republic of ireland', countryMap.get('ireland')!);
+countryMap.set('danmark', countryMap.get('denmark')!);
 
 cityMap.set('london', { city: 'London', country: 'United Kingdom' });
 cityMap.set('paris', { city: 'Paris', country: 'France' });
@@ -920,6 +923,28 @@ cityMap.set('san francisco', { city: 'San Francisco', country: 'United States' }
 cityMap.set('amsterdam', { city: 'Amsterdam', country: 'Netherlands' });
 cityMap.set('toronto', { city: 'Toronto', country: 'Canada' });
 cityMap.set('manchester', { city: 'Manchester', country: 'United Kingdom' });
+cityMap.set('copenhagen', { city: 'Copenhagen', country: 'Denmark' });
+cityMap.set('københavn', { city: 'Copenhagen', country: 'Denmark' });
+cityMap.set('aarhus', { city: 'Aarhus', country: 'Denmark' });
+cityMap.set('arhus', { city: 'Aarhus', country: 'Denmark' });
+cityMap.set('odense', { city: 'Odense', country: 'Denmark' });
+cityMap.set('odense m', { city: 'Odense', country: 'Denmark' });
+cityMap.set('kgs. lyngby', { city: 'Kgs. Lyngby', country: 'Denmark' });
+cityMap.set('lyngby', { city: 'Kgs. Lyngby', country: 'Denmark' });
+cityMap.set('kongens lyngby', { city: 'Kgs. Lyngby', country: 'Denmark' });
+cityMap.set('roskilde', { city: 'Roskilde', country: 'Denmark' });
+cityMap.set('aalborg', { city: 'Aalborg', country: 'Denmark' });
+cityMap.set('helsinki', { city: 'Helsinki', country: 'Finland' });
+cityMap.set('espoo', { city: 'Espoo', country: 'Finland' });
+cityMap.set('vienna', { city: 'Vienna', country: 'Austria' });
+cityMap.set('wien', { city: 'Vienna', country: 'Austria' });
+cityMap.set('lausanne', { city: 'Lausanne', country: 'Switzerland' });
+cityMap.set('geneva', { city: 'Geneva', country: 'Switzerland' });
+cityMap.set('meyrin', { city: 'Geneva', country: 'Switzerland' });
+cityMap.set('trondheim', { city: 'Trondheim', country: 'Norway' });
+cityMap.set('oslo', { city: 'Oslo', country: 'Norway' });
+cityMap.set('bergen', { city: 'Bergen', country: 'Norway' });
+cityMap.set('leuven', { city: 'Leuven', country: 'Belgium' });
 if (cityMap.has('munich')) cityMap.set('münchen', cityMap.get('munich')!);
 if (cityMap.has('cologne')) cityMap.set('köln', cityMap.get('cologne')!);
 

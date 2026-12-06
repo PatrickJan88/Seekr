@@ -16,6 +16,7 @@ interface NestedLocationMenuProps {
   onSelectContinent: (continent: string) => void;
   onSelectCountry: (country: string) => void;
   onSelectCity: (city: string) => void;
+  onSelectLocation?: (location: LocationSelection) => void;
   multiSelect?: boolean;
   selectedLocations?: LocationSelection[];
   onToggleMultiLocation?: (location: LocationSelection) => void;
@@ -35,6 +36,7 @@ export function NestedLocationMenu({
   onSelectContinent,
   onSelectCountry,
   onSelectCity,
+  onSelectLocation,
   multiSelect = false,
   selectedLocations = [],
   onToggleMultiLocation,
@@ -131,6 +133,10 @@ export function NestedLocationMenu({
       onClearAllLocations?.();
       return;
     }
+    if (onSelectLocation) {
+      onSelectLocation({ continent: "", country: "", city: "" });
+      return;
+    }
     onSelectContinent("");
     onSelectCountry("");
     onSelectCity("");
@@ -140,6 +146,10 @@ export function NestedLocationMenu({
     if (multiSelect) {
       event?.preventDefault();
       onToggleMultiLocation?.(loc);
+      return;
+    }
+    if (onSelectLocation) {
+      onSelectLocation(loc);
       return;
     }
     onSelectContinent(loc.continent);
