@@ -243,7 +243,7 @@ export function SettingsPage({
 
   return (
     <div className="relative w-full flex-1 flex flex-col">
-      <div className="w-full flex-1 flex flex-col gap-2.5 sm:gap-3">
+      <div className="max-w-4xl mx-auto w-full flex-1 flex flex-col gap-2.5 sm:gap-3">
         {/* Account Card */}
         <section className="bg-white border border-[#efefef] rounded-xl shadow-2xs overflow-hidden">
           <div className="p-4 sm:p-5 flex items-center justify-between gap-4">
@@ -536,68 +536,54 @@ export function SettingsPage({
             )}
           </div>
 
-          <div className="px-4 sm:px-5 py-2.5 sm:py-3 bg-[#faf9f7] border-t border-[#efefef] flex flex-wrap items-center justify-between gap-3">
-            {storedResume ? (
-              <>
-                <p className="text-xs text-[#777c86]">
-                  Automatically used by AI Evaluator and Resume Tailoring tools.
-                </p>
-                <div className="flex items-center gap-2 flex-wrap">
-                  {storedResume.pdfBase64 && (
-                    <button
-                      type="button"
-                      onClick={downloadStoredPdf}
-                      className="inline-flex items-center justify-center h-[38px] px-3.5 rounded-lg text-[13px] font-medium text-[#121722] bg-white hover:bg-[#f3f4f6] border border-[#efefef] transition-colors shadow-2xs cursor-pointer"
-                      title="Download stored PDF"
-                    >
-                      Download
-                    </button>
-                  )}
+          {storedResume && (
+            <div className="px-4 sm:px-5 py-2.5 sm:py-3 bg-[#faf9f7] border-t border-[#efefef] flex flex-wrap items-center justify-between gap-3">
+              <p className="text-xs text-[#777c86]">
+                Automatically used by AI Evaluator and Resume Tailoring tools.
+              </p>
+              <div className="flex items-center gap-2 flex-wrap">
+                {storedResume.pdfBase64 && (
                   <button
                     type="button"
-                    onClick={() => setShowScannedText(!showScannedText)}
-                    className="inline-flex items-center justify-center h-[38px] px-3.5 rounded-lg text-[13px] font-medium text-[#0068f9] bg-white hover:bg-[#e8f1ff] border border-[#efefef] transition-colors shadow-2xs cursor-pointer"
+                    onClick={downloadStoredPdf}
+                    className="inline-flex items-center justify-center h-[38px] px-3.5 rounded-lg text-[13px] font-medium text-[#121722] bg-white hover:bg-[#f3f4f6] border border-[#efefef] transition-colors shadow-2xs cursor-pointer"
+                    title="Download stored PDF"
                   >
-                    {showScannedText ? 'Hide' : 'View'}
+                    Download
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => setShowDeleteResumeConfirm(true)}
-                    className="inline-flex items-center justify-center h-[38px] px-3.5 rounded-lg text-[13px] font-medium text-[#dc2626] bg-white hover:bg-red-50 border border-red-200 transition-colors shadow-2xs cursor-pointer"
-                    title="Delete stored CV"
-                  >
-                    Delete
-                  </button>
-                  <label
-                    htmlFor="settings-cv-replace"
-                    className="inline-flex items-center justify-center rounded-lg text-[13px] font-semibold bg-[#0068f9] hover:bg-[#024bb1] text-white shadow-2xs h-[38px] px-4 cursor-pointer transition-colors"
-                  >
-                    <span>{isUploadingResume ? 'Uploading...' : 'Replace'}</span>
-                    <input
-                      id="settings-cv-replace"
-                      type="file"
-                      accept=".pdf,application/pdf"
-                      className="hidden"
-                      disabled={isUploadingResume}
-                      onChange={(e) => e.target.files?.[0] && handleSettingsCvUpload(e.target.files[0])}
-                    />
-                  </label>
-                </div>
-              </>
-            ) : (
-              <>
-                <p className="text-xs text-[#777c86]">
-                  Supported format: PDF up to 10MB.
-                </p>
-                <label
-                  htmlFor="settings-cv-empty-upload"
-                  className="inline-flex items-center justify-center rounded-lg text-[13px] font-semibold bg-[#0068f9] hover:bg-[#024bb1] text-white shadow-2xs h-[38px] px-5 cursor-pointer transition-colors shrink-0"
+                )}
+                <button
+                  type="button"
+                  onClick={() => setShowScannedText(!showScannedText)}
+                  className="inline-flex items-center justify-center h-[38px] px-3.5 rounded-lg text-[13px] font-medium text-[#0068f9] bg-white hover:bg-[#e8f1ff] border border-[#efefef] transition-colors shadow-2xs cursor-pointer"
                 >
-                  {isUploadingResume ? 'Uploading...' : 'Upload CV'}
+                  {showScannedText ? 'Hide' : 'View'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowDeleteResumeConfirm(true)}
+                  className="inline-flex items-center justify-center h-[38px] px-3.5 rounded-lg text-[13px] font-medium text-[#dc2626] bg-white hover:bg-red-50 border border-red-200 transition-colors shadow-2xs cursor-pointer"
+                  title="Delete stored CV"
+                >
+                  Delete
+                </button>
+                <label
+                  htmlFor="settings-cv-replace"
+                  className="inline-flex items-center justify-center rounded-lg text-[13px] font-semibold bg-[#0068f9] hover:bg-[#024bb1] text-white shadow-2xs h-[38px] px-4 cursor-pointer transition-colors"
+                >
+                  <span>{isUploadingResume ? 'Uploading...' : 'Replace'}</span>
+                  <input
+                    id="settings-cv-replace"
+                    type="file"
+                    accept=".pdf,application/pdf"
+                    className="hidden"
+                    disabled={isUploadingResume}
+                    onChange={(e) => e.target.files?.[0] && handleSettingsCvUpload(e.target.files[0])}
+                  />
                 </label>
-              </>
-            )}
-          </div>
+              </div>
+            </div>
+          )}
         </section>
 
         {/* Customer Support Card */}

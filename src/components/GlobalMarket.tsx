@@ -256,6 +256,7 @@ export function GlobalMarket({
   const shareBackdropMouseDownRef = useRef(false);
   const searchContainerRef = useRef<HTMLDivElement>(null);
   const jobsScrollRef = useRef<HTMLDivElement>(null);
+  const [isScrolledFromTop, setIsScrolledFromTop] = useState(false);
   const prevRoleSyncRef = useRef<{ selectedRole: string; trackingSystem: string }>({
     selectedRole,
     trackingSystem,
@@ -866,6 +867,11 @@ export function GlobalMarket({
       }
     }
   }, [requestedTab, accountScope, trackingSystem]);
+
+  useEffect(() => {
+    const scrolled = (jobsScrollRef.current?.scrollTop ?? 0) > 2;
+    setIsScrolledFromTop(scrolled);
+  }, [activeMarketTab, loading, jobs.length, academicJobs.length, continentFilter, countryFilter, cityFilter, typeFilter, dateFilter, newGradFilter, searchTerm]);
 
   // Keep schedule clock fresh every 60s when scheduled AI tailoring is enabled
   useEffect(() => {
@@ -1603,7 +1609,15 @@ export function GlobalMarket({
         </div>
         </CollapsibleTabsHeader>
 
-        <div ref={jobsScrollRef} className="flex-1 min-h-0 overflow-y-auto bg-transparent relative z-0 isolate custom-scrollbar">
+        <div className="relative flex-1 min-h-0 flex flex-col">
+        <div
+          ref={jobsScrollRef}
+          onScroll={(e) => {
+            const scrolled = e.currentTarget.scrollTop > 2;
+            setIsScrolledFromTop((prev) => (prev === scrolled ? prev : scrolled));
+          }}
+          className="flex-1 min-h-0 overflow-y-auto bg-transparent relative z-0 isolate custom-scrollbar"
+        >
         {loading ? (
           <div className="h-full min-h-[260px] flex flex-col items-center justify-center text-[#777c86]">
             <Loader2 className="animate-spin mb-3 text-[#0068f9]" size={32} />
@@ -2204,6 +2218,24 @@ export function GlobalMarket({
             );
           })}
             </div>
+        )}
+        </div>
+
+        {!loading && !error && (
+          (activeMarketTab === 'for-you' && marketPrefs.enabled && !isTailoringDigest && !digestError && tailoredJobCards.length > 0) ||
+          (activeMarketTab !== 'for-you' && processedJobs.length > 0)
+        ) && (
+          <div
+            aria-hidden="true"
+            className={`pointer-events-none absolute inset-x-0 top-0 h-12 sm:h-14 z-20 transition-opacity duration-200 ease-out ${
+              isScrolledFromTop ? 'opacity-100' : 'opacity-0'
+            }`}
+          >
+            <div className="absolute inset-0 seekr-progressive-blur-top-1" />
+            <div className="absolute inset-0 seekr-progressive-blur-top-2" />
+            <div className="absolute inset-0 seekr-progressive-blur-top-3" />
+            <div className="absolute inset-0 bg-gradient-to-t from-white/0 via-white/70 via-55% to-white/95" />
+          </div>
         )}
       </div>
 
