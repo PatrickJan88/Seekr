@@ -1,8 +1,9 @@
+import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import express from "express";
 import { createServer as createViteServer } from "vite";
-import { GoogleGenAI, Type } from "@google/genai";
+import { GoogleGenAI, ThinkingLevel, Type } from "@google/genai";
 import {
   fetchAllTopCompanyJobs,
   fetchArbetsformedlingenJobs,
@@ -3792,6 +3793,72 @@ Return ONLY a valid JSON object strictly matching this schema:
     }
   });
 
+  const marketTailorInFlight = new Map<string, Promise<any>>();
+  const marketTailorRecentCache = new Map<string, { payload: any; expiresAt: number }>();
+
+  const formatMarketTailorError = (error: any): { status: number; message: string; retryable: boolean } => {
+    const rawMsg = String(error?.message || error || "");
+    let parsedCode: number | undefined = typeof error?.status === "number" ? error.status : undefined;
+    let parsedStatusText = "";
+    let parsedInnerMsg = rawMsg;
+
+    const jsonStart = rawMsg.indexOf("{");
+    if (jsonStart !== -1) {
+      try {
+        const parsed = JSON.parse(rawMsg.slice(jsonStart));
+        if (parsed?.error) {
+          if (typeof parsed.error.code === "number") parsedCode = parsed.error.code;
+          if (typeof parsed.error.status === "string") parsedStatusText = parsed.error.status;
+          if (typeof parsed.error.message === "string") parsedInnerMsg = parsed.error.message;
+        }
+      } catch {}
+    }
+
+    const combined = `${rawMsg} ${parsedStatusText} ${parsedInnerMsg}`.toLowerCase();
+    if (
+      parsedCode === 503 ||
+      combined.includes("503") ||
+      combined.includes("unavailable") ||
+      combined.includes("high demand") ||
+      combined.includes("overloaded") ||
+      combined.includes("timeout_")
+    ) {
+      return {
+        status: 503,
+        message: "The AI matching service is temporarily experiencing high demand. Please wait a few moments and try again.",
+        retryable: true
+      };
+    }
+
+    if (parsedCode === 429 || combined.includes("429") || combined.includes("resource_exhausted")) {
+      return {
+        status: 429,
+        message: "AI matching rate limit reached. Please wait a moment and try again.",
+        retryable: true
+      };
+    }
+
+    if (
+      parsedCode === 403 ||
+      combined.includes("permission_denied") ||
+      combined.includes("api_key_invalid")
+    ) {
+      return {
+        status: 403,
+        message: "Gemini API key is invalid or unauthorized. Please check your configuration in Settings > Secrets.",
+        retryable: false
+      };
+    }
+
+    return {
+      status: 500,
+      message: parsedInnerMsg && !parsedInnerMsg.trim().startsWith("{")
+        ? parsedInnerMsg
+        : "Failed to generate AI tailored market results.",
+      retryable: false
+    };
+  };
+
   // AI Job Market Auto-Extraction & Personalized Tailoring Endpoint
   app.post("/api/market-tailor", async (req, res) => {
     try {
@@ -3814,37 +3881,50 @@ Return ONLY a valid JSON object strictly matching this schema:
         });
       }
 
-      const ai = new GoogleGenAI({
-        apiKey: process.env.GEMINI_API_KEY,
-        httpOptions: {
-          headers: {
-            "User-Agent": "aistudio-build"
-          }
-        }
-      });
-
-      const compactJobs = jobs.slice(0, 14).map((j: any) => ({
+      const compactJobs = jobs.slice(0, 12).map((j: any) => ({
         id: String(j.id),
         title: String(j.title || "").slice(0, 120),
         company_name: String(j.company_name || "").slice(0, 80),
-        location: String(j.location || "Remote").slice(0, 100),
+        location: String(j.candidate_required_location || j.location || "Remote").slice(0, 100),
         publication_date: String(j.publication_date || ""),
         salary: String(j.salary || "").slice(0, 80),
         job_type: String(j.job_type || "").slice(0, 40),
         tags: Array.isArray(j.tags) ? j.tags.slice(0, 6) : [],
-        descriptionSnippet: String(j.descriptionSnippet || "").slice(0, 1500)
+        descriptionSnippet: String(j.descriptionSnippet || "").slice(0, 1000)
       }));
 
-      const visaSponsorshipFilterBlock = preferences.visaSponsorship
-        ? `
+      const requestHash = crypto
+        .createHash("sha256")
+        .update(JSON.stringify({ preferences, cvText: String(cvText || "").slice(0, 3500), compactJobs }))
+        .digest("hex");
+
+      const cachedEntry = marketTailorRecentCache.get(requestHash);
+      if (cachedEntry && cachedEntry.expiresAt > Date.now()) {
+        return res.json(cachedEntry.payload);
+      }
+
+      let activePromise = marketTailorInFlight.get(requestHash);
+      if (!activePromise) {
+        activePromise = (async () => {
+          const ai = new GoogleGenAI({
+            apiKey: process.env.GEMINI_API_KEY,
+            httpOptions: {
+              headers: {
+                "User-Agent": "aistudio-build"
+              }
+            }
+          });
+
+          const visaSponsorshipFilterBlock = preferences.visaSponsorship
+            ? `
 - Visa Sponsorship Filter (ENABLED): Filter out and EXCLUDE from tailoredJobs any role that meets any of these disqualifiers:
   1. Citizenship: The employer requires an EU/EEA or local passport/citizenship or security clearance that excludes non-EU or foreign applicants.
   2. Existing work authorization: The employer requires you to already hold unrestricted permission/authorization to work in that country without sponsorship.
   3. Visa sponsorship or work-permit support: The employer explicitly rules out visa sponsorship or work-permit support.
   For qualifying roles kept in tailoredJobs, check whether the employer explicitly offers sponsorship/work-permit support or leaves it unconfirmed, and quote/reference the employer's wording in tailoredReason when available (or note if sponsorship support is unconfirmed).`
-        : "";
+            : "";
 
-      const prompt = `
+          const prompt = `
 Analyze the candidate's individual Job Market preferences, optional CV background, and the candidate job postings below.
 For the top best-matching openings (up to 6 jobs, ranked highest fitScore first), auto-extract key structured job facts from each posting and explain why each opening fits this specific user.
 
@@ -3871,95 +3951,161 @@ Instructions:
 - Keep digestSummary to 1-2 crisp sentences summarizing what this tailored batch offers the user.
 `.trim();
 
-      const candidateModels = ["gemini-4-hydrogen", "gemini-3.1-flash-lite"];
-      let response: any = null;
-      let modelUsed = candidateModels[0];
-      let lastErr: any = null;
+          const attempts: Array<{ model: string; delayMs: number; useLowThinking: boolean }> = [
+            { model: "gemini-4-hydrogen", delayMs: 0, useLowThinking: true },
+            { model: "gemini-3.1-flash-lite", delayMs: 0, useLowThinking: false },
+            { model: "gemini-3.1-flash-lite", delayMs: 900, useLowThinking: false },
+            { model: "gemini-4-hydrogen", delayMs: 1800, useLowThinking: true },
+            { model: "gemini-3.1-flash-lite", delayMs: 2800, useLowThinking: false }
+          ];
 
-      for (const model of candidateModels) {
-        try {
-          modelUsed = model;
-          response = await ai.models.generateContent({
-            model,
-            contents: prompt,
-            config: {
-              systemInstruction: "You are Seekr's career intelligence analyst. Extract accurate facts from real job postings and rank matches objectively without inventing unavailable details.",
-              responseMimeType: "application/json",
-              responseSchema: {
-                type: Type.OBJECT,
-                properties: {
-                  digestSummary: {
-                    type: Type.STRING,
-                    description: "1-2 sentence overview of the tailored job digest."
-                  },
-                  tailoredJobs: {
-                    type: Type.ARRAY,
-                    items: {
-                      type: Type.OBJECT,
-                      properties: {
-                        jobId: { type: Type.STRING },
-                        fitScore: { type: Type.INTEGER },
-                        extractedWorkModel: { type: Type.STRING },
-                        extractedCompensation: { type: Type.STRING },
-                        extractedRequirements: {
-                          type: Type.ARRAY,
-                          items: { type: Type.STRING }
-                        },
-                        tailoredReason: { type: Type.STRING }
+          let response: any = null;
+          let modelUsed = attempts[0].model;
+          let lastErr: any = null;
+
+          for (const attempt of attempts) {
+            if (attempt.delayMs > 0) {
+              const jitter = Math.floor(Math.random() * 300);
+              await new Promise((resolve) => setTimeout(resolve, attempt.delayMs + jitter));
+            }
+
+            let timer: NodeJS.Timeout | null = null;
+            try {
+              modelUsed = attempt.model;
+              const perAttemptTimeoutMs = 14000;
+              const timeoutPromise = new Promise<never>((_, reject) => {
+                timer = setTimeout(() => {
+                  reject(new Error(`TIMEOUT_${perAttemptTimeoutMs}MS: Model ${attempt.model} timed out`));
+                }, perAttemptTimeoutMs);
+              });
+
+              const config: any = {
+                systemInstruction: "You are Seekr's career intelligence analyst. Extract accurate facts from real job postings and rank matches objectively without inventing unavailable details.",
+                responseMimeType: "application/json",
+                responseSchema: {
+                  type: Type.OBJECT,
+                  properties: {
+                    digestSummary: {
+                      type: Type.STRING,
+                      description: "1-2 sentence overview of the tailored job digest."
+                    },
+                    tailoredJobs: {
+                      type: Type.ARRAY,
+                      items: {
+                        type: Type.OBJECT,
+                        properties: {
+                          jobId: { type: Type.STRING },
+                          fitScore: { type: Type.INTEGER },
+                          extractedWorkModel: { type: Type.STRING },
+                          extractedCompensation: { type: Type.STRING },
+                          extractedRequirements: {
+                            type: Type.ARRAY,
+                            items: { type: Type.STRING }
+                          },
+                          tailoredReason: { type: Type.STRING }
+                        }
                       }
                     }
                   }
                 }
+              };
+
+              if (attempt.useLowThinking) {
+                config.thinkingConfig = { thinkingLevel: ThinkingLevel.LOW };
+              }
+
+              response = await Promise.race([
+                ai.models.generateContent({
+                  model: attempt.model,
+                  contents: prompt,
+                  config
+                }),
+                timeoutPromise
+              ]);
+              if (timer) clearTimeout(timer);
+              if (response?.text) break;
+            } catch (err: any) {
+              if (timer) clearTimeout(timer);
+              lastErr = err;
+              const msg = String(err?.message || err || "");
+              const isRetryable =
+                msg.includes("404") ||
+                msg.includes("NOT_FOUND") ||
+                msg.includes("503") ||
+                msg.includes("UNAVAILABLE") ||
+                msg.includes("high demand") ||
+                msg.includes("overloaded") ||
+                msg.includes("429") ||
+                msg.includes("RESOURCE_EXHAUSTED") ||
+                msg.includes("TIMEOUT_") ||
+                msg.includes("500") ||
+                msg.includes("INTERNAL") ||
+                msg.includes("fetch failed") ||
+                msg.includes("ECONNRESET");
+              console.log(`[Market Tailor] Attempt with ${attempt.model} failed (${isRetryable ? "retryable" : "fatal"}):`, msg.slice(0, 180));
+              if (!isRetryable) {
+                throw err;
               }
             }
-          });
-          if (response?.text) break;
-        } catch (err: any) {
-          lastErr = err;
-          const msg = String(err?.message || err || "");
-          const isRetryable = msg.includes("404") || msg.includes("NOT_FOUND") || msg.includes("503") || msg.includes("429") || msg.includes("RESOURCE_EXHAUSTED") || msg.includes("UNAVAILABLE");
-          if (!isRetryable) {
-            throw err;
           }
-        }
+
+          if (!response?.text) {
+            throw lastErr || new Error("Gemini API did not return tailored job results.");
+          }
+
+          const parsed = safeParseJSON(response.text, {
+            digestSummary: "",
+            tailoredJobs: []
+          });
+
+          const validIds = new Set(compactJobs.map((j: any) => j.id));
+          const tailoredJobs = Array.isArray(parsed?.tailoredJobs)
+            ? parsed.tailoredJobs
+                .filter((item: any) => item && validIds.has(String(item.jobId)))
+                .map((item: any) => ({
+                  jobId: String(item.jobId),
+                  fitScore: Math.max(0, Math.min(100, Number(item.fitScore) || 75)),
+                  extractedWorkModel: String(item.extractedWorkModel || "Flexible"),
+                  extractedCompensation: String(item.extractedCompensation || "Not specified"),
+                  extractedRequirements: Array.isArray(item.extractedRequirements)
+                    ? item.extractedRequirements.slice(0, 4).map((r: any) => String(r))
+                    : [],
+                  tailoredReason: String(item.tailoredReason || "")
+                }))
+                .sort((a: any, b: any) => b.fitScore - a.fitScore)
+            : [];
+
+          const payload = {
+            digestSummary: String(parsed?.digestSummary || `Selected ${tailoredJobs.length} opportunities matching your preferences.`),
+            tailoredJobs,
+            modelUsed
+          };
+
+          if (marketTailorRecentCache.size > 50) {
+            marketTailorRecentCache.clear();
+          }
+          marketTailorRecentCache.set(requestHash, {
+            payload,
+            expiresAt: Date.now() + 20_000
+          });
+
+          return payload;
+        })().finally(() => {
+          marketTailorInFlight.delete(requestHash);
+        });
+
+        marketTailorInFlight.set(requestHash, activePromise);
       }
 
-      if (!response?.text) {
-        throw lastErr || new Error("Gemini API did not return tailored job results.");
-      }
-
-      const parsed = safeParseJSON(response.text, {
-        digestSummary: "",
-        tailoredJobs: []
-      });
-
-      const validIds = new Set(compactJobs.map((j: any) => j.id));
-      const tailoredJobs = Array.isArray(parsed?.tailoredJobs)
-        ? parsed.tailoredJobs
-            .filter((item: any) => item && validIds.has(String(item.jobId)))
-            .map((item: any) => ({
-              jobId: String(item.jobId),
-              fitScore: Math.max(0, Math.min(100, Number(item.fitScore) || 75)),
-              extractedWorkModel: String(item.extractedWorkModel || "Flexible"),
-              extractedCompensation: String(item.extractedCompensation || "Not specified"),
-              extractedRequirements: Array.isArray(item.extractedRequirements)
-                ? item.extractedRequirements.slice(0, 4).map((r: any) => String(r))
-                : [],
-              tailoredReason: String(item.tailoredReason || "")
-            }))
-            .sort((a: any, b: any) => b.fitScore - a.fitScore)
-        : [];
-
-      return res.json({
-        digestSummary: String(parsed?.digestSummary || `Selected ${tailoredJobs.length} opportunities matching your preferences.`),
-        tailoredJobs,
-        modelUsed
-      });
+      const payload = await activePromise;
+      return res.json(payload);
     } catch (error: any) {
-      const msg = error?.message || "Failed to generate AI tailored market results.";
-      console.error("[Market Tailor] Error:", msg);
-      const status = msg.includes("429") || msg.includes("RESOURCE_EXHAUSTED") ? 429 : 500;
-      return res.status(status).json({ error: msg });
+      const formatted = formatMarketTailorError(error);
+      console.error("[Market Tailor] Error:", error?.message || error);
+      return res.status(formatted.status).json({
+        error: formatted.message,
+        retryable: formatted.retryable
+      });
     }
   });
 

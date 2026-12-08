@@ -280,7 +280,10 @@ export function GlobalMarket({
   const [digestError, setDigestError] = useState<string | null>(null);
   const [forcePreviewDigest, setForcePreviewDigest] = useState(false);
   const [nowTick, setNowTick] = useState(() => Date.now());
+  const [loadedSystemKey, setLoadedSystemKey] = useState(() => `${accountScope}:${trackingSystem}`);
   const tailoringInFlightRef = useRef<string | null>(null);
+  const tailorAbortRef = useRef<AbortController | null>(null);
+  const tailorRequestSeqRef = useRef<number>(0);
 
   const [academicSearchHistory, setAcademicSearchHistory] = useState<string[]>(() => {
     try {
@@ -837,13 +840,26 @@ export function GlobalMarket({
 
   const highlightedSharedJobId = matchedSharedJob?.id ?? null;
 
+  useEffect(() => {
+    return () => {
+      tailorAbortRef.current?.abort();
+    };
+  }, []);
+
   // Reload per-account / per-system market preferences when accountScope or trackingSystem changes
   useEffect(() => {
+    tailorAbortRef.current?.abort();
+    tailorAbortRef.current = null;
+    tailorRequestSeqRef.current += 1;
+    tailoringInFlightRef.current = null;
+    setIsTailoringDigest(false);
+
     const loaded = loadMarketPreferences(accountScope, trackingSystem);
     setMarketPrefs(loaded);
     setTailoredDigest(loadCachedDigest(accountScope, trackingSystem));
     setDigestError(null);
     setForcePreviewDigest(false);
+    setLoadedSystemKey(`${accountScope}:${trackingSystem}`);
   }, [accountScope, trackingSystem]);
 
   useEffect(() => {
@@ -1031,13 +1047,40 @@ export function GlobalMarket({
     return scored.slice(0, 14).map((item) => item.job);
   };
 
+  const formatDigestErrorMessage = (rawMsg?: string): string => {
+    const text = String(rawMsg || '').trim();
+    if (!text) return 'Unable to generate AI tailored picks right now.';
+    const lower = text.toLowerCase();
+    if (
+      lower.includes('503') ||
+      lower.includes('unavailable') ||
+      lower.includes('high demand') ||
+      lower.includes('overloaded') ||
+      lower.includes('temporarily experiencing')
+    ) {
+      return 'The AI matching service is temporarily experiencing high demand. Please wait a moment and click Retry.';
+    }
+    if (lower.includes('429') || lower.includes('resource_exhausted')) {
+      return 'AI matching rate limit reached. Please wait a moment and click Retry.';
+    }
+    if (text.startsWith('{')) {
+      try {
+        const parsed = JSON.parse(text);
+        if (parsed?.error?.message) return String(parsed.error.message);
+      } catch {}
+    }
+    return text;
+  };
+
   const runMarketTailoring = async (
     prefs: MarketPreferences,
     options: { isAutoScheduled?: boolean; forceRefresh?: boolean } = {}
   ) => {
+    const reqAccountScope = accountScope;
+    const reqSystem = trackingSystem;
     const evalResult = evaluateReviewSchedule(prefs, new Date());
-    const sig = getPreferencesSignature(prefs, trackingSystem, cvHash);
-    const runKey = `${accountScope}:${trackingSystem}:${evalResult.windowKey}:${sig}`;
+    const sig = getPreferencesSignature(prefs, reqSystem, cvHash);
+    const runKey = `${reqAccountScope}:${reqSystem}:${evalResult.windowKey}:${sig}`;
 
     if (!options.forceRefresh && tailoringInFlightRef.current === runKey) {
       return;
@@ -1054,61 +1097,103 @@ export function GlobalMarket({
         prefsSignature: sig,
       };
       setTailoredDigest(emptyDigest);
-      saveCachedDigest(accountScope, trackingSystem, emptyDigest);
+      saveCachedDigest(reqAccountScope, reqSystem, emptyDigest);
       setDigestError(null);
       return;
     }
+
+    tailorAbortRef.current?.abort();
+    const controller = new AbortController();
+    tailorAbortRef.current = controller;
+    const reqSeq = ++tailorRequestSeqRef.current;
 
     tailoringInFlightRef.current = runKey;
     setIsTailoringDigest(true);
     setDigestError(null);
 
-    try {
-      const response = await fetch('/api/market-tailor', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          preferences: {
-            targetRoleLabel: describeTargetRolePreference(prefs, trackingSystem),
-            newGradOnly: trackingSystem === 'industry' ? prefs.newGradOnly : false,
-            visaSponsorship: Boolean(prefs.visaSponsorship),
-            customFocusNote: prefs.customFocusNote,
-            locationLabel: formatLocationPreference(prefs),
-            datePostedLabel: formatDatePreference(prefs.datePosted),
-            scheduleSummary: evalResult.scheduleSummary,
-            trackingSystem,
-          },
-          cvText: storedResume?.cvText || '',
-          jobs: candidates.map((job) => ({
-            id: job.id,
-            title: job.title,
-            company_name: job.company_name,
-            location: job.candidate_required_location || 'Remote',
-            publication_date: job.publication_date,
-            salary: job.salary || '',
-            job_type: job.job_type || '',
-            tags: job.tags || [],
-            descriptionSnippet: stripHtml(job.description, 1500),
-          })),
-        }),
-      });
+    const requestBody = JSON.stringify({
+      preferences: {
+        targetRoleLabel: describeTargetRolePreference(prefs, reqSystem),
+        newGradOnly: reqSystem === 'industry' ? prefs.newGradOnly : false,
+        visaSponsorship: Boolean(prefs.visaSponsorship),
+        customFocusNote: prefs.customFocusNote,
+        locationLabel: formatLocationPreference(prefs),
+        datePostedLabel: formatDatePreference(prefs.datePosted),
+        scheduleSummary: evalResult.scheduleSummary,
+        trackingSystem: reqSystem,
+      },
+      cvText: storedResume?.cvText || '',
+      jobs: candidates.map((job) => ({
+        id: job.id,
+        title: job.title,
+        company_name: job.company_name,
+        location: job.candidate_required_location || 'Remote',
+        publication_date: job.publication_date,
+        salary: job.salary || '',
+        job_type: job.job_type || '',
+        tags: job.tags || [],
+        descriptionSnippet: stripHtml(job.description, 1000),
+      })),
+    });
 
-      const data = await response.json();
-      if (!response.ok) {
-        throw new Error(data?.error || 'Failed to tailor Job Market results.');
+    try {
+      let data: any = null;
+      const maxClientAttempts = 2;
+
+      for (let attempt = 0; attempt < maxClientAttempts; attempt++) {
+        if (attempt > 0) {
+          await new Promise<void>((resolve, reject) => {
+            const onAbort = () => {
+              window.clearTimeout(timer);
+              reject(new DOMException('Aborted', 'AbortError'));
+            };
+            const timer = window.setTimeout(() => {
+              controller.signal.removeEventListener('abort', onAbort);
+              resolve();
+            }, 2200);
+            if (controller.signal.aborted) {
+              onAbort();
+              return;
+            }
+            controller.signal.addEventListener('abort', onAbort, { once: true });
+          });
+        }
+
+        const response = await fetch('/api/market-tailor', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: controller.signal,
+          body: requestBody,
+        });
+
+        data = await response.json().catch(() => ({}));
+        if (response.ok) break;
+
+        const isTransient =
+          response.status === 503 ||
+          response.status === 429 ||
+          Boolean(data?.retryable) ||
+          String(data?.error || '').includes('503') ||
+          String(data?.error || '').includes('UNAVAILABLE');
+
+        if (!isTransient || attempt === maxClientAttempts - 1) {
+          throw new Error(data?.error || 'Failed to tailor Job Market results.');
+        }
       }
 
       const nextDigest: TailoredMarketDigest = {
-        digestSummary: String(data.digestSummary || ''),
-        tailoredJobs: Array.isArray(data.tailoredJobs) ? data.tailoredJobs : [],
-        modelUsed: String(data.modelUsed || ''),
+        digestSummary: String(data?.digestSummary || ''),
+        tailoredJobs: Array.isArray(data?.tailoredJobs) ? data.tailoredJobs : [],
+        modelUsed: String(data?.modelUsed || ''),
         generatedAt: Date.now(),
         windowKey: evalResult.windowKey,
         prefsSignature: sig,
       };
 
-      setTailoredDigest(nextDigest);
-      saveCachedDigest(accountScope, trackingSystem, nextDigest);
+      saveCachedDigest(reqAccountScope, reqSystem, nextDigest);
+      if (reqSeq === tailorRequestSeqRef.current) {
+        setTailoredDigest(nextDigest);
+      }
 
       // Deliver scheduled notification once per active window for signed-in personal users
       const uid = auth.currentUser?.uid;
@@ -1119,34 +1204,42 @@ export function GlobalMarket({
         uid &&
         !auth.currentUser?.isAnonymous &&
         nextDigest.tailoredJobs.length > 0 &&
-        !hasNotifiedWindow(accountScope, trackingSystem, windowNotifySig)
+        !hasNotifiedWindow(reqAccountScope, reqSystem, windowNotifySig)
       ) {
-        markWindowNotified(accountScope, trackingSystem, windowNotifySig);
+        markWindowNotified(reqAccountScope, reqSystem, windowNotifySig);
         addNotification(
           uid,
           'job',
           'AI Job Alert Results ready for review',
-          `${nextDigest.tailoredJobs.length} tailored ${trackingSystem === 'academic' ? 'academic' : 'industry'} opportunities ready for your ${evalResult.scheduleSummary} review.`,
+          `${nextDigest.tailoredJobs.length} tailored ${reqSystem === 'academic' ? 'academic' : 'industry'} opportunities ready for your ${evalResult.scheduleSummary} review.`,
           undefined,
           undefined,
           {
-            trackingSystem,
+            trackingSystem: reqSystem,
             jobAlertPrefs: prefs,
           }
         ).catch(() => {});
       }
     } catch (err: any) {
-      setDigestError(err?.message || 'Unable to generate AI tailored picks right now.');
+      if (err?.name === 'AbortError' || controller.signal.aborted) {
+        return;
+      }
+      if (reqSeq === tailorRequestSeqRef.current) {
+        setDigestError(formatDigestErrorMessage(err?.message));
+      }
     } finally {
       if (tailoringInFlightRef.current === runKey) {
         tailoringInFlightRef.current = null;
       }
-      setIsTailoringDigest(false);
+      if (reqSeq === tailorRequestSeqRef.current) {
+        setIsTailoringDigest(false);
+      }
     }
   };
 
   // Auto-run AI tailoring when schedule window is open (or user clicked Preview Now)
   useEffect(() => {
+    if (loadedSystemKey !== `${accountScope}:${trackingSystem}`) return;
     if (!marketPrefs.enabled) return;
     if (loading && trackingSystem !== 'academic') return;
     const baseJobs = trackingSystem === 'academic' ? academicJobs : jobs;
@@ -1164,6 +1257,8 @@ export function GlobalMarket({
       runMarketTailoring(marketPrefs, { isAutoScheduled: scheduleEval.isWindowOpen });
     }
   }, [
+    loadedSystemKey,
+    accountScope,
     marketPrefs,
     trackingSystem,
     loading,
