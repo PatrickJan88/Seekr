@@ -454,6 +454,7 @@ const ZOOM_STEP_FACTOR = 1.5;
 
 export function ApplicationMap({ applications, isDemo = false, onLocationSelect }: ApplicationMapProps) {
   const [isMapLoaded, setIsMapLoaded] = useState(false);
+  const [worldRegionNames, setWorldRegionNames] = useState<string[]>([]);
   const [mapError, setMapError] = useState<string | null>(null);
   const [mapZoom, setMapZoom] = useState<number>(DEFAULT_MAP_ZOOM);
   const [restoreNonce, setRestoreNonce] = useState(0);
@@ -494,14 +495,33 @@ export function ApplicationMap({ applications, isDemo = false, onLocationSelect 
     return Object.values(groups);
   }, [applications]);
 
-  // Country aggregations for choropleth map
+  // Country aggregations for choropleth map (minimum 1 application)
   const countryData = useMemo(() => {
     const counts: Record<string, number> = {};
     locationGroups.forEach(g => {
-      counts[g.country] = (counts[g.country] || 0) + g.count;
+      if (g.count >= 1) {
+        counts[g.country] = (counts[g.country] || 0) + g.count;
+      }
     });
-    return Object.entries(counts).map(([name, value]) => ({ name, value }));
+    return Object.entries(counts)
+      .filter(([, value]) => value >= 1)
+      .map(([name, value]) => ({ name, value }));
   }, [locationGroups]);
+
+  // Lookup map from lowercased ECharts region name (and aliases) -> { country, count } for countries with >= 1 application
+  const activeCountryLookup = useMemo(() => {
+    const map = new Map<string, { country: string; count: number }>();
+    countryData.forEach(({ name, value }) => {
+      if (value < 1) return;
+      const entry = { country: name, count: value };
+      map.set(name.toLowerCase(), entry);
+      const aliases = ECHARTS_COUNTRY_NAMES[name] || [];
+      aliases.forEach(alias => {
+        map.set(alias.toLowerCase(), entry);
+      });
+    });
+    return map;
+  }, [countryData]);
 
   // Scatter data format: [[lng, lat, count, city, country, appNames], ...]
   const scatterData = useMemo(() => {
@@ -522,9 +542,26 @@ export function ApplicationMap({ applications, isDemo = false, onLocationSelect 
   useEffect(() => {
     let isMounted = true;
 
+    const extractRegionNames = (geoJsonObj: any): string[] => {
+      const features = geoJsonObj?.features;
+      if (!Array.isArray(features)) return [];
+      const names = new Set<string>();
+      for (const f of features) {
+        const n = f?.properties?.name;
+        if (typeof n === 'string' && n.trim()) {
+          names.add(n);
+        }
+      }
+      return Array.from(names);
+    };
+
     async function loadMap() {
-      if (echarts.getMap('world')) {
-        if (isMounted) setIsMapLoaded(true);
+      const existingMap = echarts.getMap('world') as any;
+      if (existingMap) {
+        if (isMounted) {
+          setWorldRegionNames(extractRegionNames(existingMap.geoJSON || existingMap.geoJson));
+          setIsMapLoaded(true);
+        }
         return;
       }
 
@@ -535,6 +572,7 @@ export function ApplicationMap({ applications, isDemo = false, onLocationSelect 
             const geoJson = await response.json();
             if (isMounted) {
               echarts.registerMap('world', geoJson);
+              setWorldRegionNames(extractRegionNames(geoJson));
               setIsMapLoaded(true);
               return;
             }
@@ -594,23 +632,26 @@ export function ApplicationMap({ applications, isDemo = false, onLocationSelect 
           }
 
           if (params.name) {
-            const matchedCountry = countryData.find(c => c.name.toLowerCase() === String(params.name).toLowerCase());
-            const val = matchedCountry ? matchedCountry.value : 0;
-            const flag = getCountryFlagEmoji(params.name);
+            const matchedCountry = activeCountryLookup.get(String(params.name).toLowerCase());
+            if (!matchedCountry || matchedCountry.count < 1) {
+              return '';
+            }
+            const flag = getCountryFlagEmoji(matchedCountry.country);
             return `
               <div style="font-family: sans-serif; padding: 2px;">
-                <div style="font-weight: bold; color: #38bdf8;">${flag} ${params.name}</div>
-                <div style="font-size: 11px; color: #cbd5e1;">Applications: ${val}</div>
+                <div style="font-weight: bold; color: #38bdf8;">${flag} ${matchedCountry.country}</div>
+                <div style="font-size: 11px; color: #cbd5e1;">Applications: ${matchedCountry.count}</div>
               </div>
             `;
           }
 
-          return `<div style="font-family: sans-serif; padding: 2px; font-size: 11px; color: #cbd5e1;">Applications</div>`;
+          return '';
         }
       },
       geo: {
         map: 'world',
         roam: 'move',
+        selectedMode: false,
         scaleLimit: {
           min: MIN_MAP_ZOOM,
           max: MAX_MAP_ZOOM
@@ -618,6 +659,9 @@ export function ApplicationMap({ applications, isDemo = false, onLocationSelect 
         aspectScale: 0.75,
         zoom: latestCameraRef.current.zoom,
         ...(latestCameraRef.current.center ? { center: latestCameraRef.current.center } : {}),
+        tooltip: {
+          show: false
+        },
         label: {
           show: false
         },
@@ -627,20 +671,81 @@ export function ApplicationMap({ applications, isDemo = false, onLocationSelect 
           borderWidth: 0.8
         },
         emphasis: {
-          label: { show: false },
-          itemStyle: { areaColor: '#e2e8f0' }
+          disabled: true,
+          label: { show: false }
         },
-        regions: countryData.flatMap(c => {
-          const names = ECHARTS_COUNTRY_NAMES[c.name] || [c.name];
-          return names.map(name => ({
-            name,
-            itemStyle: {
-              areaColor: '#bfdbfe',
-              borderColor: '#2563eb',
-              borderWidth: 1.2
+        select: {
+          disabled: true
+        },
+        regions: (() => {
+          const configuredNames = new Set<string>();
+          const regionList: NonNullable<echarts.GeoComponentOption['regions']> = [];
+
+          // Configure all GeoJSON regions: active (>=1 application) vs silent/inactive (0 applications)
+          for (const regionName of worldRegionNames) {
+            configuredNames.add(regionName.toLowerCase());
+            const isActive = activeCountryLookup.has(regionName.toLowerCase());
+            if (isActive) {
+              regionList.push({
+                name: regionName,
+                silent: false,
+                tooltip: { show: true },
+                itemStyle: {
+                  areaColor: '#bfdbfe',
+                  borderColor: '#2563eb',
+                  borderWidth: 1.2
+                },
+                emphasis: {
+                  disabled: false,
+                  label: { show: false },
+                  itemStyle: {
+                    areaColor: '#93c5fd',
+                    borderColor: '#1d4ed8',
+                    borderWidth: 1.5
+                  }
+                }
+              });
+            } else {
+              regionList.push({
+                name: regionName,
+                silent: true,
+                tooltip: { show: false },
+                emphasis: { disabled: true },
+                select: { disabled: true }
+              });
             }
-          }));
-        })
+          }
+
+          // Fallback for any active country aliases not yet added via worldRegionNames
+          for (const c of countryData) {
+            const names = ECHARTS_COUNTRY_NAMES[c.name] || [c.name];
+            for (const name of names) {
+              if (configuredNames.has(name.toLowerCase())) continue;
+              configuredNames.add(name.toLowerCase());
+              regionList.push({
+                name,
+                silent: false,
+                tooltip: { show: true },
+                itemStyle: {
+                  areaColor: '#bfdbfe',
+                  borderColor: '#2563eb',
+                  borderWidth: 1.2
+                },
+                emphasis: {
+                  disabled: false,
+                  label: { show: false },
+                  itemStyle: {
+                    areaColor: '#93c5fd',
+                    borderColor: '#1d4ed8',
+                    borderWidth: 1.5
+                  }
+                }
+              });
+            }
+          }
+
+          return regionList;
+        })()
       },
       visualMap: [
         {
@@ -680,7 +785,7 @@ export function ApplicationMap({ applications, isDemo = false, onLocationSelect 
         }
       ]
     };
-  }, [isMapLoaded, scatterData, countryData, restoreNonce]);
+  }, [isMapLoaded, worldRegionNames, scatterData, countryData, activeCountryLookup, restoreNonce]);
 
   const applyCameraZoom = useCallback((computeNextZoom: (current: number) => number) => {
     const instance = chartRef.current?.getEchartsInstance();
@@ -815,23 +920,15 @@ export function ApplicationMap({ applications, isDemo = false, onLocationSelect 
                 },
                 'click': (params: any) => {
                   if (params.seriesType === 'scatter' || params.seriesType === 'effectScatter') {
+                    const count = Number(params.value && params.value[2] ? params.value[2] : 0);
                     const country = params.value && params.value[4];
-                    if (country) onLocationSelect?.(country);
+                    if (country && count >= 1) onLocationSelect?.(country);
                   } else if (params.componentType === 'geo' || params.seriesType === 'map') {
-                    const echartsName = params.name;
-                    let ourCountry = echartsName;
-                    
-                    // Map ECharts name back to our known country if needed
-                    for (const [key, names] of Object.entries(ECHARTS_COUNTRY_NAMES)) {
-                       if (names.includes(echartsName)) {
-                         const exists = locationGroups.find(g => g.country === key);
-                         if (exists) {
-                           ourCountry = key;
-                           break;
-                         }
-                       }
+                    const echartsName = String(params.name || '');
+                    const matched = activeCountryLookup.get(echartsName.toLowerCase());
+                    if (matched && matched.count >= 1) {
+                      onLocationSelect?.(matched.country);
                     }
-                    if (ourCountry) onLocationSelect?.(ourCountry);
                   }
                 }
               }}
