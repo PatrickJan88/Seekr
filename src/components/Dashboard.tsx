@@ -1109,9 +1109,9 @@ export function Dashboard({ isDemo = false }: DashboardProps) {
   };
 
   return (
-    <div className="flex w-full h-screen bg-[#faf9f7] overflow-hidden text-[#121722] font-sans">
+    <div className="fixed inset-0 flex w-full h-[100dvh] bg-[#faf9f7] overflow-hidden text-[#121722] font-sans">
       {/* Sidebar */}
-      <div className={`h-full transition-all duration-300 ease-in-out shrink-0 overflow-hidden bg-white border-r border-[#efefef] ${isSidebarOpen ? 'w-[260px] opacity-100' : 'w-0 opacity-0 border-none'}`}>
+      <div className={`sticky top-0 left-0 z-30 h-full transition-all duration-300 ease-in-out shrink-0 overflow-hidden bg-white border-r border-[#efefef] ${isSidebarOpen ? 'w-[260px] opacity-100' : 'w-0 opacity-0 border-none'}`}>
         <SidebarNav
             trackingSystem={trackingSystem}
             setTrackingSystem={handleSetTrackingSystem}
@@ -1127,18 +1127,18 @@ export function Dashboard({ isDemo = false }: DashboardProps) {
       </div>
 
       {/* Main Content Area */}
-      <div className="flex-1 flex flex-col min-w-0 transition-all duration-300 relative bg-[#faf9f7]">
+      <div className="flex-1 flex flex-col min-w-0 min-h-0 h-full overflow-hidden transition-all duration-300 relative bg-[#faf9f7]">
          {/* Top Navbar */}
-         <header className="h-16 border-b border-[#efefef] flex items-center px-6 md:px-8 justify-between bg-white shrink-0 z-30 sticky top-0">
-           <div className="flex items-center gap-3">
+         <header className="h-16 border-b border-[#efefef] flex items-center px-4 sm:px-6 md:px-8 justify-between bg-white shrink-0 z-30 sticky top-0">
+           <div className="flex items-center gap-3 min-w-0">
              <button 
                onClick={() => setIsSidebarOpen(!isSidebarOpen)}
                title={isSidebarOpen ? 'Collapse left menu' : 'Expand left menu'}
-               className="p-1.5 rounded-lg text-[#a5a5a5] hover:bg-[#faf9f7] hover:text-[#121722] transition-colors cursor-pointer -ml-1.5"
+               className="p-1.5 rounded-lg text-[#a5a5a5] hover:bg-[#faf9f7] hover:text-[#121722] transition-colors cursor-pointer -ml-1.5 shrink-0"
              >
                {isSidebarOpen ? <PanelLeftClose className="w-[18px] h-[18px]" strokeWidth={1.5} /> : <PanelLeftOpen className="w-[18px] h-[18px]" strokeWidth={1.5} />}
              </button>
-             <div className="flex items-center gap-2 text-[13px] text-[#777c86] ml-2 border-l border-transparent pl-2">
+             <div className="flex items-center gap-2 text-[13px] text-[#777c86] ml-2 border-l border-transparent pl-2 min-w-0">
                {nestedBreadcrumb ? (
                  <>
                    <span 
@@ -1156,7 +1156,7 @@ export function Dashboard({ isDemo = false }: DashboardProps) {
              </div>
            </div>
            
-           <div className="flex items-center gap-3">
+           <div className="flex items-center gap-3 shrink-0">
              <CommandSearch applications={applications} onSelectApplication={(app) => { setEditingApp(app); setIsFormOpen(true); }} trackingSystem={trackingSystem} />
              <NotificationCenter
                onViewAll={() => setView('notifications')}
@@ -1167,7 +1167,7 @@ export function Dashboard({ isDemo = false }: DashboardProps) {
          </header>
 
          {/* Content Scrollable Area */}
-         <main className={`flex-1 overflow-y-auto bg-[#faf9f7] p-4 sm:p-6 md:p-8 w-full flex flex-col custom-scrollbar relative ${!isSidebarOpen ? 'pb-24 sm:pb-24 md:pb-24' : ''}`}>
+         <main className={`flex-1 min-h-0 min-w-0 overflow-y-auto overflow-x-hidden bg-[#faf9f7] p-4 sm:p-6 md:p-8 w-full flex flex-col custom-scrollbar relative ${!isSidebarOpen ? 'pb-24 sm:pb-24 md:pb-24' : ''}`}>
             {view === 'sankey' && (
               <SankeyChart 
                 applications={filteredApplications} 

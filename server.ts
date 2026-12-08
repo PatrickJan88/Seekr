@@ -3991,13 +3991,29 @@ Instructions:
       return vitePromise;
     };
 
-    app.use((req, res, next) => {
-      if (viteMiddleware) {
-        return viteMiddleware(req, res, next);
+    app.use(async (req, res, next) => {
+      try {
+        if (req.url === "/@vite/client" || req.url.startsWith("/@vite/client?")) {
+          const vite = await ensureVite();
+          const result = await vite.transformRequest("/@vite/client");
+          if (result?.code) {
+            const patched = result.code.replace(
+              "transport.connect(createHMRHandler(handleMessage));",
+              "/* HMR disabled: skip websocket connect */"
+            );
+            res.setHeader("Content-Type", "application/javascript; charset=utf-8");
+            res.send(patched);
+            return;
+          }
+        }
+        if (viteMiddleware) {
+          return viteMiddleware(req, res, next);
+        }
+        const vite = await ensureVite();
+        return vite.middlewares(req, res, next);
+      } catch (err) {
+        return next(err);
       }
-      ensureVite()
-        .then((vite) => vite.middlewares(req, res, next))
-        .catch(next);
     });
 
     app.listen(PORT, "0.0.0.0", () => {
