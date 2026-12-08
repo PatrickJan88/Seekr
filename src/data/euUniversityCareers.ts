@@ -2085,6 +2085,17 @@ export const EU_UNIVERSITY_CAREERS: EUUniversityCareerEntry[] = [
     countryCode: 'RS',
     focusAreas: ['Electrical Engineering & Computing', 'Physics', 'Biotechnology'],
     roles: ['postdoc', 'research scientist', 'phd']
+  },
+  {
+    institution: 'The Oslo School of Architecture and Design (AHO)',
+    domain: 'aho.no',
+    careerUrl: 'https://www.aho.no/english/about/vacancies/',
+    city: 'Oslo',
+    country: 'Norway',
+    euMember: false,
+    countryCode: 'NO',
+    focusAreas: ['Architecture & Urbanism', 'Industrial Design & AI', 'Landscape Architecture'],
+    roles: ['phd', 'postdoc', 'assistant professor']
   }
 ];
 

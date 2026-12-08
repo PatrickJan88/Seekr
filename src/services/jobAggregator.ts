@@ -775,6 +775,7 @@ const INSTITUTION_DOMAIN_HINTS: Array<[RegExp, string]> = [
   [/university of oslo|\buio\b/i, 'uio.no'],
   [/\buit\b|arctic university of norway/i, 'uit.no'],
   [/\buib\b|university of bergen/i, 'uib.no'],
+  [/oslo school of architecture|\baho\b/i, 'aho.no'],
   [/\bcern\b/i, 'cern.ch'],
   [/ku leuven/i, 'kuleuven.be'],
   [/ghent university/i, 'ugent.be'],
@@ -2225,9 +2226,93 @@ export async function fetchUitJobs(): Promise<AggregatedJob[]> {
   return jobs;
 }
 
+export async function fetchAhoJobs(): Promise<AggregatedJob[]> {
+  const jobs: AggregatedJob[] = [];
+  const seen = new Set<string>();
+  try {
+    const res = await fetchResilient('https://www.aho.no/english/about/vacancies/', {
+      headers: { Accept: 'text/html,application/xhtml+xml' },
+      timeoutMs: 16000,
+      retries: 1,
+    });
+    if (!res || !res.ok) return jobs;
+    const html = await res.text();
+    const blocks = html.split(/class="vrtx-list-item-content"/i).slice(1);
+
+    for (const block of blocks) {
+      const linkMatch = block.match(
+        /<a[^>]*href="(https?:\/\/(?:www\.)?jobbnorge\.no\/(?:en\/available-jobs\/job|ledige-stillinger\/stilling)\/(\d+)\/[^"]+)"[^>]*>([\s\S]*?)<\/a>/i
+      );
+      if (!linkMatch) continue;
+      const directUrl = linkMatch[1].trim();
+      const jobId = linkMatch[2];
+      if (seen.has(jobId) || !isDirectJobPositionUrl(directUrl)) continue;
+      seen.add(jobId);
+
+      const title = cleanHtmlText(linkMatch[3]).replace(/\s*\(jobbnorge\.no\)\s*$/i, '').trim();
+      if (!title) continue;
+
+      const descMatch = block.match(/<div[^>]*class="[^"]*item-description[^"]*"[^>]*>([\s\S]*?)<\/div>/i);
+      const rawDesc = cleanHtmlText(descMatch?.[1] || '');
+      const category = normalizeAcademicCategory(title);
+
+      jobs.push({
+        id: `aho-${jobId}`,
+        url: directUrl,
+        title,
+        company_name: 'The Oslo School of Architecture and Design (AHO)',
+        company_logo: 'https://www.google.com/s2/favicons?domain=aho.no&sz=128',
+        category,
+        tags: ['academic', 'europe', 'norway', 'oslo', 'university', 'aho', 'architecture', 'design', category],
+        job_type: category === 'phd' ? 'fellowship' : category === 'postdoc' ? 'contract' : 'full_time',
+        publication_date: new Date().toISOString(),
+        candidate_required_location: 'Oslo, Norway',
+        parsed_location: { continent: 'Europe', country: 'Norway', city: 'Oslo' },
+        salary: '',
+        description: rawDesc
+          ? `${rawDesc} — Official position at The Oslo School of Architecture and Design (AHO) in Oslo, Norway.`
+          : `${title} at The Oslo School of Architecture and Design (AHO) in Oslo, Norway.`,
+        system: 'academic',
+      });
+    }
+
+    if (jobs.length === 0) {
+      const fallbackRe =
+        /<a[^>]*href="(https?:\/\/(?:www\.)?jobbnorge\.no\/(?:en\/available-jobs\/job|ledige-stillinger\/stilling)\/(\d+)\/[^"]+)"[^>]*>([\s\S]*?)<\/a>/gi;
+      let m: RegExpExecArray | null;
+      while ((m = fallbackRe.exec(html)) !== null) {
+        const directUrl = m[1].trim();
+        const jobId = m[2];
+        if (seen.has(jobId) || !isDirectJobPositionUrl(directUrl)) continue;
+        seen.add(jobId);
+        const title = cleanHtmlText(m[3]).replace(/\s*\(jobbnorge\.no\)\s*$/i, '').trim();
+        if (!title) continue;
+        const category = normalizeAcademicCategory(title);
+        jobs.push({
+          id: `aho-${jobId}`,
+          url: directUrl,
+          title,
+          company_name: 'The Oslo School of Architecture and Design (AHO)',
+          company_logo: 'https://www.google.com/s2/favicons?domain=aho.no&sz=128',
+          category,
+          tags: ['academic', 'europe', 'norway', 'oslo', 'university', 'aho', 'architecture', 'design', category],
+          job_type: category === 'phd' ? 'fellowship' : category === 'postdoc' ? 'contract' : 'full_time',
+          publication_date: new Date().toISOString(),
+          candidate_required_location: 'Oslo, Norway',
+          parsed_location: { continent: 'Europe', country: 'Norway', city: 'Oslo' },
+          salary: '',
+          description: `${title} at The Oslo School of Architecture and Design (AHO) in Oslo, Norway.`,
+          system: 'academic',
+        });
+      }
+    }
+  } catch {}
+  return jobs;
+}
+
 export async function fetchNorwayUniversityJobs(): Promise<AggregatedJob[]> {
-  const [ntnu, uio, uit] = await Promise.all([fetchNtnuJobs(), fetchUioJobs(), fetchUitJobs()]);
-  return [...ntnu, ...uio, ...uit];
+  const [ntnu, uio, uit, aho] = await Promise.all([fetchNtnuJobs(), fetchUioJobs(), fetchUitJobs(), fetchAhoJobs()]);
+  return [...ntnu, ...uio, ...uit, ...aho];
 }
 
 /**
@@ -2564,6 +2649,7 @@ export function getAcademicSourceFetchers(appId: string, appKey: string): NamedS
     { key: 'acad-ntnu', fetch: fetchNtnuJobs },
     { key: 'acad-uio', fetch: fetchUioJobs },
     { key: 'acad-uit', fetch: fetchUitJobs },
+    { key: 'acad-aho', fetch: fetchAhoJobs },
     { key: 'acad-jacuk', fetch: fetchJobsAcUkJobs },
     { key: 'acad-tum', fetch: fetchTumJobs },
     { key: 'acad-ethz', fetch: fetchEthZurichJobs },
