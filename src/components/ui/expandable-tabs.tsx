@@ -302,6 +302,15 @@ export function ExpandableTabs({
   const rootRef = useRef<HTMLDivElement>(null);
   const buttonRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const hoverCloseTimerRef = useRef<number | null>(null);
+  const [viewportWidth, setViewportWidth] = useState<number>(() =>
+    typeof window !== "undefined" ? window.innerWidth : 1024,
+  );
+
+  useEffect(() => {
+    const onResize = () => setViewportWidth(window.innerWidth);
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
 
   const groupItems = useMemo(
     () => items.filter((item) => (item.kind ?? "group") === "group"),
@@ -429,40 +438,53 @@ export function ExpandableTabs({
     [labelWidths],
   );
 
+  const isCompactPhone = viewportWidth < 420;
+  const tabW = isCompactPhone ? 30 : TAB_W;
+  const barGap = isCompactPhone ? 2 : BAR_GAP;
+  const barPaddingX = isCompactPhone ? 8 : BAR_PADDING_X;
+  const maxAllowedWidth = Math.max(280, viewportWidth - 16);
+
   const dividerCount =
     (items.some((item) => item.id === "account") ? 1 : 0) +
     (items.some((item) => item.id === "company-360") ? 1 : 0);
-  // Divider box is w-[1px] (1px) + mx-0.5 (4px) = 5px, plus 1 extra BAR_GAP inserted in the flex row
+  // Divider box is w-[1px] (1px) + mx-0.5 (4px) = 5px, plus 1 extra barGap inserted in the flex row
   const DIVIDER_BOX_W = 5;
-  const dividersWidth = dividerCount * (DIVIDER_BOX_W + BAR_GAP);
+  const dividersWidth = dividerCount * (DIVIDER_BOX_W + barGap);
+
+  const rawClosedWidth =
+    items.length * tabW +
+    Math.max(0, items.length - 1) * barGap +
+    dividersWidth +
+    barPaddingX * 2 +
+    ROOT_BORDER;
 
   const closedSize = {
-    width:
-      items.length * TAB_W +
-      Math.max(0, items.length - 1) * BAR_GAP +
-      dividersWidth +
-      BAR_PADDING_X * 2 +
-      ROOT_BORDER,
+    width: Math.min(rawClosedWidth, maxAllowedWidth),
     height: BAR_H + ROOT_BORDER,
   };
   const maxActiveBarWidth = groupItems.reduce((maxW, item) => {
     const w =
-      Math.max(0, items.length - 1) * TAB_W +
-      Math.max(0, items.length - 1) * BAR_GAP +
+      Math.max(0, items.length - 1) * tabW +
+      Math.max(0, items.length - 1) * barGap +
       dividersWidth +
       getActiveTabWidth(item) +
-      BAR_PADDING_X * 2 +
+      barPaddingX * 2 +
       ROOT_BORDER;
     return Math.max(maxW, w);
-  }, closedSize.width);
+  }, rawClosedWidth);
 
   const openSize = resolvedSize
     ? {
-        width: Math.max(resolvedSize.width + ROOT_BORDER, maxActiveBarWidth),
+        width: Math.min(
+          Math.max(resolvedSize.width + ROOT_BORDER, maxActiveBarWidth),
+          maxAllowedWidth,
+        ),
         height: Math.max(resolvedSize.height + ROOT_BORDER, closedSize.height),
       }
     : closedSize;
   const targetSize = active ? openSize : closedSize;
+  const isBarWidthConstrained =
+    !!active && maxActiveBarWidth > maxAllowedWidth;
 
   const hoveredItem =
     hoveredDirect && !active
@@ -641,7 +663,11 @@ export function ExpandableTabs({
           aria-label="Navigation tabs"
           aria-orientation="horizontal"
           className={cn(
-            "absolute bottom-0 left-0 z-20 flex w-full items-center justify-between gap-1 px-3 py-2",
+            "absolute bottom-0 left-0 z-20 flex w-full items-center py-2",
+            isCompactPhone ? "gap-0.5 px-2" : "gap-1 px-3",
+            isBarWidthConstrained
+              ? "justify-start overflow-x-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]"
+              : "justify-between",
             classNames?.bar,
           )}
           style={{ height: BAR_H }}
@@ -711,11 +737,12 @@ export function ExpandableTabs({
                   }}
                   layout={reduce ? false : "position"}
                   animate={{
-                    width: active && isExpandedActive ? activeTabWidth : TAB_W,
+                    width: active && isExpandedActive ? activeTabWidth : tabW,
                   }}
                   transition={reduce ? { duration: 0 } : TAB_CHANGE_SPRING}
                   className={cn(
-                    "relative isolate flex h-9 min-w-8 shrink-0 items-center justify-center overflow-hidden rounded-[18px] px-2 text-sm font-medium outline-none cursor-pointer text-[#121722] hover:text-[#121722]",
+                    "relative isolate flex h-9 shrink-0 items-center justify-center overflow-hidden rounded-[18px] px-2 text-sm font-medium outline-none cursor-pointer text-[#121722] hover:text-[#121722]",
+                    isCompactPhone ? "min-w-[30px]" : "min-w-8",
                     classNames?.tab,
                     isExpandedActive && classNames?.activeTab,
                   )}

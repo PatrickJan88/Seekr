@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef, useMemo } from 'react';
 import { JobApplication, JobStatus, UserResume, toCanonicalStatus, AppNotification } from '../types';
 import { getApplications, addApplication, updateApplication, deleteApplication, addApplicationsBatch, deleteAllApplications } from '../db/applications';
 import { Kanban } from './Kanban';
@@ -140,6 +140,13 @@ const MIMIC_RESUME_DATA: TailoredResumeData = {
 // Keep track of which apps have already triggered an auto-ghosting notification in this session
 const recentlyGhostedIds = new Set<string>();
 
+const isCompactViewport = () => {
+  if (typeof window === 'undefined') return false;
+  const w = window.innerWidth;
+  if (w < 1024) return true;
+  return w <= 1024 && window.matchMedia?.('(pointer: coarse)').matches === true;
+};
+
 export function Dashboard({ isDemo = false }: DashboardProps) {
   const accountScope = getAccountScopeId(auth.currentUser, isDemo);
   const [applications, setApplications] = useState<JobApplication[]>([]);
@@ -147,7 +154,8 @@ export function Dashboard({ isDemo = false }: DashboardProps) {
   const [isSyncing, setIsSyncing] = useState(false);
   const syncLockRef = useRef(false);
   const [syncError, setSyncError] = useState<string | null>(null);
-  const [isSidebarOpen, setIsSidebarOpen] = useState(true);
+  const [isSidebarOpen, setIsSidebarOpen] = useState<boolean>(() => !isCompactViewport());
+  const wasCompactRef = useRef<boolean>(isCompactViewport());
   const [sharedMarketTarget, setSharedMarketTarget] = useState<SharedMarketRoute | null>(() => parseSharedMarketFromUrl());
   const [view, setView] = useState<
     | 'sankey'
@@ -436,9 +444,21 @@ export function Dashboard({ isDemo = false }: DashboardProps) {
     if (country) setView('kanban');
   };
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     document.documentElement.style.setProperty('--sidebar-offset', isSidebarOpen ? '260px' : '0px');
   }, [isSidebarOpen]);
+
+  useEffect(() => {
+    const handleViewportChange = () => {
+      const nowCompact = isCompactViewport();
+      if (nowCompact !== wasCompactRef.current) {
+        wasCompactRef.current = nowCompact;
+        setIsSidebarOpen(!nowCompact);
+      }
+    };
+    window.addEventListener('resize', handleViewportChange);
+    return () => window.removeEventListener('resize', handleViewportChange);
+  }, []);
 
   useEffect(() => {
     if (isFormOpen || showClearConfirm || !!deleteConfirmId) {
@@ -1415,7 +1435,7 @@ export function Dashboard({ isDemo = false }: DashboardProps) {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 18, scale: 0.96 }}
             transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-            className="fixed bottom-5 left-1/2 -translate-x-1/2 z-40 pointer-events-none flex justify-center"
+            className="fixed bottom-4 sm:bottom-5 left-1/2 -translate-x-1/2 z-40 pointer-events-none flex justify-center max-w-[calc(100vw-16px)]"
           >
             <div className="pointer-events-auto">
               <CollapsedBottomDock

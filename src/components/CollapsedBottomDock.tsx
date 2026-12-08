@@ -209,7 +209,7 @@ function DockMenu({
   return (
     <div
       onMouseLeave={() => onClearHover?.()}
-      className="flex w-full min-w-[20.5rem] flex-col gap-0.5 p-0.5"
+      className="flex w-full min-w-[min(20.5rem,calc(100vw-44px))] sm:min-w-[20.5rem] flex-col gap-0.5 p-0.5"
     >
       {children}
     </div>
