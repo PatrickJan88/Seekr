@@ -29,6 +29,7 @@ import { ResumeTemplateStudio } from './ResumeTemplateStudio';
 import { toast } from 'sonner';
 import { NoDataState } from './NoDataState';
 import { SlidingTabs } from './ui/sliding-tabs';
+import { CollapsibleTabsHeader } from './ui/collapsible-tabs-header';
 import { ExpandableSearchInput } from './ui/ExpandableSearchInput';
 
 interface EvaluateHistoryPageProps {
@@ -450,11 +451,12 @@ export function EvaluateHistoryPage({ onBack, applications = [], onAddToWishlist
   }, [activeStudio?.evalKey, studioEvalId, selectedEval?.id]);
 
   return (
-    <div className="relative w-full flex-1 flex flex-col min-h-[500px]">
-      <div className="bg-white rounded-2xl border border-[#efefef] shadow-2xs w-full flex-1 min-h-[500px] flex flex-col relative divide-y divide-[#efefef] overflow-y-auto custom-scrollbar">
+    <div className="relative w-full flex-1 flex flex-col min-h-0">
+      <div className="bg-white rounded-xl border border-[#efefef] shadow-2xs w-full flex-1 min-h-0 flex flex-col relative divide-y divide-[#efefef] overflow-y-auto custom-scrollbar">
         
         {/* Top Header / Header Controls with unified h-[38px] heights */}
-        <div className="p-4 sm:p-6 flex flex-col gap-3 shrink-0 bg-white">
+        <CollapsibleTabsHeader>
+        <div className="p-2.5 sm:p-3.5 flex flex-col gap-2.5 shrink-0 bg-white">
           {selectedEval ? (
             /* Selected Evaluation Header: Left Back button with same size as Add to Wishlist, Middle AI disclaimer, Right Add to Wishlist button */
             <div className="w-full flex flex-wrap items-center justify-between gap-3">
@@ -572,10 +574,11 @@ export function EvaluateHistoryPage({ onBack, applications = [], onAddToWishlist
             </div>
           )}
         </div>
+        </CollapsibleTabsHeader>
 
         {/* AI Disclaimer subheader */}
         {!selectedEval && (
-          <div className="px-4 sm:px-6 py-2.5 bg-[#faf9f7]/60 flex items-center gap-1.5 text-xs text-[#777c86]">
+          <div className="px-3 sm:px-4 py-2 bg-[#faf9f7]/60 flex items-center gap-1.5 text-xs text-[#777c86]">
             <Info size={13} className="shrink-0 text-[#a5a5a5]" />
             <span>AI evaluations may contain inaccuracies; always review the results.</span>
           </div>

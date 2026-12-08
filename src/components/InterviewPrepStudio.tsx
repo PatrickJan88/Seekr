@@ -1228,13 +1228,13 @@ export function InterviewPrepStudio({
   }, [documents, searchQuery]);
 
   const studioBody = (
-    <div className={`bg-[#faf9f7] rounded-2xl w-full flex flex-col overflow-hidden border border-[#efefef] ${
+    <div className={`bg-[#faf9f7] rounded-xl w-full flex flex-col overflow-hidden border border-[#efefef] ${
       embedded 
-        ? 'h-full min-h-[calc(100vh-140px)] shadow-2xs' 
+        ? 'h-full min-h-0 flex-1 shadow-2xs' 
         : 'max-w-6xl h-[92vh] shadow-2xl'
     }`}>
       {/* Studio Header Bar */}
-      <div className="flex flex-wrap items-center justify-between px-4 sm:px-6 py-4 bg-white border-b border-[#efefef] shrink-0 gap-3">
+      <div className="flex flex-wrap items-center justify-between px-3 sm:px-4 py-2.5 bg-white border-b border-[#efefef] shrink-0 gap-2.5">
         <div className="flex items-center gap-3 min-w-0">
           <div className="w-10 h-10 rounded-xl bg-[#e8f1ff] text-[#0068f9] flex items-center justify-center font-bold shrink-0">
             <BookOpen size={20} />

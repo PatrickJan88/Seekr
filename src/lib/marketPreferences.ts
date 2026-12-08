@@ -254,16 +254,13 @@ function getNotifiedWindowKey(accountScope: string, trackingSystem: 'industry' |
   return `seekr_job_alerts_notified_v2_${accountScope}_${trackingSystem}`;
 }
 
-export function loadMarketPreferences(
-  accountScope: string,
+export function normalizeStoredMarketPreferences(
+  parsed: any,
   trackingSystem: 'industry' | 'academic'
 ): MarketPreferences {
   const defaults = createDefaultMarketPreferences();
-  if (typeof window === 'undefined') return defaults;
+  if (!parsed || typeof parsed !== 'object') return defaults;
   try {
-    const raw = localStorage.getItem(getPrefsStorageKey(accountScope, trackingSystem));
-    if (!raw) return defaults;
-    const parsed = JSON.parse(raw);
     const legacyRole = typeof parsed?.targetRole === 'string' ? parsed.targetRole.trim() : '';
     const parsedRoles = Array.isArray(parsed?.targetRoles)
       ? Array.from(
@@ -277,7 +274,17 @@ export function loadMarketPreferences(
     const validCadence: ReviewCadence = ['weekdays', 'weekends', 'daily', 'custom'].includes(parsed?.reviewCadence)
       ? parsed.reviewCadence
       : '';
-    const updatedAt = typeof parsed?.updatedAt === 'number' && parsed.updatedAt > 0 ? parsed.updatedAt : 0;
+    const hasConfiguredFields =
+      Boolean(validCadence) ||
+      parsedRoles.length > 0 ||
+      Boolean(parsed?.enabled) ||
+      (Array.isArray(parsed?.locations) && parsed.locations.length > 0);
+    const updatedAt =
+      typeof parsed?.updatedAt === 'number' && parsed.updatedAt > 0
+        ? parsed.updatedAt
+        : hasConfiguredFields
+          ? Date.now()
+          : 0;
     if (updatedAt === 0) {
       return defaults;
     }
@@ -333,6 +340,21 @@ export function loadMarketPreferences(
       reviewTime: parsed?.reviewTime ? formatTimeDisplay(parsed.reviewTime) : '',
       updatedAt,
     };
+  } catch {
+    return defaults;
+  }
+}
+
+export function loadMarketPreferences(
+  accountScope: string,
+  trackingSystem: 'industry' | 'academic'
+): MarketPreferences {
+  const defaults = createDefaultMarketPreferences();
+  if (typeof window === 'undefined') return defaults;
+  try {
+    const raw = localStorage.getItem(getPrefsStorageKey(accountScope, trackingSystem));
+    if (!raw) return defaults;
+    return normalizeStoredMarketPreferences(JSON.parse(raw), trackingSystem);
   } catch {
     return defaults;
   }
@@ -422,3 +444,64 @@ export function describeTargetRolePreference(
   }
   return roleLabel;
 }
+
+export function isJobAlertNotification(n: { type?: string; title?: string } | null | undefined): boolean {
+  if (!n) return false;
+  const titleLower = (n.title || '').toLowerCase();
+  if (titleLower.includes('import successful')) return false;
+  return (
+    titleLower.includes('job alert') ||
+    titleLower.includes('job automation') ||
+    titleLower.includes('job market digest') ||
+    n.type === 'job'
+  );
+}
+
+export function resolveJobAlertTargetSystem(
+  notification: {
+    trackingSystem?: 'industry' | 'academic';
+    message?: string;
+  } | null | undefined,
+  accountScope: string,
+  currentSystem: 'industry' | 'academic'
+): 'industry' | 'academic' {
+  if (notification?.trackingSystem === 'academic' || notification?.trackingSystem === 'industry') {
+    return notification.trackingSystem;
+  }
+  const msgLower = (notification?.message || '').toLowerCase();
+  if (/\bacademic\b/.test(msgLower)) return 'academic';
+  if (/\bindustry\b/.test(msgLower)) return 'industry';
+
+  const currentPrefs = loadMarketPreferences(accountScope, currentSystem);
+  if (currentPrefs.updatedAt === 0) {
+    const otherSystem: 'industry' | 'academic' = currentSystem === 'academic' ? 'industry' : 'academic';
+    const otherPrefs = loadMarketPreferences(accountScope, otherSystem);
+    if (otherPrefs.updatedAt > 0) {
+      return otherSystem;
+    }
+  }
+  return currentSystem;
+}
+
+export function hydrateJobAlertFromNotification(
+  notification: {
+    trackingSystem?: 'industry' | 'academic';
+    message?: string;
+    jobAlertPrefs?: unknown;
+  } | null | undefined,
+  accountScope: string,
+  targetSystem: 'industry' | 'academic'
+): void {
+  if (!notification?.jobAlertPrefs) return;
+  const existing = loadMarketPreferences(accountScope, targetSystem);
+  if (existing.updatedAt > 0 && existing.enabled) return;
+
+  const normalized = normalizeStoredMarketPreferences(notification.jobAlertPrefs, targetSystem);
+  if (normalized.updatedAt > 0) {
+    saveMarketPreferences(accountScope, targetSystem, {
+      ...normalized,
+      enabled: existing.updatedAt > 0 ? existing.enabled : normalized.enabled,
+    });
+  }
+}
+

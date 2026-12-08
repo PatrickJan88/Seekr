@@ -6,21 +6,13 @@ import { AppNotification } from '../types';
 import { toast } from 'sonner';
 import { NoDataState } from './NoDataState';
 
+import { isJobAlertNotification } from '../lib/marketPreferences';
+
 interface NotificationsPageProps {
   onBack?: () => void;
   onNavigateToGhosted?: (notification: AppNotification) => void;
-  onNavigateToJobsForYou?: () => void;
+  onNavigateToJobsForYou?: (notification?: AppNotification) => void;
 }
-
-const isJobAutomationNotification = (n: AppNotification) => {
-  const titleLower = (n.title || '').toLowerCase();
-  return (
-    n.type === 'job' ||
-    titleLower.includes('job alert') ||
-    titleLower.includes('job automation') ||
-    titleLower.includes('job market digest')
-  );
-};
 
 export function NotificationsPage({ onBack, onNavigateToGhosted, onNavigateToJobsForYou }: NotificationsPageProps) {
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
@@ -73,11 +65,11 @@ export function NotificationsPage({ onBack, onNavigateToGhosted, onNavigateToJob
   const unreadCount = notifications.filter(n => n.unread).length;
 
   return (
-    <div className="relative w-full flex-1 flex flex-col min-h-[500px]">
-      <div className="bg-white rounded-2xl border border-[#efefef] shadow-2xs w-full flex-1 min-h-[500px] flex flex-col relative overflow-hidden">
+    <div className="relative w-full flex-1 flex flex-col min-h-0">
+      <div className="bg-white rounded-xl border border-[#efefef] shadow-2xs w-full flex-1 min-h-0 flex flex-col relative overflow-hidden">
         
         {/* Top Header */}
-        <div className="px-4 sm:px-6 py-4 border-b border-[#efefef] flex items-center justify-between gap-4 bg-white shrink-0">
+        <div className="px-3 sm:px-4 py-2.5 border-b border-[#efefef] flex items-center justify-between gap-4 bg-white shrink-0">
           <p className="text-sm font-semibold text-[#121722]">
             You have {unreadCount} unread {unreadCount === 1 ? 'notification' : 'notifications'}
           </p>
@@ -105,7 +97,7 @@ export function NotificationsPage({ onBack, onNavigateToGhosted, onNavigateToJob
             </div>
           ) : (
             notifications.map((n) => {
-              const isJobNotif = isJobAutomationNotification(n) && Boolean(onNavigateToJobsForYou);
+              const isJobNotif = isJobAlertNotification(n) && Boolean(onNavigateToJobsForYou);
               return (
               <div 
                 key={n.id}
@@ -114,14 +106,14 @@ export function NotificationsPage({ onBack, onNavigateToGhosted, onNavigateToJob
                 onClick={() => {
                   if (isJobNotif) {
                     handleMarkAsRead(n.id);
-                    onNavigateToJobsForYou?.();
+                    onNavigateToJobsForYou?.(n);
                   }
                 }}
                 onKeyDown={(e) => {
                   if (isJobNotif && (e.key === 'Enter' || e.key === ' ')) {
                     e.preventDefault();
                     handleMarkAsRead(n.id);
-                    onNavigateToJobsForYou?.();
+                    onNavigateToJobsForYou?.(n);
                   }
                 }}
                 className={`p-4 sm:p-6 flex gap-4 transition-colors ${isJobNotif ? 'cursor-pointer hover:bg-[#faf9f7]' : n.unread ? '' : 'hover:bg-[#faf9f7]/50'} ${n.unread ? 'bg-[#faf9f7]' : ''}`}

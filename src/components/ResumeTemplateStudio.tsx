@@ -24,6 +24,7 @@ import {
 import { toast } from 'sonner';
 import { TailoredResumeData, ResumeTemplateId, ResumeTemplateMeta, TailoredResumeExperience, TailoredResumeEducation, TailoredResumeProject } from '../types';
 import { SlidingTabs } from './ui/sliding-tabs';
+import { CollapsibleTabsHeader, useWorkspaceTabsVisibility } from './ui/collapsible-tabs-header';
 import { triggerDirectPdfExport } from '../lib/pdf-export';
 import { auth } from '../lib/firebase';
 import { getAccountScopeId } from '../lib/accountStorage';
@@ -975,13 +976,16 @@ ${education.map(ed => `${ed.degree} — ${ed.institution} (${ed.year})`).join('\
     });
   };
 
+  const { tabsHidden } = useWorkspaceTabsVisibility();
+
   const studioBody = (
-    <div className={`bg-[#faf9f7] rounded-2xl w-full flex flex-col overflow-hidden border border-[#efefef] ${
+    <div className={`bg-[#faf9f7] rounded-xl w-full flex flex-col overflow-hidden border border-[#efefef] ${
       embedded ? 'flex-1 w-full h-full min-h-0 shadow-2xs' : 'max-w-6xl h-[92vh] shadow-2xl'
     }`}>
       
       {/* Top Header */}
-      <div className="flex flex-wrap items-center justify-between px-4 sm:px-6 py-4 bg-white border-b border-[#efefef] shrink-0 gap-3">
+      <CollapsibleTabsHeader hidden={embedded ? tabsHidden : false}>
+      <div className="flex flex-wrap items-center justify-between px-3 sm:px-4 py-2.5 bg-white border-b border-[#efefef] shrink-0 gap-2.5">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-xl bg-[#e8f1ff] text-[#0068f9] flex items-center justify-center font-bold">
             <FileText size={20} />
@@ -1074,18 +1078,19 @@ ${education.map(ed => `${ed.degree} — ${ed.institution} (${ed.year})`).join('\
           )}
         </div>
       </div>
+      </CollapsibleTabsHeader>
 
         {/* Content Body */}
         <div className="flex-1 overflow-hidden flex flex-col md:flex-row">
           
           {/* Main View Area */}
           {activeTab === 'edit' ? (
-            <div className="flex-1 p-6 md:p-8 overflow-y-auto custom-scrollbar">
-              <div className="max-w-3xl mx-auto space-y-6 pb-12">
+            <div className="flex-1 p-3 sm:p-4 md:p-5 overflow-y-auto custom-scrollbar">
+              <div className="max-w-4xl mx-auto space-y-4 pb-8">
 
 
                 {/* Candidate Information Card */}
-                <div className="bg-white rounded-2xl border border-[#efefef] p-5 shadow-2xs space-y-4">
+                <div className="bg-white rounded-xl border border-[#efefef] p-4 shadow-2xs space-y-4">
                   <h4 className="text-xs font-bold text-[#121722] uppercase tracking-wider text-[#777c86] border-b border-[#efefef] pb-2">
                     1. Contact & Header
                   </h4>

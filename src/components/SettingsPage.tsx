@@ -243,9 +243,9 @@ export function SettingsPage({
 
   return (
     <div className="relative w-full flex-1 flex flex-col">
-      <div className="w-full max-w-3xl mx-auto flex-1 flex flex-col gap-4 sm:gap-5">
+      <div className="w-full flex-1 flex flex-col gap-2.5 sm:gap-3">
         {/* Account Card */}
-        <section className="bg-white border border-[#efefef] rounded-2xl shadow-2xs overflow-hidden">
+        <section className="bg-white border border-[#efefef] rounded-xl shadow-2xs overflow-hidden">
           <div className="p-4 sm:p-5 flex items-center justify-between gap-4">
             <div className="min-w-0 flex-1">
               <h3 className="text-[15px] font-bold text-[#121722] mb-1">Account</h3>
@@ -284,7 +284,7 @@ export function SettingsPage({
         </section>
 
         {/* Tracking System Card */}
-        <section className="bg-white border border-[#efefef] rounded-2xl shadow-2xs overflow-hidden">
+        <section className="bg-white border border-[#efefef] rounded-xl shadow-2xs overflow-hidden">
           <div className="p-4 sm:p-5">
             <h3 className="text-[15px] font-bold text-[#121722] mb-1">Tracking System</h3>
             <p className="text-[13px] text-[#777c86] leading-relaxed mb-3.5">
@@ -344,7 +344,7 @@ export function SettingsPage({
         </section>
 
         {/* Role Card */}
-        <section className="bg-white border border-[#efefef] rounded-2xl shadow-2xs overflow-hidden">
+        <section className="bg-white border border-[#efefef] rounded-xl shadow-2xs overflow-hidden">
           <div className="p-4 sm:p-5">
             <h3 className="text-[15px] font-bold text-[#121722] mb-1">Role</h3>
             <p className="text-[13px] text-[#777c86] leading-relaxed mb-3.5">
@@ -451,7 +451,7 @@ export function SettingsPage({
         </section>
 
         {/* My Resume Card */}
-        <section className="bg-white border border-[#efefef] rounded-2xl shadow-2xs overflow-hidden">
+        <section className="bg-white border border-[#efefef] rounded-xl shadow-2xs overflow-hidden">
           <div className="p-4 sm:p-5">
             <div className="flex flex-wrap items-center gap-2 mb-1">
               <h3 className="text-[15px] font-bold text-[#121722]">My Resume</h3>
@@ -604,7 +604,7 @@ export function SettingsPage({
         <SupportForm />
 
         {/* Clear Data Card */}
-        <section className="bg-white border border-red-200 rounded-2xl shadow-2xs overflow-hidden">
+        <section className="bg-white border border-red-200 rounded-xl shadow-2xs overflow-hidden">
           <div className="p-4 sm:p-5">
             <h3 className="text-[15px] font-bold text-[#121722] mb-1">Clear Data</h3>
             <p className="text-[13px] text-[#777c86] leading-relaxed">
@@ -627,7 +627,7 @@ export function SettingsPage({
         </section>
 
         {/* Delete Account Card */}
-        <section className="bg-white border border-red-200 rounded-2xl shadow-2xs overflow-hidden">
+        <section className="bg-white border border-red-200 rounded-xl shadow-2xs overflow-hidden">
           <div className="p-4 sm:p-5">
             <h3 className="text-[15px] font-bold text-[#121722] mb-1">Delete Account</h3>
             <p className="text-[13px] text-[#777c86] leading-relaxed">

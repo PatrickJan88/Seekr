@@ -71,14 +71,14 @@ export function Analytics({ applications, isDemo = false, onLocationSelect, trac
 
   return (
     <div className="relative w-full flex-1 flex flex-col">
-      <div className="grid grid-cols-12 gap-4 sm:gap-6 w-full">
+      <div className="grid grid-cols-12 gap-2.5 sm:gap-3 w-full">
         {/* Global Application Map Card */}
         <div className="col-span-12">
           <ApplicationMap applications={applications} isDemo={isDemo} onLocationSelect={onLocationSelect} />
         </div>
 
         {/* Active Progress Summary Card */}
-        <section className="col-span-12 lg:col-span-8 bg-white border border-[#efefef] rounded-2xl p-4 sm:p-6 shadow-2xs flex flex-col">
+        <section className="col-span-12 lg:col-span-8 bg-white border border-[#efefef] rounded-xl p-3 sm:p-4 shadow-2xs flex flex-col">
           <h3 className="text-[15px] font-bold text-[#121722] mb-1">Active Progress Summary</h3>
           <p className="text-[13px] text-[#777c86] mb-4">
             Application volume across active pipeline stages.
@@ -97,7 +97,7 @@ export function Analytics({ applications, isDemo = false, onLocationSelect, trac
         </section>
 
         {/* Current Status Card */}
-        <section className="col-span-12 lg:col-span-4 bg-[#121722] border border-[#121722] rounded-2xl p-4 sm:p-6 shadow-2xs flex flex-col justify-between">
+        <section className="col-span-12 lg:col-span-4 bg-[#121722] border border-[#121722] rounded-xl p-3 sm:p-4 shadow-2xs flex flex-col justify-between">
           <div>
             <h3 className="text-[15px] font-bold text-white mb-1">Current Status</h3>
             <p className="text-[13px] text-slate-400 mb-4">

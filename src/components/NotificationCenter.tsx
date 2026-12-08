@@ -10,15 +10,7 @@ import { motion, useReducedMotion } from 'framer-motion';
 import { useSlidingIndicator } from './ui/sliding-tabs';
 import { NoDataState } from './NoDataState';
 
-const isJobAutomationNotification = (n: AppNotification) => {
-  const titleLower = (n.title || '').toLowerCase();
-  return (
-    n.type === 'job' ||
-    titleLower.includes('job alert') ||
-    titleLower.includes('job automation') ||
-    titleLower.includes('job market digest')
-  );
-};
+import { isJobAlertNotification } from '../lib/marketPreferences';
 
 export function NotificationCenter({
   onViewAll,
@@ -27,7 +19,7 @@ export function NotificationCenter({
 }: {
   onViewAll: () => void;
   onNavigateToGhosted?: (n: AppNotification) => void;
-  onNavigateToJobsForYou?: () => void;
+  onNavigateToJobsForYou?: (n?: AppNotification) => void;
 }) {
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [tab, setTab] = useState("all");
@@ -184,18 +176,18 @@ export function NotificationCenter({
                       tabIndex={0}
                       onClick={() => {
                         handleMarkAsRead(n.id);
-                        if (isJobAutomationNotification(n) && onNavigateToJobsForYou) {
+                        if (isJobAlertNotification(n) && onNavigateToJobsForYou) {
                           setOpen(false);
-                          onNavigateToJobsForYou();
+                          onNavigateToJobsForYou(n);
                         }
                       }}
                       onKeyDown={(e) => {
                         if (e.key === 'Enter' || e.key === ' ') {
                           e.preventDefault();
                           handleMarkAsRead(n.id);
-                          if (isJobAutomationNotification(n) && onNavigateToJobsForYou) {
+                          if (isJobAlertNotification(n) && onNavigateToJobsForYou) {
                             setOpen(false);
-                            onNavigateToJobsForYou();
+                            onNavigateToJobsForYou(n);
                           }
                         }
                       }}

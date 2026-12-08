@@ -832,7 +832,7 @@ export function ApplicationMap({ applications, isDemo = false, onLocationSelect 
 
   return (
     <div className="relative w-full">
-      <div className="flex flex-col gap-4 bg-white p-4 sm:p-6 rounded-2xl shadow-2xs border border-[#efefef] w-full">
+      <div className="flex flex-col gap-2.5 bg-white p-2.5 sm:p-3.5 rounded-xl shadow-2xs border border-[#efefef] w-full">
         <div className="flex items-center justify-between flex-wrap gap-2">
           <div className="flex items-center gap-2">
             <h3 className="text-[15px] font-bold text-[#121722] m-0">Global Application Map</h3>

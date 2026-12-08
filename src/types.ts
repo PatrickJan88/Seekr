@@ -197,6 +197,8 @@ export interface AppNotification {
   unread: boolean;
   applicationId?: string;
   applicationIds?: string[];
+  trackingSystem?: 'industry' | 'academic';
+  jobAlertPrefs?: any;
 }
 
 export interface UserResume {

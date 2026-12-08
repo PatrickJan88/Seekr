@@ -4,6 +4,7 @@ import { JobApplication, JobStatus, getStatusLabel, toCanonicalStatus } from '..
 import { NoDataState } from './NoDataState';
 import { buildIndustryRoleSummary, IndustryRoleLink, IndustryRoleNode } from '../lib/sankeyClassification';
 import { SlidingTabs } from './ui/sliding-tabs';
+import { CollapsibleTabsHeader } from './ui/collapsible-tabs-header';
 
 export type OverviewSankeyTab = 'process' | 'industries-roles';
 
@@ -433,10 +434,11 @@ export function SankeyChart({
   };
 
   return (
-    <div className="relative w-full flex-1 flex flex-col min-h-[500px]">
-      <div className="bg-white p-4 sm:p-6 rounded-2xl border border-[#efefef] shadow-2xs w-full flex-1 min-h-[500px] flex flex-col relative gap-4">
+    <div className="relative w-full flex-1 flex flex-col min-h-0">
+      <div className="bg-white p-2.5 sm:p-3.5 rounded-xl border border-[#efefef] shadow-2xs w-full flex-1 min-h-0 flex flex-col relative">
         {/* Top Row: Company 360 Pill Tabs + Aligned Summary */}
-        <div className="flex flex-wrap items-center justify-between gap-3 shrink-0">
+        <CollapsibleTabsHeader className="pb-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2.5 shrink-0">
           <SlidingTabs<OverviewSankeyTab>
             value={activeTab}
             onChange={handleTabChange}
@@ -474,6 +476,7 @@ export function SankeyChart({
             </div>
           )}
         </div>
+        </CollapsibleTabsHeader>
 
         {/* Chart Viewport */}
         {activeTab === 'process' ? (

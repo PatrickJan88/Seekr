@@ -3,6 +3,7 @@ import { X, Printer, Copy, Check, FileText, Plus, Trash2, Loader2 } from 'lucide
 import { toast } from 'sonner';
 import { Toolbar } from './ui/toolbar';
 import { SlidingTabs } from './ui/sliding-tabs';
+import { CollapsibleTabsHeader, useWorkspaceTabsVisibility } from './ui/collapsible-tabs-header';
 import { markdownOrTextToHtml, executeRichTextCommand, queryEditorState, paginateHtml, normalizeUrl } from '../lib/editor-utils';
 import { triggerDirectPdfExport } from '../lib/pdf-export';
 import { isGuestSession, getAccountScopeId } from '../lib/accountStorage';
@@ -906,13 +907,16 @@ export function CoverLetterStudio({
     }
   };
 
+  const { tabsHidden } = useWorkspaceTabsVisibility();
+
   const studioBody = (
-    <div className={`bg-[#faf9f7] rounded-2xl w-full flex flex-col overflow-hidden border border-[#efefef] ${
-      embedded ? 'h-full min-h-[calc(100vh-140px)] shadow-2xs' : 'max-w-6xl h-[92vh] shadow-2xl'
+    <div className={`bg-[#faf9f7] rounded-xl w-full flex flex-col overflow-hidden border border-[#efefef] ${
+      embedded ? 'h-full min-h-0 flex-1 shadow-2xs' : 'max-w-6xl h-[92vh] shadow-2xl'
     }`}>
       
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between px-4 sm:px-6 py-4 bg-white border-b border-[#efefef] shrink-0 gap-3">
+      <CollapsibleTabsHeader hidden={embedded ? tabsHidden : false}>
+      <div className="flex flex-wrap items-center justify-between px-3 sm:px-4 py-2.5 bg-white border-b border-[#efefef] shrink-0 gap-2.5">
         <div className="flex items-center gap-3 min-w-0">
           <div className="w-10 h-10 rounded-xl bg-[#eef5ff] text-[#0068f9] flex items-center justify-center font-bold shrink-0">
             <FileText size={20} />
@@ -1021,9 +1025,10 @@ export function CoverLetterStudio({
           )}
         </div>
       </div>
+      </CollapsibleTabsHeader>
 
       {/* Interactive Text Editor Toolbar */}
-      <div className="w-full bg-[#fcfbfa] border-b border-[#efefef] py-2 px-4 flex justify-center shrink-0 z-20">
+      <div className="w-full bg-[#fcfbfa] border-b border-[#efefef] py-1.5 px-3 flex justify-center shrink-0 z-20">
         <Toolbar
           className="relative w-auto flex items-center justify-center"
           textAlign={textAlign}
@@ -1034,7 +1039,7 @@ export function CoverLetterStudio({
       </div>
 
       {/* Multi-Page Canvas Area: Renders real individual A4 page sheets */}
-      <div className="flex-1 p-4 sm:p-6 overflow-y-auto flex flex-col items-center bg-[#f1f3f5] custom-scrollbar gap-4 sm:gap-5">
+      <div className="flex-1 p-2.5 sm:p-4 overflow-y-auto flex flex-col items-center bg-[#f1f3f5] custom-scrollbar gap-3 sm:gap-4">
         {pages.map((_initialHtml, idx) => (
           <div 
             key={idx}

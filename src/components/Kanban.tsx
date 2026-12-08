@@ -5,6 +5,7 @@ import { ListView } from './ListView';
 import { matchLocation } from './ApplicationMap';
 import { Dropdown } from './ui/Dropdown';
 import { SlidingTabs } from './ui/sliding-tabs';
+import { CollapsibleTabsHeader } from './ui/collapsible-tabs-header';
 
 const STATUSES: JobStatus[] = ['Wishlist', 'Applied', 'Screening', 'Technical', 'Final', 'Offer', 'Rejected', 'Ghosted'];
 
@@ -217,8 +218,9 @@ export function Kanban({
 
   return (
     <div className="relative w-full flex-1 flex flex-col min-h-0">
-      <div className="bg-white p-4 sm:p-6 rounded-2xl border border-[#efefef] shadow-2xs w-full flex-1 min-h-0 flex flex-col relative overflow-hidden gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="bg-white p-2.5 sm:p-3.5 rounded-xl border border-[#efefef] shadow-2xs w-full flex-1 min-h-0 flex flex-col relative overflow-hidden">
+      <CollapsibleTabsHeader className="pb-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex flex-wrap items-center gap-2 max-w-full">
           <SlidingTabs<'active' | 'inactive' | 'wishlist'>
             value={activeTab}
@@ -329,10 +331,11 @@ export function Kanban({
           />
         </div>
       </div>
+      </CollapsibleTabsHeader>
       {layoutMode === 'kanban' ? (
-      <div className="flex gap-4 overflow-x-auto pb-4 flex-1 min-h-0 snap-x">
+      <div className="flex gap-2.5 overflow-x-auto pb-2 flex-1 min-h-0 snap-x">
         {displayStatuses.map(status => (
-        <div key={status} className={`flex-shrink-0 w-[280px] lg:w-[calc(20%-13px)] xl:w-[calc(20%-13px)] lg:min-w-[150px] flex flex-col border rounded-xl p-4 shadow-2xs snap-start ${status === 'Offer' ? 'bg-[#faf9f7] border-[#0068f9]/30' : 'bg-white border-[#efefef]'}`}
+        <div key={status} className={`flex-shrink-0 w-[280px] lg:w-[calc(20%-8px)] xl:w-[calc(20%-8px)] lg:min-w-[150px] flex flex-col border rounded-xl p-3 shadow-2xs snap-start ${status === 'Offer' ? 'bg-[#faf9f7] border-[#0068f9]/30' : 'bg-white border-[#efefef]'}`}
           onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; }}
           onDrop={(e) => {
             e.preventDefault();

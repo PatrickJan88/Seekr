@@ -38,8 +38,10 @@ import { OnboardingModal } from './OnboardingModal';
 import { getAccountScopeId, purgeAllGuestAndLegacyData } from '../lib/accountStorage';
 import { AnimatePresence, motion } from 'framer-motion';
 import { CollapsedBottomDock, DockActiveTabsState, DockSubTabTarget } from './CollapsedBottomDock';
+import { WorkspaceTabsVisibilityContext } from './ui/collapsible-tabs-header';
 import { PendingEvaluatorTransfer } from '../lib/evaluatorRoleMatcher';
 import { parseSharedMarketFromUrl, clearPendingSharedMarket, SharedMarketRoute } from '../lib/marketShare';
+import { resolveJobAlertTargetSystem, hydrateJobAlertFromNotification } from '../lib/marketPreferences';
 
 interface DashboardProps {
   isDemo?: boolean;
@@ -156,6 +158,8 @@ export function Dashboard({ isDemo = false }: DashboardProps) {
   const [syncError, setSyncError] = useState<string | null>(null);
   const [isSidebarOpen, setIsSidebarOpen] = useState<boolean>(() => !isCompactViewport());
   const wasCompactRef = useRef<boolean>(isCompactViewport());
+  const mainRef = useRef<HTMLElement | null>(null);
+  const [tabsHidden, setTabsHidden] = useState(false);
   const [sharedMarketTarget, setSharedMarketTarget] = useState<SharedMarketRoute | null>(() => parseSharedMarketFromUrl());
   const [view, setView] = useState<
     | 'sankey'
@@ -172,9 +176,15 @@ export function Dashboard({ isDemo = false }: DashboardProps) {
     | 'studio-personal-story'
     | 'studio-resume'
   >(() => (parseSharedMarketFromUrl() ? 'global-market' : 'sankey'));
-  const [trackingSystem, setTrackingSystem] = useState<'industry' | 'academic'>(
-    () => parseSharedMarketFromUrl()?.system || 'industry'
-  );
+  const [trackingSystem, setTrackingSystem] = useState<'industry' | 'academic'>(() => {
+    const sharedSys = parseSharedMarketFromUrl()?.system;
+    if (sharedSys) return sharedSys;
+    try {
+      const saved = localStorage.getItem(`seekr_tracking_system_${accountScope}`);
+      if (saved === 'academic' || saved === 'industry') return saved;
+    } catch {}
+    return 'industry';
+  });
   const [industryRole, setIndustryRole] = useState<string>(() => {
     try {
       return localStorage.getItem(`seekr_selected_role_industry_${accountScope}`) || '';
@@ -217,6 +227,9 @@ export function Dashboard({ isDemo = false }: DashboardProps) {
 
   const handleSetTrackingSystem = (sys: 'industry' | 'academic') => {
     setTrackingSystem(sys);
+    try {
+      localStorage.setItem(`seekr_tracking_system_${accountScope}`, sys);
+    } catch {}
     // Never remove or reset pre-selected roles when switching Seekr back and forth
   };
 
@@ -316,7 +329,12 @@ export function Dashboard({ isDemo = false }: DashboardProps) {
   const evaluatorTransferSeqRef = useRef(0);
   const [pendingEvaluatorTransfer, setPendingEvaluatorTransfer] = useState<PendingEvaluatorTransfer | null>(null);
 
-  const handleNavigateToJobsForYou = () => {
+  const handleNavigateToJobsForYou = (notification?: AppNotification) => {
+    const targetSystem = resolveJobAlertTargetSystem(notification, accountScope, trackingSystem);
+    hydrateJobAlertFromNotification(notification, accountScope, targetSystem);
+    if (targetSystem !== trackingSystem) {
+      handleSetTrackingSystem(targetSystem);
+    }
     const seq = ++tabRequestSeqRef.current;
     setSharedMarketTarget(null);
     setMarketTabReq({ tab: 'for-you', seq });
@@ -331,6 +349,7 @@ export function Dashboard({ isDemo = false }: DashboardProps) {
 
   const handleDockSubTab = (target: DockSubTabTarget) => {
     const seq = ++tabRequestSeqRef.current;
+    setTabsHidden(false);
     setPendingEvaluatorTransfer(null);
     switch (target.view) {
       case 'sankey':
@@ -458,6 +477,42 @@ export function Dashboard({ isDemo = false }: DashboardProps) {
     };
     window.addEventListener('resize', handleViewportChange);
     return () => window.removeEventListener('resize', handleViewportChange);
+  }, []);
+
+  useEffect(() => {
+    setTabsHidden(false);
+  }, [view]);
+
+  useEffect(() => {
+    const mainEl = mainRef.current;
+    if (!mainEl) return;
+
+    const lastTopByTarget = new WeakMap<EventTarget, number>();
+
+    const handleScrollCapture = (e: Event) => {
+      const target = e.target;
+      if (!target || !(target instanceof HTMLElement)) return;
+      if (target.closest('[role="listbox"], [role="menu"], [data-no-tab-hide]')) return;
+      if (target.scrollHeight - target.clientHeight < 64) return;
+
+      const currentTop = target.scrollTop;
+      const prevTop = lastTopByTarget.get(target) ?? currentTop;
+      lastTopByTarget.set(target, currentTop);
+
+      const delta = currentTop - prevTop;
+      if (currentTop <= 16) {
+        setTabsHidden(false);
+      } else if (delta > 4 && currentTop > 24) {
+        setTabsHidden(true);
+      } else if (delta < -8) {
+        setTabsHidden(false);
+      }
+    };
+
+    mainEl.addEventListener('scroll', handleScrollCapture, { capture: true, passive: true });
+    return () => {
+      mainEl.removeEventListener('scroll', handleScrollCapture, { capture: true });
+    };
   }, []);
 
   useEffect(() => {
@@ -1069,6 +1124,7 @@ export function Dashboard({ isDemo = false }: DashboardProps) {
   };
   const displayTitle = viewTitles[view] || view.replace('-', ' ');
   const handleSidebarSelect = (id: string) => {
+    setTabsHidden(false);
     setPendingEvaluatorTransfer(null);
     if (id !== 'global-market' && sharedMarketTarget) {
       clearPendingSharedMarket();
@@ -1129,16 +1185,16 @@ export function Dashboard({ isDemo = false }: DashboardProps) {
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0 min-h-0 h-full overflow-hidden transition-all duration-300 relative bg-[#faf9f7]">
          {/* Top Navbar */}
-         <header className="h-16 border-b border-[#efefef] flex items-center px-4 sm:px-6 md:px-8 justify-between bg-white shrink-0 z-30 sticky top-0">
-           <div className="flex items-center gap-3 min-w-0">
+         <header className="h-14 border-b border-[#efefef] flex items-center px-3 sm:px-4 md:px-5 justify-between bg-white shrink-0 z-30 sticky top-0">
+           <div className="flex items-center gap-2.5 min-w-0">
              <button 
                onClick={() => setIsSidebarOpen(!isSidebarOpen)}
                title={isSidebarOpen ? 'Collapse left menu' : 'Expand left menu'}
-               className="p-1.5 rounded-lg text-[#a5a5a5] hover:bg-[#faf9f7] hover:text-[#121722] transition-colors cursor-pointer -ml-1.5 shrink-0"
+               className="p-1.5 rounded-lg text-[#a5a5a5] hover:bg-[#faf9f7] hover:text-[#121722] transition-colors cursor-pointer -ml-1 shrink-0"
              >
                {isSidebarOpen ? <PanelLeftClose className="w-[18px] h-[18px]" strokeWidth={1.5} /> : <PanelLeftOpen className="w-[18px] h-[18px]" strokeWidth={1.5} />}
              </button>
-             <div className="flex items-center gap-2 text-[13px] text-[#777c86] ml-2 border-l border-transparent pl-2 min-w-0">
+             <div className="flex items-center gap-2 text-[13px] text-[#777c86] ml-1 border-l border-transparent pl-1 min-w-0">
                {nestedBreadcrumb ? (
                  <>
                    <span 
@@ -1156,7 +1212,7 @@ export function Dashboard({ isDemo = false }: DashboardProps) {
              </div>
            </div>
            
-           <div className="flex items-center gap-3 shrink-0">
+           <div className="flex items-center gap-2.5 shrink-0">
              <CommandSearch applications={applications} onSelectApplication={(app) => { setEditingApp(app); setIsFormOpen(true); }} trackingSystem={trackingSystem} />
              <NotificationCenter
                onViewAll={() => setView('notifications')}
@@ -1167,7 +1223,10 @@ export function Dashboard({ isDemo = false }: DashboardProps) {
          </header>
 
          {/* Content Scrollable Area */}
-         <main className={`flex-1 min-h-0 min-w-0 overflow-y-auto overflow-x-hidden bg-[#faf9f7] p-4 sm:p-6 md:p-8 w-full flex flex-col custom-scrollbar relative ${!isSidebarOpen ? 'pb-24 sm:pb-24 md:pb-24' : ''}`}>
+         <WorkspaceTabsVisibilityContext.Provider
+           value={{ tabsHidden, resetTabsVisibility: () => setTabsHidden(false) }}
+         >
+         <main ref={mainRef} className={`flex-1 min-h-0 min-w-0 overflow-y-auto overflow-x-hidden bg-[#faf9f7] p-1.5 sm:p-2 md:p-2.5 w-full flex flex-col custom-scrollbar relative ${!isSidebarOpen ? 'pb-20 sm:pb-20 md:pb-20' : ''}`}>
             {view === 'sankey' && (
               <SankeyChart 
                 applications={filteredApplications} 
@@ -1255,7 +1314,7 @@ export function Dashboard({ isDemo = false }: DashboardProps) {
 
             {/* Embedded Application Studios */}
             {view === 'studio-cover-letter' && (
-              <div className="w-full h-full flex-1 flex flex-col min-h-[calc(100vh-140px)] animate-in fade-in duration-200">
+              <div className="w-full h-full flex-1 flex flex-col min-h-0 animate-in fade-in duration-200">
                 <CoverLetterStudio
                   embedded={true}
                   initialText={MIMIC_COVER_LETTER}
@@ -1271,7 +1330,7 @@ export function Dashboard({ isDemo = false }: DashboardProps) {
             )}
 
             {(view === 'studio-interview-prep' || view === 'studio-personal-story') && (
-              <div className="w-full h-full flex-1 flex flex-col min-h-[calc(100vh-140px)] animate-in fade-in duration-200">
+              <div className="w-full h-full flex-1 flex flex-col min-h-0 animate-in fade-in duration-200">
                 <InterviewPrepStudio
                   embedded={true}
                   initialText={MIMIC_INTERVIEW_PREP}
@@ -1286,7 +1345,7 @@ export function Dashboard({ isDemo = false }: DashboardProps) {
             )}
 
             {view === 'studio-resume' && (
-              <div className="w-full h-full flex-1 flex flex-col min-h-[calc(100vh-140px)] animate-in fade-in duration-200">
+              <div className="w-full h-full flex-1 flex flex-col min-h-0 animate-in fade-in duration-200">
                 <ResumeTemplateStudio
                   embedded={true}
                   initialData={MIMIC_RESUME_DATA}
@@ -1301,6 +1360,7 @@ export function Dashboard({ isDemo = false }: DashboardProps) {
               </div>
             )}
          </main>
+         </WorkspaceTabsVisibilityContext.Provider>
       </div>
       
       {isFormOpen && (

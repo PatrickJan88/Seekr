@@ -998,11 +998,11 @@ ${app.notes || 'No extra description provided.'}`;
   ];
 
   return (
-    <div className="relative w-full flex-1 flex flex-col min-h-[500px]">
+    <div className="relative w-full flex-1 flex flex-col min-h-0">
       {/* If Result exists, show Bento Grid Overview in standard card container. Else show Step Guided Workflow directly */}
       {result ? (
-        <div className="bg-white p-4 sm:p-6 rounded-2xl border border-[#efefef] shadow-2xs w-full flex-1 min-h-[500px] flex flex-col relative overflow-y-auto custom-scrollbar">
-          <div className="space-y-6 animate-in fade-in duration-300">
+        <div className="bg-white p-2.5 sm:p-3.5 rounded-xl border border-[#efefef] shadow-2xs w-full flex-1 min-h-0 flex flex-col relative overflow-y-auto custom-scrollbar">
+          <div className="space-y-3 animate-in fade-in duration-300">
           
           {/* Top Bar Navigation in Results */}
           <div className="bg-[#faf9f7] border border-[#efefef] rounded-xl p-4 shadow-none flex flex-wrap items-center justify-between gap-4">
@@ -1054,7 +1054,7 @@ ${app.notes || 'No extra description provided.'}`;
           </div>
 
           {/* Score Overview + Resume Scoring & Keyword Highlighting directly below position card */}
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-stretch">
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-stretch">
             {/* Score & Persona Overview (Col 4) */}
             <div className="md:col-span-4 bg-[#faf9f7] border border-[#efefef] rounded-xl p-6 shadow-none flex flex-col items-center justify-between text-center relative overflow-hidden">
               <div className="w-full flex items-center justify-between border-b border-[#efefef] pb-3 mb-4">
@@ -1272,10 +1272,10 @@ ${app.notes || 'No extra description provided.'}`;
             completed: <Check className="size-3.5" />,
             loading: <LoaderCircleIcon className="size-3.5 animate-spin" />,
           }}
-          className="flex flex-col md:flex-row gap-6 items-stretch w-full flex-1 min-h-[500px]"
+          className="flex flex-col md:flex-row gap-2.5 sm:gap-3 items-stretch w-full flex-1 min-h-0"
         >
           {/* STEPPER SIDEBAR NAV - LEFT SIDE */}
-          <div className="w-full md:w-60 lg:w-64 shrink-0 bg-white border border-[#efefef] rounded-2xl p-4 sm:p-6 shadow-2xs flex flex-col self-stretch min-h-[500px]">
+          <div className="w-full md:w-56 lg:w-60 shrink-0 bg-white border border-[#efefef] rounded-xl p-3 sm:p-4 shadow-2xs flex flex-col self-stretch min-h-0">
             <StepperNav className="w-full flex-1 flex flex-col justify-between pb-6">
               {steps.map((step, index) => (
                 <React.Fragment key={index}>
@@ -1304,10 +1304,10 @@ ${app.notes || 'No extra description provided.'}`;
           </div>
 
           {/* RIGHT CONTENT AREA */}
-          <StepperPanel className="flex-1 w-full min-w-0 self-stretch flex flex-col min-h-[500px]">
+          <StepperPanel className="flex-1 w-full min-w-0 self-stretch flex flex-col min-h-0">
             {/* STEP 1: SELECT AI EVALUATOR */}
-            <StepperContent value={1} className="h-full flex flex-col flex-1 min-h-[500px]">
-              <div className="bg-white border border-[#efefef] rounded-2xl p-4 sm:p-6 shadow-2xs h-full flex-1 min-h-[500px] flex flex-col justify-between animate-in fade-in duration-200">
+            <StepperContent value={1} className="h-full flex flex-col flex-1 min-h-0">
+              <div className="bg-white border border-[#efefef] rounded-xl p-3 sm:p-4 shadow-2xs h-full flex-1 min-h-0 flex flex-col justify-between animate-in fade-in duration-200">
                 <div className="shrink-0 pb-1 flex justify-between items-start">
                   <div>
                     <h3 className="text-base font-bold text-[#121722]">
@@ -1337,8 +1337,8 @@ ${app.notes || 'No extra description provided.'}`;
             </StepperContent>
 
             {/* STEP 2: UPLOAD CV */}
-            <StepperContent value={2} className="h-full flex flex-col flex-1 min-h-[500px]">
-              <div className="bg-white border border-[#efefef] rounded-2xl p-4 sm:p-6 shadow-2xs h-full flex-1 min-h-[500px] flex flex-col justify-between animate-in fade-in duration-200">
+            <StepperContent value={2} className="h-full flex flex-col flex-1 min-h-0">
+              <div className="bg-white border border-[#efefef] rounded-xl p-3 sm:p-4 shadow-2xs h-full flex-1 min-h-0 flex flex-col justify-between animate-in fade-in duration-200">
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#efefef] pb-3 shrink-0">
                     <div>
                       <h3 className="text-base font-bold text-[#121722]">
@@ -1518,8 +1518,8 @@ ${app.notes || 'No extra description provided.'}`;
             </StepperContent>
 
             {/* STEP 3: JOB DESCRIPTION */}
-            <StepperContent value={3} className="h-full flex flex-col flex-1 min-h-[500px]">
-              <div className="bg-white border border-[#efefef] rounded-2xl p-4 sm:p-6 shadow-2xs h-full flex-1 min-h-[500px] flex flex-col justify-between animate-in fade-in duration-200">
+            <StepperContent value={3} className="h-full flex flex-col flex-1 min-h-0">
+              <div className="bg-white border border-[#efefef] rounded-xl p-3 sm:p-4 shadow-2xs h-full flex-1 min-h-0 flex flex-col justify-between animate-in fade-in duration-200">
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#efefef] pb-3 shrink-0">
                     <div>
                       <h3 className="text-base font-bold text-[#121722]">

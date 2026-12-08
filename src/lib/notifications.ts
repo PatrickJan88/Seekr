@@ -28,7 +28,11 @@ export const addNotification = async (
   title: string, 
   message: string,
   applicationId?: string,
-  applicationIds?: string[]
+  applicationIds?: string[],
+  extra?: {
+    trackingSystem?: 'industry' | 'academic';
+    jobAlertPrefs?: unknown;
+  }
 ) => {
   try {
     const payload: any = {
@@ -41,8 +45,11 @@ export const addNotification = async (
     };
     if (applicationId) payload.applicationId = applicationId;
     if (applicationIds && applicationIds.length > 0) payload.applicationIds = applicationIds;
+    if (extra?.trackingSystem) payload.trackingSystem = extra.trackingSystem;
+    if (extra?.jobAlertPrefs) payload.jobAlertPrefs = extra.jobAlertPrefs;
 
-    await addDoc(collection(db, 'notifications'), payload);
+    const cleanPayload = JSON.parse(JSON.stringify(payload));
+    await addDoc(collection(db, 'notifications'), cleanPayload);
   } catch (err: any) {
     console.error('Failed to add notification', err);
     toast.error('Failed to add notification: ' + err.message);

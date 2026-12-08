@@ -29,6 +29,7 @@ import {
 } from '../lib/marketPreferences';
 import { MarketPreferencesModal, MarketPreferenceStep } from './MarketPreferencesModal';
 import { SlidingTabs } from './ui/sliding-tabs';
+import { CollapsibleTabsHeader } from './ui/collapsible-tabs-header';
 import {
   SharedMarketRoute,
   buildSharedMarketUrl,
@@ -254,6 +255,7 @@ export function GlobalMarket({
   const [openCardMenuId, setOpenCardMenuId] = useState<string | number | null>(null);
   const shareBackdropMouseDownRef = useRef(false);
   const searchContainerRef = useRef<HTMLDivElement>(null);
+  const jobsScrollRef = useRef<HTMLDivElement>(null);
   const prevRoleSyncRef = useRef<{ selectedRole: string; trackingSystem: string }>({
     selectedRole,
     trackingSystem,
@@ -267,7 +269,9 @@ export function GlobalMarket({
   );
   const [showMarketSettings, setShowMarketSettings] = useState(false);
   const [marketSettingsInitialStep, setMarketSettingsInitialStep] = useState<MarketPreferenceStep>(1);
-  const [activeMarketTab, setActiveMarketTab] = useState<'market' | 'for-you'>('market');
+  const [activeMarketTab, setActiveMarketTab] = useState<'market' | 'for-you'>(() =>
+    initialSharedTarget ? 'market' : requestedTab?.tab || 'market'
+  );
   const [tailoredDigest, setTailoredDigest] = useState<TailoredMarketDigest | null>(() =>
     loadCachedDigest(accountScope, trackingSystem)
   );
@@ -850,8 +854,18 @@ export function GlobalMarket({
   useEffect(() => {
     if (requestedTab) {
       setActiveMarketTab(requestedTab.tab);
+      if (requestedTab.tab === 'for-you') {
+        const latest = loadMarketPreferences(accountScope, trackingSystem);
+        if (latest.updatedAt > 0) {
+          setMarketPrefs(latest);
+        }
+        const latestDigest = loadCachedDigest(accountScope, trackingSystem);
+        if (latestDigest) {
+          setTailoredDigest(latestDigest);
+        }
+      }
     }
-  }, [requestedTab]);
+  }, [requestedTab, accountScope, trackingSystem]);
 
   // Keep schedule clock fresh every 60s when scheduled AI tailoring is enabled
   useEffect(() => {
@@ -1106,7 +1120,13 @@ export function GlobalMarket({
           uid,
           'job',
           'AI Job Alert Results ready for review',
-          `${nextDigest.tailoredJobs.length} tailored ${trackingSystem === 'academic' ? 'academic' : 'industry'} opportunities ready for your ${evalResult.scheduleSummary} review.`
+          `${nextDigest.tailoredJobs.length} tailored ${trackingSystem === 'academic' ? 'academic' : 'industry'} opportunities ready for your ${evalResult.scheduleSummary} review.`,
+          undefined,
+          undefined,
+          {
+            trackingSystem,
+            jobAlertPrefs: prefs,
+          }
         ).catch(() => {});
       }
     } catch (err: any) {
@@ -1325,7 +1345,8 @@ export function GlobalMarket({
 
   return (
     <div className="relative w-full flex-1 flex flex-col min-h-0">
-      <div className="bg-white p-4 sm:p-6 rounded-2xl border border-[#efefef] shadow-2xs w-full flex-1 min-h-0 flex flex-col relative overflow-hidden gap-4">
+      <div className="bg-white px-2.5 pt-2.5 pb-0 sm:px-3.5 sm:pt-3.5 sm:pb-0 rounded-xl border border-[#efefef] shadow-2xs w-full flex-1 min-h-0 flex flex-col relative overflow-hidden">
+        <CollapsibleTabsHeader className="pb-2.5 relative z-40">
         <div className="shrink-0 @container">
           <div className="flex flex-wrap @[680px]:flex-nowrap items-center justify-between gap-2.5 @[680px]:gap-2 @[960px]:gap-3 w-full min-w-0">
             <SlidingTabs<'market' | 'for-you'>
@@ -1580,8 +1601,9 @@ export function GlobalMarket({
             </div>
           )}
         </div>
+        </CollapsibleTabsHeader>
 
-        <div className="flex-1 min-h-0 overflow-y-auto bg-transparent relative custom-scrollbar">
+        <div ref={jobsScrollRef} className="flex-1 min-h-0 overflow-y-auto bg-transparent relative z-0 isolate custom-scrollbar">
         {loading ? (
           <div className="h-full min-h-[260px] flex flex-col items-center justify-center text-[#777c86]">
             <Loader2 className="animate-spin mb-3 text-[#0068f9]" size={32} />
@@ -1634,7 +1656,7 @@ export function GlobalMarket({
                     </button>
                   </div>
                 ) : tailoredJobCards.length > 0 ? (
-                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 pb-0">
+                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2.5 sm:gap-3 pb-14 sm:pb-16">
                   {tailoredJobCards.map(({ job, insight }) => {
                     const tailoredMenuId = `tailored-${job.id}`;
                     const isCardMenuOpen = openCardMenuId === tailoredMenuId;
@@ -1927,7 +1949,7 @@ export function GlobalMarket({
             <NoDataState icon="/icons/crunch.svg" title="No data available" />
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 pb-0">
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2.5 sm:gap-3 pb-14 sm:pb-16">
             {processedJobs.map((job) => {
               const matchScore = isMatchedUpActive ? jobScoresMap.get(job.id) : null;
               const isSharedHighlight = highlightedSharedJobId === job.id;
@@ -2185,21 +2207,43 @@ export function GlobalMarket({
         )}
       </div>
 
-      {!loading && !error && activeMarketTab !== 'for-you' && processedJobs.length > 0 && (
-        <div className="shrink-0 pt-2 flex items-center justify-end gap-3">
-          <div className="text-[#777c86] text-xs sm:text-sm font-medium">
-            <span>{processedJobs.length > 99 ? '99+' : processedJobs.length}</span>
-            <span> results</span>
-          </div>
-          <button
-            type="button"
-            onClick={handleOpenShareResults}
-            title="Share filtered Job Market results"
-            aria-label="Share Jobs"
-            className="px-2 py-0.5 text-[13px] font-semibold text-[#0068f9] hover:text-[#024bb1] hover:underline rounded-md transition-colors cursor-pointer shrink-0 whitespace-nowrap"
-          >
-            Share Jobs
-          </button>
+      {!loading && !error && (
+        (activeMarketTab === 'for-you' && marketPrefs.enabled && !isTailoringDigest && !digestError && tailoredJobCards.length > 0) ||
+        (activeMarketTab !== 'for-you' && processedJobs.length > 0)
+      ) && (
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-16 sm:h-[72px] z-20">
+          <div aria-hidden="true" className="absolute inset-0 seekr-progressive-blur-1" />
+          <div aria-hidden="true" className="absolute inset-0 seekr-progressive-blur-2" />
+          <div aria-hidden="true" className="absolute inset-0 seekr-progressive-blur-3" />
+          <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-b from-white/0 via-white/70 via-55% to-white/95" />
+
+          {activeMarketTab !== 'for-you' && processedJobs.length > 0 && (
+            <div
+              onWheel={(e) => {
+                if (jobsScrollRef.current) {
+                  jobsScrollRef.current.scrollTop += e.deltaY;
+                  jobsScrollRef.current.scrollLeft += e.deltaX;
+                }
+              }}
+              className="pointer-events-none [@media(hover:hover)]:pointer-events-auto absolute inset-x-0 bottom-0 h-7 sm:h-8 z-10 flex items-end justify-end px-2.5 sm:px-3.5 pb-[2px] sm:pb-[6px]"
+            >
+              <div className="pointer-events-auto flex items-center justify-end gap-3">
+                <div className="text-[#777c86] text-xs sm:text-sm font-medium select-none">
+                  <span>{processedJobs.length > 99 ? '99+' : processedJobs.length}</span>
+                  <span> results</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleOpenShareResults}
+                  title="Share filtered Job Market results"
+                  aria-label="Share Jobs"
+                  className="px-2 py-0.5 text-[13px] font-semibold text-[#0068f9] hover:text-[#024bb1] hover:underline rounded-md transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+                >
+                  Share Jobs
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       )}
 

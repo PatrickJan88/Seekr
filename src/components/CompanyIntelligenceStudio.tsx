@@ -25,6 +25,7 @@ import {
   Star
 } from 'lucide-react';
 import { SlidingTabs } from './ui/sliding-tabs';
+import { CollapsibleTabsHeader } from './ui/collapsible-tabs-header';
 import { ExpandableSearchInput } from './ui/ExpandableSearchInput';
 import { CompanyTeardownData, JobApplication } from '../types';
 import { HeadcountTrendChart } from './HeadcountTrendChart';
@@ -780,9 +781,10 @@ export const CompanyIntelligenceStudio: React.FC<CompanyIntelligenceStudioProps>
   );
 
   return (
-    <div className="relative w-full flex-1 flex flex-col gap-6 font-sans">
+    <div className="relative w-full flex-1 flex flex-col font-sans">
       {/* Top Controls Card */}
-      <div className="bg-white p-4 sm:p-6 rounded-2xl border border-[#efefef] shadow-2xs w-full flex flex-col relative">
+      <CollapsibleTabsHeader className="pb-2.5 sm:pb-3">
+      <div className="bg-white p-2.5 sm:p-3.5 rounded-xl border border-[#efefef] shadow-2xs w-full flex flex-col relative">
         {/* Unified Global Header */}
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 sm:gap-4">
           <SlidingTabs<'explorer' | 'history'>
@@ -935,12 +937,13 @@ export const CompanyIntelligenceStudio: React.FC<CompanyIntelligenceStudioProps>
           </div>
         )}
       </div>
+      </CollapsibleTabsHeader>
 
       {activeTab === 'explorer' ? (
         <>
           {/* Empty State for Explorer */}
           {!currentTeardown && !isLoading && (
-            <div className="bg-white rounded-2xl border border-[#efefef] shadow-2xs p-8 sm:p-16 flex-1 flex flex-col items-center justify-center animate-in fade-in duration-300 min-h-[400px]">
+            <div className="bg-white rounded-xl border border-[#efefef] shadow-2xs p-8 sm:p-16 flex-1 flex flex-col items-center justify-center animate-in fade-in duration-300 min-h-[400px]">
               <NoDataState
                 icon="/icons/person-benchmarking-forecast.svg"
                 title="No analysis yet"

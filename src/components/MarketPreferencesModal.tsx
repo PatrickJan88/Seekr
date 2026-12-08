@@ -209,7 +209,7 @@ export function MarketPreferencesModal({
           : true;
 
   const canDone = allConditionsSelected;
-  const shouldPersistOnDone = !(isPreviouslySaved && !didReset && !hasAnyAdjustment);
+  const shouldPersistOnDone = !(isPreviouslySaved && initialPreferences.enabled && !didReset && !hasAnyAdjustment);
 
   const selectedRoleLabels: string[] = [];
   for (const roleVal of draft.targetRoles) {
