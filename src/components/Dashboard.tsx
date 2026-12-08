@@ -1495,7 +1495,7 @@ export function Dashboard({ isDemo = false }: DashboardProps) {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 18, scale: 0.96 }}
             transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-            className="fixed bottom-4 sm:bottom-5 left-1/2 -translate-x-1/2 z-40 pointer-events-none flex justify-center max-w-[calc(100vw-16px)]"
+            className="fixed bottom-2 sm:bottom-2.5 left-1/2 -translate-x-1/2 z-40 pointer-events-none flex justify-center max-w-[calc(100vw-16px)]"
           >
             <div className="pointer-events-auto">
               <CollapsedBottomDock
