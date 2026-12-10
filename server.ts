@@ -889,69 +889,89 @@ async function startServer() {
   
 
 
-const locationsData = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'src', 'data', 'locations.json'), 'utf8'));
-
 const countryMap = new Map<string, string>();
 const cityMap = new Map<string, { city: string, country: string }>();
+let locationsInitialized = false;
 
-for (const [country, cities] of Object.entries(locationsData)) {
-    countryMap.set(country.toLowerCase(), country);
-    for (const city of (cities as string[])) {
+const ensureLocationsLoaded = () => {
+  if (locationsInitialized) return;
+  locationsInitialized = true;
+  try {
+    const locationsData = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'src', 'data', 'locations.json'), 'utf8'));
+    for (const [country, cities] of Object.entries(locationsData)) {
+      countryMap.set(country.toLowerCase(), country);
+      for (const city of (cities as string[])) {
         const key = city.toLowerCase();
         if (!cityMap.has(key)) {
-            cityMap.set(key, { city, country });
+          cityMap.set(key, { city, country });
         }
+      }
     }
-}
-countryMap.set('usa', countryMap.get('united states')!);
-countryMap.set('us', countryMap.get('united states')!);
-countryMap.set('uk', countryMap.get('united kingdom')!);
-countryMap.set('england', countryMap.get('united kingdom')!);
-countryMap.set('northern ireland', countryMap.get('united kingdom')!);
-countryMap.set('scotland', countryMap.get('united kingdom')!);
-countryMap.set('wales', countryMap.get('united kingdom')!);
-countryMap.set('deutschland', countryMap.get('germany')!);
-countryMap.set('de', countryMap.get('germany')!);
-countryMap.set('czechia', countryMap.get('czech republic')!);
-countryMap.set('republic of ireland', countryMap.get('ireland')!);
-countryMap.set('danmark', countryMap.get('denmark')!);
+    const us = countryMap.get('united states');
+    if (us) {
+      countryMap.set('usa', us);
+      countryMap.set('us', us);
+    }
+    const uk = countryMap.get('united kingdom');
+    if (uk) {
+      countryMap.set('uk', uk);
+      countryMap.set('england', uk);
+      countryMap.set('northern ireland', uk);
+      countryMap.set('scotland', uk);
+      countryMap.set('wales', uk);
+    }
+    const de = countryMap.get('germany');
+    if (de) {
+      countryMap.set('deutschland', de);
+      countryMap.set('de', de);
+    }
+    const cz = countryMap.get('czech republic');
+    if (cz) countryMap.set('czechia', cz);
+    const ie = countryMap.get('ireland');
+    if (ie) countryMap.set('republic of ireland', ie);
+    const dk = countryMap.get('denmark');
+    if (dk) countryMap.set('danmark', dk);
 
-cityMap.set('london', { city: 'London', country: 'United Kingdom' });
-cityMap.set('paris', { city: 'Paris', country: 'France' });
-cityMap.set('berlin', { city: 'Berlin', country: 'Germany' });
-cityMap.set('belfast', { city: 'Belfast', country: 'United Kingdom' });
-cityMap.set('edinburgh', { city: 'Edinburgh', country: 'United Kingdom' });
-cityMap.set('new york', { city: 'New York', country: 'United States' });
-cityMap.set('san francisco', { city: 'San Francisco', country: 'United States' });
-cityMap.set('amsterdam', { city: 'Amsterdam', country: 'Netherlands' });
-cityMap.set('toronto', { city: 'Toronto', country: 'Canada' });
-cityMap.set('manchester', { city: 'Manchester', country: 'United Kingdom' });
-cityMap.set('copenhagen', { city: 'Copenhagen', country: 'Denmark' });
-cityMap.set('københavn', { city: 'Copenhagen', country: 'Denmark' });
-cityMap.set('aarhus', { city: 'Aarhus', country: 'Denmark' });
-cityMap.set('arhus', { city: 'Aarhus', country: 'Denmark' });
-cityMap.set('odense', { city: 'Odense', country: 'Denmark' });
-cityMap.set('odense m', { city: 'Odense', country: 'Denmark' });
-cityMap.set('kgs. lyngby', { city: 'Kgs. Lyngby', country: 'Denmark' });
-cityMap.set('lyngby', { city: 'Kgs. Lyngby', country: 'Denmark' });
-cityMap.set('kongens lyngby', { city: 'Kgs. Lyngby', country: 'Denmark' });
-cityMap.set('roskilde', { city: 'Roskilde', country: 'Denmark' });
-cityMap.set('aalborg', { city: 'Aalborg', country: 'Denmark' });
-cityMap.set('helsinki', { city: 'Helsinki', country: 'Finland' });
-cityMap.set('espoo', { city: 'Espoo', country: 'Finland' });
-cityMap.set('vienna', { city: 'Vienna', country: 'Austria' });
-cityMap.set('wien', { city: 'Vienna', country: 'Austria' });
-cityMap.set('lausanne', { city: 'Lausanne', country: 'Switzerland' });
-cityMap.set('geneva', { city: 'Geneva', country: 'Switzerland' });
-cityMap.set('meyrin', { city: 'Geneva', country: 'Switzerland' });
-cityMap.set('trondheim', { city: 'Trondheim', country: 'Norway' });
-cityMap.set('oslo', { city: 'Oslo', country: 'Norway' });
-cityMap.set('bergen', { city: 'Bergen', country: 'Norway' });
-cityMap.set('tromso', { city: 'Tromso', country: 'Norway' });
-cityMap.set('tromsø', { city: 'Tromso', country: 'Norway' });
-cityMap.set('leuven', { city: 'Leuven', country: 'Belgium' });
-if (cityMap.has('munich')) cityMap.set('münchen', cityMap.get('munich')!);
-if (cityMap.has('cologne')) cityMap.set('köln', cityMap.get('cologne')!);
+    cityMap.set('london', { city: 'London', country: 'United Kingdom' });
+    cityMap.set('paris', { city: 'Paris', country: 'France' });
+    cityMap.set('berlin', { city: 'Berlin', country: 'Germany' });
+    cityMap.set('belfast', { city: 'Belfast', country: 'United Kingdom' });
+    cityMap.set('edinburgh', { city: 'Edinburgh', country: 'United Kingdom' });
+    cityMap.set('new york', { city: 'New York', country: 'United States' });
+    cityMap.set('san francisco', { city: 'San Francisco', country: 'United States' });
+    cityMap.set('amsterdam', { city: 'Amsterdam', country: 'Netherlands' });
+    cityMap.set('toronto', { city: 'Toronto', country: 'Canada' });
+    cityMap.set('manchester', { city: 'Manchester', country: 'United Kingdom' });
+    cityMap.set('copenhagen', { city: 'Copenhagen', country: 'Denmark' });
+    cityMap.set('københavn', { city: 'Copenhagen', country: 'Denmark' });
+    cityMap.set('aarhus', { city: 'Aarhus', country: 'Denmark' });
+    cityMap.set('arhus', { city: 'Aarhus', country: 'Denmark' });
+    cityMap.set('odense', { city: 'Odense', country: 'Denmark' });
+    cityMap.set('odense m', { city: 'Odense', country: 'Denmark' });
+    cityMap.set('kgs. lyngby', { city: 'Kgs. Lyngby', country: 'Denmark' });
+    cityMap.set('lyngby', { city: 'Kgs. Lyngby', country: 'Denmark' });
+    cityMap.set('kongens lyngby', { city: 'Kgs. Lyngby', country: 'Denmark' });
+    cityMap.set('roskilde', { city: 'Roskilde', country: 'Denmark' });
+    cityMap.set('aalborg', { city: 'Aalborg', country: 'Denmark' });
+    cityMap.set('helsinki', { city: 'Helsinki', country: 'Finland' });
+    cityMap.set('espoo', { city: 'Espoo', country: 'Finland' });
+    cityMap.set('vienna', { city: 'Vienna', country: 'Austria' });
+    cityMap.set('wien', { city: 'Vienna', country: 'Austria' });
+    cityMap.set('lausanne', { city: 'Lausanne', country: 'Switzerland' });
+    cityMap.set('geneva', { city: 'Geneva', country: 'Switzerland' });
+    cityMap.set('meyrin', { city: 'Geneva', country: 'Switzerland' });
+    cityMap.set('trondheim', { city: 'Trondheim', country: 'Norway' });
+    cityMap.set('oslo', { city: 'Oslo', country: 'Norway' });
+    cityMap.set('bergen', { city: 'Bergen', country: 'Norway' });
+    cityMap.set('tromso', { city: 'Tromso', country: 'Norway' });
+    cityMap.set('tromsø', { city: 'Tromso', country: 'Norway' });
+    cityMap.set('leuven', { city: 'Leuven', country: 'Belgium' });
+    if (cityMap.has('munich')) cityMap.set('münchen', cityMap.get('munich')!);
+    if (cityMap.has('cologne')) cityMap.set('köln', cityMap.get('cologne')!);
+  } catch (err) {
+    console.warn('[Locations] Failed to initialize locations map:', err);
+  }
+};
 
 
 const getContinent = (countryName: string) => {
@@ -976,6 +996,7 @@ const getContinent = (countryName: string) => {
 
 const parseLocation = (loc: any) => {
     try {
+      ensureLocationsLoaded();
       let raw = '';
       if (typeof loc === 'string') {
         raw = loc;
@@ -4167,10 +4188,11 @@ Instructions:
       ensureVite();
       // Defer initial live market aggregation until after HTTP server and Vite middleware are listening cleanly
       setTimeout(() => {
+        ensureLocationsLoaded();
         if (marketJobsLastFetch === 0 && !activeRefreshPromise) {
           refreshMarketJobsCache().catch(err => console.warn("[Market Jobs] Initial warm-up error:", err));
         }
-      }, 3500);
+      }, 10000);
     });
   } else {
     const distPath = path.join(process.cwd(), "dist");
