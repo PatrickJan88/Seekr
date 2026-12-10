@@ -1282,6 +1282,11 @@ export function GlobalMarket({
       .filter((entry): entry is { job: MarketJob; insight: TailoredMarketDigest['tailoredJobs'][number] } => Boolean(entry));
   }, [tailoredDigest, academicJobs, jobs, trackingSystem]);
 
+  const fallbackAlertJobs = React.useMemo(() => {
+    if (!marketPrefs.enabled || !digestError || tailoredJobCards.length > 0) return [];
+    return selectCandidateJobsForPrefs(marketPrefs).slice(0, 6);
+  }, [marketPrefs, digestError, tailoredJobCards.length, trackingSystem, academicJobs, jobs, effectiveProfile]);
+
   const openMarketPreferences = (step: MarketPreferenceStep = 1) => {
     setMarketSettingsInitialStep(step);
     setShowMarketSettings(true);
@@ -1739,30 +1744,34 @@ export function GlobalMarket({
               </div>
             ) : (
               <>
-                <div className="px-3.5 py-2 rounded-lg bg-[#f5f9ff] border border-[#0068f9]/15 flex items-center justify-between gap-3 text-xs">
-                  <span className="font-semibold text-[#121722] truncate min-w-0">
-                    Job Alert scheduled for {scheduleEval.scheduleSummary}
-                  </span>
-                  <span className="text-[#525866] shrink-0 whitespace-nowrap">
-                    Next window: <strong className="text-[#121722]">{scheduleEval.nextReviewLabel}</strong>
-                  </span>
+                <div className="px-3.5 py-2 rounded-lg bg-[#f5f9ff] border border-[#0068f9]/15 flex flex-col gap-1.5 text-xs">
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="font-semibold text-[#121722] truncate min-w-0">
+                      Job Alert scheduled for {scheduleEval.scheduleSummary}
+                    </span>
+                    <span className="text-[#525866] shrink-0 whitespace-nowrap">
+                      Next window: <strong className="text-[#121722]">{scheduleEval.nextReviewLabel}</strong>
+                    </span>
+                  </div>
+                  {digestError && (
+                    <div className="pt-1.5 border-t border-[#0068f9]/15 flex flex-wrap items-center justify-between gap-2 text-rose-700">
+                      <span>{digestError}</span>
+                      <button
+                        type="button"
+                        disabled={isTailoringDigest}
+                        onClick={() => runMarketTailoring(marketPrefs, { isAutoScheduled: scheduleEval.isWindowOpen, forceRefresh: true })}
+                        className="font-semibold text-rose-800 hover:underline cursor-pointer shrink-0 disabled:opacity-50"
+                      >
+                        Retry
+                      </button>
+                    </div>
+                  )}
                 </div>
 
                 {isTailoringDigest ? (
                   <div className="min-h-[220px] flex flex-col items-center justify-center gap-2.5 text-xs text-[#777c86] py-8">
                     <Loader2 size={24} className="animate-spin text-[#0068f9]" />
                     <span>AI is matching with your preferences...</span>
-                  </div>
-                ) : digestError ? (
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-4 py-3">
-                    <span>{digestError}</span>
-                    <button
-                      type="button"
-                      onClick={() => runMarketTailoring(marketPrefs, { isAutoScheduled: scheduleEval.isWindowOpen, forceRefresh: true })}
-                      className="font-semibold text-rose-800 hover:underline cursor-pointer shrink-0"
-                    >
-                      Retry
-                    </button>
                   </div>
                 ) : tailoredJobCards.length > 0 ? (
                 <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2.5 sm:gap-3 pb-14 sm:pb-16">
@@ -2045,7 +2054,243 @@ export function GlobalMarket({
                     );
                   })}
                 </div>
-              ) : tailoredDigest && (scheduleEval.isWindowOpen || forcePreviewDigest) ? (
+              ) : digestError && fallbackAlertJobs.length > 0 ? (
+                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2.5 sm:gap-3 pb-14 sm:pb-16">
+                  {fallbackAlertJobs.map((job) => {
+                    const fallbackMenuId = `for-you-fallback-${job.id}`;
+                    const isCardMenuOpen = openCardMenuId === fallbackMenuId;
+                    const isSharedHighlight = highlightedSharedJobId === job.id;
+
+                    return (
+                      <div
+                        key={fallbackMenuId}
+                        className={`bg-[#faf9f7] rounded-xl p-5 hover:border-[#0068f9]/30 hover:shadow-md transition-all flex flex-col h-full group relative w-full border ${
+                          isCardMenuOpen ? 'z-40' : 'hover:z-30 focus-within:z-30'
+                        } ${
+                          isSharedHighlight ? 'border-[#0068f9]/50 ring-1 ring-[#0068f9]/25 bg-[#f5f9ff]/40' : 'border-[#efefef]'
+                        }`}
+                      >
+                        <a
+                          href={job.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={() => {
+                            if (trackingSystem === 'academic' && searchTerm.trim()) {
+                              recordAcademicSearch(searchTerm, 1);
+                            }
+                          }}
+                          className="absolute inset-0 z-10 rounded-xl"
+                          aria-label={`View ${job.title} job at ${job.company_name}`}
+                        />
+
+                        <div className="flex items-start justify-between w-full mb-3 gap-3">
+                          <div className="flex items-center gap-3 min-w-0 flex-1">
+                            {job.company_logo ? (
+                              <div className="w-11 h-11 rounded-lg overflow-hidden border border-[#efefef] shrink-0 bg-white flex items-center justify-center shadow-xs">
+                                <img src={job.company_logo} alt={`${job.company_name} logo`} className="w-full h-full object-contain" />
+                              </div>
+                            ) : (
+                              <div className="w-11 h-11 rounded-lg border border-[#efefef] bg-[#faf9f7] shrink-0 flex items-center justify-center text-[#a5a5a5] shadow-xs">
+                                <Building2 size={20} />
+                              </div>
+                            )}
+                            <JobCardNameWithTooltip
+                              title={job.title}
+                              companyName={job.company_name}
+                              href={job.url}
+                              locationText={
+                                job.candidate_required_location ||
+                                (job.parsed_location?.city
+                                  ? `${job.parsed_location.city}, ${job.parsed_location.country}`
+                                  : job.parsed_location?.country || '')
+                              }
+                              onClick={() => {
+                                if (trackingSystem === 'academic' && searchTerm.trim()) {
+                                  recordAcademicSearch(searchTerm, 1);
+                                }
+                              }}
+                            />
+                          </div>
+
+                          <div className="shrink-0 z-20 flex items-center gap-1.5">
+                            <div data-card-menu className="relative">
+                              <button
+                                type="button"
+                                aria-label={`Actions for ${job.title}`}
+                                aria-haspopup="menu"
+                                aria-expanded={isCardMenuOpen}
+                                onClick={(e) => {
+                                  e.preventDefault();
+                                  e.stopPropagation();
+                                  setOpenCardMenuId((prev) => (prev === fallbackMenuId ? null : fallbackMenuId));
+                                }}
+                                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0068f9]"
+                              >
+                                <MoreVertical size={16} />
+                              </button>
+
+                              {isCardMenuOpen && (
+                                <div
+                                  role="menu"
+                                  onClick={(e) => {
+                                    e.preventDefault();
+                                    e.stopPropagation();
+                                  }}
+                                  className="absolute right-0 top-full mt-1.5 w-44 bg-white border border-[#efefef] rounded-2xl shadow-xl z-50 p-1.5 space-y-0.5 overflow-hidden animate-in fade-in-50 zoom-in-95 duration-150"
+                                >
+                                  <button
+                                    type="button"
+                                    role="menuitem"
+                                    onClick={(e) => {
+                                      e.preventDefault();
+                                      e.stopPropagation();
+                                      setOpenCardMenuId(null);
+                                      if (isDemo) {
+                                        toast.info('Demo Mode: Creating new applications is restricted in this preview.');
+                                        return;
+                                      }
+                                      const predictedWorkType = predictWorkType(job);
+                                      const fallbackLocation = job.candidate_required_location
+                                        ? job.candidate_required_location
+                                        : (job.parsed_location?.city ? `${job.parsed_location.city}, ${job.parsed_location.country}` : 'Remote');
+
+                                      onAddToWishlist?.({
+                                        company: job.company_name,
+                                        position: job.title,
+                                        location: fallbackLocation,
+                                        ...(predictedWorkType ? { workType: predictedWorkType } : {}),
+                                        ...(job.salary ? { salary: job.salary } : {}),
+                                        status: 'Wishlist',
+                                        notes: `Jobs for You\nJob Link: ${job.url}\n\nDescription:\n${stripHtml(job.description)}`
+                                      });
+                                    }}
+                                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-[10px] text-[13px] font-medium text-[#121722] hover:bg-[#faf9f7] transition-colors cursor-pointer text-left"
+                                  >
+                                    <Plus size={14} className="text-[#777c86] shrink-0" />
+                                    <span>Add to Wishlist</span>
+                                  </button>
+
+                                  {onSendToEvaluator && (
+                                    <button
+                                      type="button"
+                                      role="menuitem"
+                                      onClick={(e) => {
+                                        e.preventDefault();
+                                        e.stopPropagation();
+                                        setOpenCardMenuId(null);
+                                        const cleanDescription = stripHtml(job.description, 12000);
+                                        const locationStr = job.candidate_required_location
+                                          ? job.candidate_required_location
+                                          : (job.parsed_location?.city ? `${job.parsed_location.city}, ${job.parsed_location.country}` : '');
+                                        const formattedJd = [
+                                          `Job Title: ${job.title}`,
+                                          `Company: ${job.company_name}`,
+                                          locationStr ? `Location: ${locationStr}` : '',
+                                          job.job_type ? `Job Type: ${job.job_type}` : '',
+                                          job.url ? `Job Link: ${job.url}` : '',
+                                          '',
+                                          'Job Description:',
+                                          cleanDescription,
+                                        ]
+                                          .filter((line, idx, arr) => !(line === '' && arr[idx - 1] === ''))
+                                          .join('\n');
+
+                                        const matchedRole = matchEvaluatorRole(
+                                          {
+                                            title: job.title,
+                                            category: job.category,
+                                            tags: job.tags,
+                                            description: cleanDescription,
+                                          },
+                                          trackingSystem
+                                        );
+
+                                        onSendToEvaluator({
+                                          jobDescription: formattedJd,
+                                          targetRole: matchedRole,
+                                          jobTitle: job.title,
+                                          companyName: job.company_name,
+                                          jobUrl: job.url,
+                                        });
+                                      }}
+                                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-[10px] text-[13px] font-medium text-[#121722] hover:bg-[#faf9f7] transition-colors cursor-pointer text-left"
+                                    >
+                                      <Sparkles size={14} className="text-[#777c86] shrink-0" />
+                                      <span>Evaluate Match</span>
+                                    </button>
+                                  )}
+
+                                  <button
+                                    type="button"
+                                    role="menuitem"
+                                    onClick={(e) => {
+                                      e.preventDefault();
+                                      e.stopPropagation();
+                                      setOpenCardMenuId(null);
+                                      handleOpenShareJob(job);
+                                    }}
+                                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-[10px] text-[13px] font-medium text-[#121722] hover:bg-[#faf9f7] transition-colors cursor-pointer text-left"
+                                  >
+                                    <Share2 size={14} className="text-[#777c86] shrink-0" />
+                                    <span>Share</span>
+                                  </button>
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+
+                        {job.tags && (job.tags.includes('new-grad') || job.tags.some(t => t.includes('sponsorship') || t.includes('citizen'))) && (
+                          <div className="mb-3 flex flex-wrap items-center gap-1.5 z-10 relative">
+                            {job.tags.includes('new-grad') && (
+                              <span className="text-[10px] font-semibold bg-[#f4f5f6] text-[#525866] px-2 py-0.5 rounded-[4px] border border-[#efefef] inline-flex items-center gap-1">
+                                <GraduationCap size={11} className="text-[#777c86]" />
+                                <span>New Grad</span>
+                              </span>
+                            )}
+                            {job.tags.some(t => t.includes('offers sponsorship')) && (
+                              <span className="text-[10px] font-semibold bg-[#e3fcef] text-[#006644] px-2 py-0.5 rounded-[4px] border border-[#abf5d1]">
+                                Sponsorship Available
+                              </span>
+                            )}
+                            {job.tags.some(t => t.includes('does not offer sponsorship')) && (
+                              <span className="text-[10px] font-medium bg-[#f4f5f6] text-[#777c86] px-2 py-0.5 rounded-[4px] border border-[#efefef]">
+                                No Sponsorship
+                              </span>
+                            )}
+                            {job.tags.some(t => t.includes('citizen')) && (
+                              <span className="text-[10px] font-medium bg-[#fffae6] text-[#172b4d] px-2 py-0.5 rounded-[4px] border border-[#ffe380]">
+                                US Citizen Only
+                              </span>
+                            )}
+                          </div>
+                        )}
+
+                        <div className="mt-auto space-y-2">
+                          <div className="flex items-center gap-2 text-xs text-[#777c86]">
+                            <MapPin size={14} className="shrink-0" />
+                            <span className="truncate">{job.candidate_required_location || 'Remote'}</span>
+                          </div>
+                          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
+                            <div className="flex items-center gap-2 text-xs text-[#777c86] shrink-0">
+                              <Clock size={14} className="shrink-0" />
+                              <span>{(() => {
+                                const ts = parseJobDate(job.publication_date);
+                                return isNaN(ts) ? 'Recently' : new Date(ts).toLocaleDateString();
+                              })()}</span>
+                            </div>
+                            {job.salary && (
+                              <span className="text-xs font-semibold text-green-600 bg-green-50 px-2 py-0.5 rounded-[4px] break-words">
+                                {job.salary}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (tailoredDigest || digestError) && (scheduleEval.isWindowOpen || forcePreviewDigest) ? (
                 <div className="h-full min-h-[240px] flex flex-col items-center justify-center text-center gap-2 py-8">
                   <NoDataState icon="/icons/crunch.svg" title="No openings matched your Job Alert filters" />
                 </div>
@@ -2317,7 +2562,7 @@ export function GlobalMarket({
         </div>
 
         {!loading && !error && (
-          (activeMarketTab === 'for-you' && marketPrefs.enabled && !isTailoringDigest && !digestError && tailoredJobCards.length > 0) ||
+          (activeMarketTab === 'for-you' && marketPrefs.enabled && !isTailoringDigest && (tailoredJobCards.length > 0 || (Boolean(digestError) && fallbackAlertJobs.length > 0))) ||
           (activeMarketTab !== 'for-you' && processedJobs.length > 0)
         ) && (
           <div
@@ -2335,7 +2580,7 @@ export function GlobalMarket({
       </div>
 
       {!loading && !error && (
-        (activeMarketTab === 'for-you' && marketPrefs.enabled && !isTailoringDigest && !digestError && tailoredJobCards.length > 0) ||
+        (activeMarketTab === 'for-you' && marketPrefs.enabled && !isTailoringDigest && (tailoredJobCards.length > 0 || (Boolean(digestError) && fallbackAlertJobs.length > 0))) ||
         (activeMarketTab !== 'for-you' && processedJobs.length > 0)
       ) && (
         <div className="pointer-events-none absolute inset-x-0 bottom-0 h-16 sm:h-[72px] z-20">
