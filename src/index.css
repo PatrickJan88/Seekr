@@ -230,4 +230,38 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator {
   mask-image: linear-gradient(to top, rgba(0, 0, 0, 0) 48%, rgba(0, 0, 0, 1) 100%);
 }
 
+@keyframes seekr-gradient-flow {
+  0% {
+    background-position: 0% 50%;
+  }
+  100% {
+    background-position: 200% 50%;
+  }
+}
+
+.seekr-evaluate-match-item:hover .seekr-evaluate-match-text {
+  background-image: linear-gradient(
+    90deg,
+    #2A2450 0%,
+    #4C5BE0 18%,
+    #6FD8F2 36%,
+    #DFFBFF 50%,
+    #6FD8F2 64%,
+    #4C5BE0 82%,
+    #2A2450 100%
+  );
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 0 0.35px rgba(42, 36, 80, 0.24));
+  animation: seekr-gradient-flow 2.6s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .seekr-evaluate-match-item:hover .seekr-evaluate-match-text {
+    animation: none;
+  }
+}
 

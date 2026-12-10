@@ -36,9 +36,26 @@ export interface TailoredJobInsight {
   tailoredReason: string;
 }
 
+export interface StoredMarketJobSnapshot {
+  id: string | number;
+  url: string;
+  title: string;
+  company_name: string;
+  company_logo: string;
+  category: string;
+  tags: string[];
+  job_type: string;
+  publication_date: string;
+  candidate_required_location: string;
+  parsed_location?: { continent: string; country: string; city: string };
+  salary: string;
+  description: string;
+}
+
 export interface TailoredMarketDigest {
   digestSummary: string;
   tailoredJobs: TailoredJobInsight[];
+  jobSnapshots?: Record<string, StoredMarketJobSnapshot>;
   modelUsed: string;
   generatedAt: number;
   windowKey: string;

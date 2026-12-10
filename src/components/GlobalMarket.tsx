@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { createPortal } from 'react-dom';
-import { Loader2, ExternalLink, MapPin, Briefcase, Clock, Building2, Plus, Sparkles, X, GraduationCap, History, Share2, Check, Copy, Link2, MoreVertical } from 'lucide-react';
+import { Loader2, ExternalLink, MapPin, Briefcase, Clock, Building2, Sparkles, X, Share2, Check, Copy, Link2, MoreVertical } from 'lucide-react';
 import { toast } from 'sonner';
 import locationsData from '../data/locations.json';
 import { UserResume, predictWorkType } from '../types';
@@ -889,10 +889,10 @@ export function GlobalMarket({
     setIsScrolledFromTop(scrolled);
   }, [activeMarketTab, loading, jobs.length, academicJobs.length, continentFilter, countryFilter, cityFilter, typeFilter, dateFilter, newGradFilter, searchTerm]);
 
-  // Keep schedule clock fresh every 60s when scheduled AI tailoring is enabled
+  // Keep schedule clock fresh every 15s when scheduled AI tailoring is enabled
   useEffect(() => {
     if (!marketPrefs.enabled) return;
-    const id = window.setInterval(() => setNowTick(Date.now()), 60000);
+    const id = window.setInterval(() => setNowTick(Date.now()), 15000);
     return () => window.clearInterval(id);
   }, [marketPrefs.enabled]);
 
@@ -1086,8 +1086,42 @@ export function GlobalMarket({
       return;
     }
 
+    const existingDigest = loadCachedDigest(reqAccountScope, reqSystem);
+    const hasPreviousMatches = Boolean(existingDigest?.tailoredJobs?.length);
+
     const candidates = selectCandidateJobsForPrefs(prefs);
     if (candidates.length === 0) {
+      if (hasPreviousMatches && existingDigest) {
+        const baseJobs = reqSystem === 'academic' ? academicJobs : jobs;
+        const byId = new Map<string, MarketJob>(baseJobs.map((j) => [String(j.id), j]));
+        const mergedSnapshots: Record<string, MarketJob> = { ...(existingDigest.jobSnapshots || {}) };
+        let addedSnapshot = false;
+        for (const item of existingDigest.tailoredJobs) {
+          const key = String(item.jobId);
+          if (!mergedSnapshots[key]) {
+            const matched = byId.get(key);
+            if (matched) {
+              mergedSnapshots[key] = {
+                ...matched,
+                description: matched.description ? matched.description.slice(0, 3000) : '',
+              };
+              addedSnapshot = true;
+            }
+          }
+        }
+        const preservedDigest: TailoredMarketDigest = addedSnapshot
+          ? { ...existingDigest, jobSnapshots: mergedSnapshots }
+          : existingDigest;
+        if (addedSnapshot) {
+          saveCachedDigest(reqAccountScope, reqSystem, preservedDigest);
+          setTailoredDigest(preservedDigest);
+        } else if (!tailoredDigest) {
+          setTailoredDigest(preservedDigest);
+        }
+        setDigestError(null);
+        return;
+      }
+
       const emptyDigest: TailoredMarketDigest = {
         digestSummary: 'No current market openings matched your saved role, location, and posting window.',
         tailoredJobs: [],
@@ -1181,9 +1215,52 @@ export function GlobalMarket({
         }
       }
 
+      const tailoredItems: TailoredMarketDigest['tailoredJobs'] = Array.isArray(data?.tailoredJobs) ? data.tailoredJobs : [];
+      if (tailoredItems.length === 0 && hasPreviousMatches && existingDigest) {
+        const baseJobs = reqSystem === 'academic' ? academicJobs : jobs;
+        const byId = new Map<string, MarketJob>(baseJobs.map((j) => [String(j.id), j]));
+        const mergedSnapshots: Record<string, MarketJob> = { ...(existingDigest.jobSnapshots || {}) };
+        for (const item of existingDigest.tailoredJobs) {
+          const key = String(item.jobId);
+          if (!mergedSnapshots[key]) {
+            const matched = byId.get(key);
+            if (matched) {
+              mergedSnapshots[key] = {
+                ...matched,
+                description: matched.description ? matched.description.slice(0, 3000) : '',
+              };
+            }
+          }
+        }
+        const keptDigest: TailoredMarketDigest = {
+          ...existingDigest,
+          jobSnapshots: mergedSnapshots,
+          windowKey: evalResult.windowKey,
+          prefsSignature: sig,
+        };
+        saveCachedDigest(reqAccountScope, reqSystem, keptDigest);
+        if (reqSeq === tailorRequestSeqRef.current) {
+          setTailoredDigest(keptDigest);
+        }
+        return;
+      }
+
+      const candidatesById = new Map(candidates.map((job) => [String(job.id), job]));
+      const jobSnapshots: Record<string, MarketJob> = {};
+      for (const item of tailoredItems) {
+        const matchedJob = candidatesById.get(String(item.jobId));
+        if (matchedJob) {
+          jobSnapshots[String(item.jobId)] = {
+            ...matchedJob,
+            description: matchedJob.description ? matchedJob.description.slice(0, 3000) : '',
+          };
+        }
+      }
+
       const nextDigest: TailoredMarketDigest = {
         digestSummary: String(data?.digestSummary || ''),
-        tailoredJobs: Array.isArray(data?.tailoredJobs) ? data.tailoredJobs : [],
+        tailoredJobs: tailoredItems,
+        jobSnapshots,
         modelUsed: String(data?.modelUsed || ''),
         generatedAt: Date.now(),
         windowKey: evalResult.windowKey,
@@ -1274,9 +1351,10 @@ export function GlobalMarket({
     if (!tailoredDigest?.tailoredJobs?.length) return [];
     const baseJobs = trackingSystem === 'academic' ? academicJobs : jobs;
     const byId = new Map(baseJobs.map((j) => [String(j.id), j]));
+    const snapshots = tailoredDigest.jobSnapshots || {};
     return tailoredDigest.tailoredJobs
       .map((insight) => {
-        const job = byId.get(String(insight.jobId));
+        const job = byId.get(String(insight.jobId)) || snapshots[String(insight.jobId)];
         return job ? { job, insight } : null;
       })
       .filter((entry): entry is { job: MarketJob; insight: TailoredMarketDigest['tailoredJobs'][number] } => Boolean(entry));
@@ -1335,10 +1413,6 @@ export function GlobalMarket({
     nextPrefs: MarketPreferences,
     options: { syncToolbarFilters: boolean; previewImmediately: boolean }
   ) => {
-    const prevSig = getPreferencesSignature(marketPrefs, trackingSystem, cvHash);
-    const nextSig = getPreferencesSignature(nextPrefs, trackingSystem, cvHash);
-    const prefsChanged = prevSig !== nextSig;
-
     setMarketPrefs(nextPrefs);
     saveMarketPreferences(accountScope, trackingSystem, nextPrefs);
     setShowMarketSettings(false);
@@ -1368,10 +1442,6 @@ export function GlobalMarket({
       runMarketTailoring(nextPrefs, { isAutoScheduled: nextSchedule.isWindowOpen, forceRefresh: true });
     } else {
       setForcePreviewDigest(false);
-      if (prefsChanged) {
-        setTailoredDigest(null);
-        saveCachedDigest(accountScope, trackingSystem, null);
-      }
       toast.success(`Job Alert scheduled for ${nextSchedule.scheduleSummary}.`);
     }
   };
@@ -1563,9 +1633,8 @@ export function GlobalMarket({
                     {showSearchHistory && trackingSystem === 'academic' && filteredSearchHistory.length > 0 && (
                       <div className="absolute right-0 top-full mt-1.5 w-[max(100%,280px)] max-w-[calc(100vw-32px)] bg-white border border-[#efefef] rounded-2xl shadow-xl z-[100] overflow-hidden animate-in fade-in-80 zoom-in-95">
                         <div className="flex items-center justify-between px-3 py-2 border-b border-[#f0f0f0] bg-slate-50/70">
-                          <span className="text-xs font-semibold text-[#777c86] inline-flex items-center gap-1.5">
-                            <History size={12} className="text-[#777c86]" />
-                            <span>Search History</span>
+                          <span className="text-xs font-semibold text-[#777c86]">
+                            Search History
                           </span>
                           <button
                             type="button"
@@ -1597,9 +1666,8 @@ export function GlobalMarket({
                                   recordAcademicSearch(term, 1);
                                   setShowSearchHistory(false);
                                 }}
-                                className="flex-1 min-w-0 flex items-center gap-2 text-left text-[13px] cursor-pointer"
+                                className="flex-1 min-w-0 flex items-center text-left text-[13px] cursor-pointer"
                               >
-                                <Clock size={13} className="text-[#a5a5a5] group-hover:text-[#0068f9] shrink-0 transition-colors" />
                                 <span className="text-[#121722] font-medium truncate group-hover:text-[#0068f9] transition-colors">
                                   {term}
                                 </span>
@@ -1749,9 +1817,6 @@ export function GlobalMarket({
                     <span className="font-semibold text-[#121722] truncate min-w-0">
                       Job Alert scheduled for {scheduleEval.scheduleSummary}
                     </span>
-                    <span className="text-[#525866] shrink-0 whitespace-nowrap">
-                      Next window: <strong className="text-[#121722]">{scheduleEval.nextReviewLabel}</strong>
-                    </span>
                   </div>
                   {digestError && (
                     <div className="pt-1.5 border-t border-[#0068f9]/15 flex flex-wrap items-center justify-between gap-2 text-rose-700">
@@ -1874,7 +1939,7 @@ export function GlobalMarket({
                                     e.preventDefault();
                                     e.stopPropagation();
                                   }}
-                                  className="absolute right-0 top-full mt-1.5 w-44 bg-white border border-[#efefef] rounded-2xl shadow-xl z-50 p-1.5 space-y-0.5 overflow-hidden animate-in fade-in-50 zoom-in-95 duration-150"
+                                  className="absolute right-0 top-full mt-1.5 w-max bg-white border border-[#efefef] rounded-2xl shadow-xl z-50 p-1.5 space-y-0.5 overflow-hidden animate-in fade-in-50 zoom-in-95 duration-150"
                                 >
                                   <button
                                     type="button"
@@ -1902,10 +1967,41 @@ export function GlobalMarket({
                                         notes: `${hasUploadedCv ? `Jobs for You (${insight.fitScore}% fit)` : 'Jobs for You'}${insight.tailoredReason ? `\nWhy match: ${insight.tailoredReason}` : ''}\nJob Link: ${job.url}\n\nDescription:\n${stripHtml(job.description)}`
                                       });
                                     }}
-                                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-[10px] text-[13px] font-medium text-[#121722] hover:bg-[#faf9f7] transition-colors cursor-pointer text-left"
+                                    className="w-full flex items-center px-3 py-2 rounded-[10px] text-[13px] font-medium text-[#121722] hover:bg-[#faf9f7] transition-colors cursor-pointer text-left whitespace-nowrap"
                                   >
-                                    <Plus size={14} className="text-[#777c86] shrink-0" />
                                     <span>Add to Wishlist</span>
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    role="menuitem"
+                                    onClick={(e) => {
+                                      e.preventDefault();
+                                      e.stopPropagation();
+                                      setOpenCardMenuId(null);
+                                      if (isDemo) {
+                                        toast.info('Demo Mode: Creating new applications is restricted in this preview.');
+                                        return;
+                                      }
+                                      const predictedWorkType = predictWorkType(job);
+                                      const fallbackLocation = job.candidate_required_location
+                                        ? job.candidate_required_location
+                                        : (job.parsed_location?.city ? `${job.parsed_location.city}, ${job.parsed_location.country}` : 'Remote');
+
+                                      onAddToWishlist?.({
+                                        company: job.company_name,
+                                        position: job.title,
+                                        location: fallbackLocation,
+                                        ...(predictedWorkType ? { workType: predictedWorkType } : {}),
+                                        ...(displaySalary ? { salary: displaySalary } : {}),
+                                        status: 'Applied',
+                                        appliedDate: new Date().toISOString().split('T')[0],
+                                        notes: `${hasUploadedCv ? `Jobs for You (${insight.fitScore}% fit)` : 'Jobs for You'}${insight.tailoredReason ? `\nWhy match: ${insight.tailoredReason}` : ''}\nJob Link: ${job.url}\n\nDescription:\n${stripHtml(job.description)}`
+                                      });
+                                    }}
+                                    className="w-full flex items-center px-3 py-2 rounded-[10px] text-[13px] font-medium text-[#121722] hover:bg-[#faf9f7] transition-colors cursor-pointer text-left whitespace-nowrap"
+                                  >
+                                    <span>Add to Applied</span>
                                   </button>
 
                                   {onSendToEvaluator && (
@@ -1951,10 +2047,9 @@ export function GlobalMarket({
                                           jobUrl: job.url,
                                         });
                                       }}
-                                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-[10px] text-[13px] font-medium text-[#121722] hover:bg-[#faf9f7] transition-colors cursor-pointer text-left"
+                                      className="seekr-evaluate-match-item w-full flex items-center px-3 py-2 rounded-[10px] text-[13px] font-medium text-[#121722] hover:bg-[#faf9f7] transition-colors cursor-pointer text-left whitespace-nowrap"
                                     >
-                                      <Sparkles size={14} className="text-[#777c86] shrink-0" />
-                                      <span>Evaluate Match</span>
+                                      <span className="seekr-evaluate-match-text">Evaluate Match</span>
                                     </button>
                                   )}
 
@@ -1967,9 +2062,8 @@ export function GlobalMarket({
                                       setOpenCardMenuId(null);
                                       handleOpenShareJob(job);
                                     }}
-                                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-[10px] text-[13px] font-medium text-[#121722] hover:bg-[#faf9f7] transition-colors cursor-pointer text-left"
+                                    className="w-full flex items-center px-3 py-2 rounded-[10px] text-[13px] font-medium text-[#121722] hover:bg-[#faf9f7] transition-colors cursor-pointer text-left whitespace-nowrap"
                                   >
-                                    <Share2 size={14} className="text-[#777c86] shrink-0" />
                                     <span>Share</span>
                                   </button>
                                 </div>
@@ -2007,9 +2101,8 @@ export function GlobalMarket({
                         {job.tags && (job.tags.includes('new-grad') || job.tags.some(t => t.includes('sponsorship') || t.includes('citizen'))) && (
                           <div className="mb-3 flex flex-wrap items-center gap-1.5 z-10 relative">
                             {job.tags.includes('new-grad') && (
-                              <span className="text-[10px] font-semibold bg-[#f4f5f6] text-[#525866] px-2 py-0.5 rounded-[4px] border border-[#efefef] inline-flex items-center gap-1">
-                                <GraduationCap size={11} className="text-[#777c86]" />
-                                <span>New Grad</span>
+                              <span className="text-[10px] font-semibold bg-[#f4f5f6] text-[#525866] px-2 py-0.5 rounded-[4px] border border-[#efefef]">
+                                New Grad
                               </span>
                             )}
                             {job.tags.some(t => t.includes('offers sponsorship')) && (
@@ -2136,7 +2229,7 @@ export function GlobalMarket({
                                     e.preventDefault();
                                     e.stopPropagation();
                                   }}
-                                  className="absolute right-0 top-full mt-1.5 w-44 bg-white border border-[#efefef] rounded-2xl shadow-xl z-50 p-1.5 space-y-0.5 overflow-hidden animate-in fade-in-50 zoom-in-95 duration-150"
+                                  className="absolute right-0 top-full mt-1.5 w-max bg-white border border-[#efefef] rounded-2xl shadow-xl z-50 p-1.5 space-y-0.5 overflow-hidden animate-in fade-in-50 zoom-in-95 duration-150"
                                 >
                                   <button
                                     type="button"
@@ -2164,10 +2257,41 @@ export function GlobalMarket({
                                         notes: `Jobs for You\nJob Link: ${job.url}\n\nDescription:\n${stripHtml(job.description)}`
                                       });
                                     }}
-                                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-[10px] text-[13px] font-medium text-[#121722] hover:bg-[#faf9f7] transition-colors cursor-pointer text-left"
+                                    className="w-full flex items-center px-3 py-2 rounded-[10px] text-[13px] font-medium text-[#121722] hover:bg-[#faf9f7] transition-colors cursor-pointer text-left whitespace-nowrap"
                                   >
-                                    <Plus size={14} className="text-[#777c86] shrink-0" />
                                     <span>Add to Wishlist</span>
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    role="menuitem"
+                                    onClick={(e) => {
+                                      e.preventDefault();
+                                      e.stopPropagation();
+                                      setOpenCardMenuId(null);
+                                      if (isDemo) {
+                                        toast.info('Demo Mode: Creating new applications is restricted in this preview.');
+                                        return;
+                                      }
+                                      const predictedWorkType = predictWorkType(job);
+                                      const fallbackLocation = job.candidate_required_location
+                                        ? job.candidate_required_location
+                                        : (job.parsed_location?.city ? `${job.parsed_location.city}, ${job.parsed_location.country}` : 'Remote');
+
+                                      onAddToWishlist?.({
+                                        company: job.company_name,
+                                        position: job.title,
+                                        location: fallbackLocation,
+                                        ...(predictedWorkType ? { workType: predictedWorkType } : {}),
+                                        ...(job.salary ? { salary: job.salary } : {}),
+                                        status: 'Applied',
+                                        appliedDate: new Date().toISOString().split('T')[0],
+                                        notes: `Jobs for You\nJob Link: ${job.url}\n\nDescription:\n${stripHtml(job.description)}`
+                                      });
+                                    }}
+                                    className="w-full flex items-center px-3 py-2 rounded-[10px] text-[13px] font-medium text-[#121722] hover:bg-[#faf9f7] transition-colors cursor-pointer text-left whitespace-nowrap"
+                                  >
+                                    <span>Add to Applied</span>
                                   </button>
 
                                   {onSendToEvaluator && (
@@ -2213,10 +2337,9 @@ export function GlobalMarket({
                                           jobUrl: job.url,
                                         });
                                       }}
-                                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-[10px] text-[13px] font-medium text-[#121722] hover:bg-[#faf9f7] transition-colors cursor-pointer text-left"
+                                      className="seekr-evaluate-match-item w-full flex items-center px-3 py-2 rounded-[10px] text-[13px] font-medium text-[#121722] hover:bg-[#faf9f7] transition-colors cursor-pointer text-left whitespace-nowrap"
                                     >
-                                      <Sparkles size={14} className="text-[#777c86] shrink-0" />
-                                      <span>Evaluate Match</span>
+                                      <span className="seekr-evaluate-match-text">Evaluate Match</span>
                                     </button>
                                   )}
 
@@ -2229,9 +2352,8 @@ export function GlobalMarket({
                                       setOpenCardMenuId(null);
                                       handleOpenShareJob(job);
                                     }}
-                                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-[10px] text-[13px] font-medium text-[#121722] hover:bg-[#faf9f7] transition-colors cursor-pointer text-left"
+                                    className="w-full flex items-center px-3 py-2 rounded-[10px] text-[13px] font-medium text-[#121722] hover:bg-[#faf9f7] transition-colors cursor-pointer text-left whitespace-nowrap"
                                   >
-                                    <Share2 size={14} className="text-[#777c86] shrink-0" />
                                     <span>Share</span>
                                   </button>
                                 </div>
@@ -2243,9 +2365,8 @@ export function GlobalMarket({
                         {job.tags && (job.tags.includes('new-grad') || job.tags.some(t => t.includes('sponsorship') || t.includes('citizen'))) && (
                           <div className="mb-3 flex flex-wrap items-center gap-1.5 z-10 relative">
                             {job.tags.includes('new-grad') && (
-                              <span className="text-[10px] font-semibold bg-[#f4f5f6] text-[#525866] px-2 py-0.5 rounded-[4px] border border-[#efefef] inline-flex items-center gap-1">
-                                <GraduationCap size={11} className="text-[#777c86]" />
-                                <span>New Grad</span>
+                              <span className="text-[10px] font-semibold bg-[#f4f5f6] text-[#525866] px-2 py-0.5 rounded-[4px] border border-[#efefef]">
+                                New Grad
                               </span>
                             )}
                             {job.tags.some(t => t.includes('offers sponsorship')) && (
@@ -2393,7 +2514,7 @@ export function GlobalMarket({
                             e.preventDefault();
                             e.stopPropagation();
                           }}
-                          className="absolute right-0 top-full mt-1.5 w-44 bg-white border border-[#efefef] rounded-2xl shadow-xl z-50 p-1.5 space-y-0.5 overflow-hidden animate-in fade-in-50 zoom-in-95 duration-150"
+                          className="absolute right-0 top-full mt-1.5 w-max bg-white border border-[#efefef] rounded-2xl shadow-xl z-50 p-1.5 space-y-0.5 overflow-hidden animate-in fade-in-50 zoom-in-95 duration-150"
                         >
                           <button
                             type="button"
@@ -2416,10 +2537,37 @@ export function GlobalMarket({
                                 notes: `Added from Job Market.\nJob Link: ${job.url}\n\nDescription:\n${stripHtml(job.description)}`
                               });
                             }}
-                            className="w-full flex items-center gap-2.5 px-3 py-2 rounded-[10px] text-[13px] font-medium text-[#121722] hover:bg-[#faf9f7] transition-colors cursor-pointer text-left"
+                            className="w-full flex items-center px-3 py-2 rounded-[10px] text-[13px] font-medium text-[#121722] hover:bg-[#faf9f7] transition-colors cursor-pointer text-left whitespace-nowrap"
                           >
-                            <Plus size={14} className="text-[#777c86] shrink-0" />
                             <span>Add to Wishlist</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              setOpenCardMenuId(null);
+                              const predictedWorkType = predictWorkType(job);
+                              const fallbackLocation = job.candidate_required_location
+                                ? job.candidate_required_location
+                                : (job.parsed_location?.city ? `${job.parsed_location.city}, ${job.parsed_location.country}` : '');
+
+                              onAddToWishlist?.({
+                                company: job.company_name,
+                                position: job.title,
+                                location: fallbackLocation,
+                                ...(predictedWorkType ? { workType: predictedWorkType } : {}),
+                                ...(job.salary ? { salary: job.salary } : {}),
+                                status: 'Applied',
+                                appliedDate: new Date().toISOString().split('T')[0],
+                                notes: `Added from Job Market.\nJob Link: ${job.url}\n\nDescription:\n${stripHtml(job.description)}`
+                              });
+                            }}
+                            className="w-full flex items-center px-3 py-2 rounded-[10px] text-[13px] font-medium text-[#121722] hover:bg-[#faf9f7] transition-colors cursor-pointer text-left whitespace-nowrap"
+                          >
+                            <span>Add to Applied</span>
                           </button>
 
                           {onSendToEvaluator && (
@@ -2465,10 +2613,9 @@ export function GlobalMarket({
                                   jobUrl: job.url,
                                 });
                               }}
-                              className="w-full flex items-center gap-2.5 px-3 py-2 rounded-[10px] text-[13px] font-medium text-[#121722] hover:bg-[#faf9f7] transition-colors cursor-pointer text-left"
+                              className="seekr-evaluate-match-item w-full flex items-center px-3 py-2 rounded-[10px] text-[13px] font-medium text-[#121722] hover:bg-[#faf9f7] transition-colors cursor-pointer text-left whitespace-nowrap"
                             >
-                              <Sparkles size={14} className="text-[#777c86] shrink-0" />
-                              <span>Evaluate Match</span>
+                              <span className="seekr-evaluate-match-text">Evaluate Match</span>
                             </button>
                           )}
 
@@ -2481,9 +2628,8 @@ export function GlobalMarket({
                               setOpenCardMenuId(null);
                               handleOpenShareJob(job);
                             }}
-                            className="w-full flex items-center gap-2.5 px-3 py-2 rounded-[10px] text-[13px] font-medium text-[#121722] hover:bg-[#faf9f7] transition-colors cursor-pointer text-left"
+                            className="w-full flex items-center px-3 py-2 rounded-[10px] text-[13px] font-medium text-[#121722] hover:bg-[#faf9f7] transition-colors cursor-pointer text-left whitespace-nowrap"
                           >
-                            <Share2 size={14} className="text-[#777c86] shrink-0" />
                             <span>Share</span>
                           </button>
                         </div>
@@ -2511,9 +2657,8 @@ export function GlobalMarket({
                 {job.tags && (job.tags.includes('new-grad') || job.tags.some(t => t.includes('sponsorship') || t.includes('citizen'))) && (
                   <div className="mb-3 flex flex-wrap items-center gap-1.5 z-10 relative">
                     {job.tags.includes('new-grad') && (
-                      <span className="text-[10px] font-semibold bg-[#f4f5f6] text-[#525866] px-2 py-0.5 rounded-[4px] border border-[#efefef] inline-flex items-center gap-1">
-                        <GraduationCap size={11} className="text-[#777c86]" />
-                        <span>New Grad</span>
+                      <span className="text-[10px] font-semibold bg-[#f4f5f6] text-[#525866] px-2 py-0.5 rounded-[4px] border border-[#efefef]">
+                        New Grad
                       </span>
                     )}
                     {job.tags.some(t => t.includes('offers sponsorship')) && (

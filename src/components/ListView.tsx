@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { JobApplication, JobStatus, getWorkTypeBadgeStyle, ApplicationLink, getStatusLabel } from '../types';
-import { Calendar, Building, MoreVertical, Eye, ChevronDown, ArrowUpDown, ArrowUp, ArrowDown, Link2, ExternalLink, Trash2, Edit2 } from 'lucide-react';
+import { Calendar, Building, MoreVertical, Eye, ChevronDown, ArrowUpDown, ArrowUp, ArrowDown, Link2, ExternalLink } from 'lucide-react';
 import { NoDataState } from './NoDataState';
 import { computeDropdownAlign, DropdownAlign } from '../lib/utils';
 
@@ -225,10 +225,9 @@ function ApplicationLinksViewer({ app }: { app: JobApplication }) {
                 target="_blank"
                 rel="noopener noreferrer"
                 onClick={() => setOpen(false)}
-                className="flex items-center justify-between px-3 py-2 rounded-[10px] text-[13px] text-slate-700 hover:bg-[#eef5ff] hover:text-[#0068f9] transition-colors group/item"
+                className="flex items-center px-3 py-2 rounded-[10px] text-[13px] text-slate-700 hover:bg-[#eef5ff] hover:text-[#0068f9] transition-colors"
               >
-                <span className="font-medium truncate pr-2">{link.title || `Link ${idx + 1}`}</span>
-                <ExternalLink size={12} className="shrink-0 text-slate-400 group-hover/item:text-[#0068f9]" />
+                <span className="font-medium truncate">{link.title || `Link ${idx + 1}`}</span>
               </a>
             );
           })}
@@ -269,7 +268,7 @@ function ActionDropdown({ onEdit, onDelete, onOpenChange }: { onEdit: () => void
       <button
         onClick={() => {
           if (!open) {
-            setMenuAlign(computeDropdownAlign(ref.current, 128, { checkScrollParent: true }));
+            setMenuAlign(computeDropdownAlign(ref.current, 92, { checkScrollParent: true }));
           }
           setOpen(!open);
         }}
@@ -279,19 +278,17 @@ function ActionDropdown({ onEdit, onDelete, onOpenChange }: { onEdit: () => void
       </button>
       
       {open && (
-        <div className={`absolute ${menuAlign === 'end' ? 'right-0' : 'left-0'} top-full mt-1.5 w-32 bg-white border border-[#efefef] rounded-2xl shadow-xl z-50 p-1.5 space-y-0.5 overflow-hidden animate-in fade-in-50 zoom-in-95 duration-150`}>
+        <div className={`absolute ${menuAlign === 'end' ? 'right-0' : 'left-0'} top-full mt-1.5 w-max bg-white border border-[#efefef] rounded-2xl shadow-xl z-50 p-1.5 space-y-0.5 overflow-hidden animate-in fade-in-50 zoom-in-95 duration-150`}>
           <button
             onClick={(e) => { e.stopPropagation(); setOpen(false); onEdit(); }}
-            className="w-full flex items-center gap-2 px-3 py-1.5 rounded-[10px] text-[13px] font-medium text-[#121722] hover:bg-[#faf9f7] transition-colors cursor-pointer"
+            className="w-full flex items-center px-3 py-1.5 rounded-[10px] text-[13px] font-medium text-[#121722] hover:bg-[#faf9f7] transition-colors cursor-pointer text-left whitespace-nowrap"
           >
-            <Edit2 size={13} className="text-[#777c86]" />
             Edit
           </button>
           <button
             onClick={(e) => { e.stopPropagation(); setOpen(false); onDelete(); }}
-            className="w-full flex items-center gap-2 px-3 py-1.5 rounded-[10px] text-[13px] font-medium text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+            className="w-full flex items-center px-3 py-1.5 rounded-[10px] text-[13px] font-medium text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer text-left whitespace-nowrap"
           >
-            <Trash2 size={13} className="text-rose-500" />
             Delete
           </button>
         </div>

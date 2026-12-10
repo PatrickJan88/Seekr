@@ -1,6 +1,6 @@
 import React, { useState, useRef } from "react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
-import { Briefcase, ChevronRight, Check, ChevronDown, X, GraduationCap } from "lucide-react";
+import { Briefcase, ChevronRight, Check, ChevronDown, X } from "lucide-react";
 import { cn, computeDropdownAlign, DropdownAlign } from "../lib/utils";
 
 interface RoleOption {
@@ -169,11 +169,8 @@ export function NestedRoleMenu({
                 onToggleNewGrad();
               }}
             >
-              <span className="flex items-center gap-2 truncate pr-2">
-                {!hideIcon && (
-                  <GraduationCap size={14} className={hasNewGrad ? "text-[#0068f9] shrink-0" : "text-[#777c86] shrink-0"} />
-                )}
-                <span>New Grad</span>
+              <span className="truncate pr-2">
+                New Grad
               </span>
               {hasNewGrad && <Check size={14} className="text-[#0068f9] shrink-0" />}
             </DropdownMenu.Item>
