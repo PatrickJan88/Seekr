@@ -847,14 +847,14 @@ export const CompanyIntelligenceStudio: React.FC<CompanyIntelligenceStudioProps>
                     ? 'bg-zinc-100 text-zinc-400 border border-zinc-200 hover:bg-zinc-100 cursor-not-allowed'
                     : 'bg-[#0068f9] hover:bg-[#024bb1] text-white cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed'
                 }`}
-                title={isDemo ? 'Generating is prohibited in Demo Mode' : 'Generate'}
+                title={isDemo ? 'Analyzing is prohibited in Demo Mode' : 'Analyze'}
               >
                 {isLoading ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin text-white" />
                 ) : (
                   <Sparkles className={`w-3.5 h-3.5 ${isDemo ? 'text-zinc-400' : 'text-blue-200'}`} />
                 )}
-                <span>{'Generate'}</span>
+                <span>{'Analyze'}</span>
               </button>
             </div>
           ) : (

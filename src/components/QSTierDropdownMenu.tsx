@@ -41,6 +41,7 @@ export function QSTierDropdownMenu({
 
   return (
     <DropdownMenu.Root
+      modal={false}
       open={isOpen}
       onOpenChange={(open) => {
         if (open) {

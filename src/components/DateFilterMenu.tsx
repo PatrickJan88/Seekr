@@ -35,11 +35,14 @@ export function DateFilterMenu({
   const isActive = Boolean(dateFilter);
 
   return (
-    <DropdownMenu.Root onOpenChange={(open) => {
-      if (open) {
-        setMenuAlign(computeDropdownAlign(triggerRef.current, 200));
-      }
-    }}>
+    <DropdownMenu.Root
+      modal={false}
+      onOpenChange={(open) => {
+        if (open) {
+          setMenuAlign(computeDropdownAlign(triggerRef.current, 200));
+        }
+      }}
+    >
       <DropdownMenu.Trigger asChild>
         <button
           ref={triggerRef}

@@ -699,17 +699,17 @@ export function MarketPreferencesModal({
           <button
             type="button"
             onClick={handleReset}
-            className="h-9 px-3 rounded-lg text-xs font-medium text-[#777c86] hover:text-[#121722] hover:bg-white border border-transparent hover:border-[#efefef] transition-colors cursor-pointer"
+            className="h-[38px] px-3 rounded-lg text-[13px] font-medium text-[#777c86] hover:text-[#121722] hover:bg-white border border-transparent hover:border-[#efefef] transition-colors cursor-pointer"
           >
             Reset
           </button>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2.5">
             {step > 1 && (
               <button
                 type="button"
                 onClick={() => setStep((prev) => (prev > 1 ? ((prev - 1) as MarketPreferenceStep) : 1))}
-                className="h-9 px-3.5 rounded-lg border border-[#efefef] bg-white hover:bg-[#faf9f7] text-xs font-semibold text-[#121722] transition-colors cursor-pointer"
+                className="h-[38px] w-[100px] px-4 rounded-lg border border-[#efefef] bg-white hover:bg-[#faf9f7] text-[13px] font-medium text-[#121722] transition-colors cursor-pointer flex items-center justify-center shrink-0"
               >
                 Back
               </button>
@@ -723,7 +723,7 @@ export function MarketPreferencesModal({
                   if (!canNext) return;
                   setStep((prev) => (prev < 5 ? ((prev + 1) as MarketPreferenceStep) : 5));
                 }}
-                className="h-9 px-4 rounded-lg bg-[#0068f9] hover:bg-[#024bb1] text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer disabled:bg-[#0068f9]/40 disabled:hover:bg-[#0068f9]/40 disabled:cursor-not-allowed disabled:shadow-none"
+                className="h-[38px] w-[120px] px-4 rounded-lg bg-[#0068f9] hover:bg-[#024bb1] text-white text-[13px] font-medium shadow-2xs transition-colors cursor-pointer disabled:bg-[#0068f9]/40 disabled:hover:bg-[#0068f9]/40 disabled:cursor-not-allowed disabled:shadow-none flex items-center justify-center shrink-0"
               >
                 Next
               </button>
@@ -732,7 +732,7 @@ export function MarketPreferencesModal({
                 type="button"
                 disabled={!canDone}
                 onClick={handleDoneClick}
-                className="h-9 px-4 rounded-lg bg-[#0068f9] hover:bg-[#024bb1] text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer disabled:bg-[#0068f9]/40 disabled:hover:bg-[#0068f9]/40 disabled:cursor-not-allowed disabled:shadow-none"
+                className="h-[38px] w-[120px] px-4 rounded-lg bg-[#0068f9] hover:bg-[#024bb1] text-white text-[13px] font-medium shadow-2xs transition-colors cursor-pointer disabled:bg-[#0068f9]/40 disabled:hover:bg-[#0068f9]/40 disabled:cursor-not-allowed disabled:shadow-none flex items-center justify-center shrink-0"
               >
                 Done
               </button>

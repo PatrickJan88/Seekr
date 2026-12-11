@@ -74,11 +74,14 @@ export function NestedRoleMenu({
   const isActive = activeValues.length > 0 || hasNewGrad;
 
   return (
-    <DropdownMenu.Root onOpenChange={(open) => {
-      if (open) {
-        setMenuAlign(computeDropdownAlign(triggerRef.current, 260));
-      }
-    }}>
+    <DropdownMenu.Root
+      modal={false}
+      onOpenChange={(open) => {
+        if (open) {
+          setMenuAlign(computeDropdownAlign(triggerRef.current, 260));
+        }
+      }}
+    >
       <DropdownMenu.Trigger asChild>
         <button
           ref={triggerRef}

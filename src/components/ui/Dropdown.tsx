@@ -107,13 +107,14 @@ export function Dropdown({
   }, [state]);
 
   useEffect(() => {
-    function handleClickOutside(event: MouseEvent) {
-      if (state === "open" && containerRef.current && !containerRef.current.contains(event.target as Node)) {
+    if (state !== "open") return;
+    function handleClickOutside(event: PointerEvent) {
+      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
         setState("closing");
       }
     }
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
+    document.addEventListener("pointerdown", handleClickOutside, true);
+    return () => document.removeEventListener("pointerdown", handleClickOutside, true);
   }, [state]);
 
   useEffect(() => {

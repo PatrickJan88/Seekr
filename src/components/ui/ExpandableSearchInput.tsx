@@ -42,7 +42,7 @@ export function ExpandableSearchInput({
   useEffect(() => {
     if (!isExpanded) return;
 
-    const handleOutsidePointer = (event: MouseEvent | TouchEvent) => {
+    const handleOutsidePointer = (event: PointerEvent) => {
       if (wrapperRef.current && !wrapperRef.current.contains(event.target as Node)) {
         setIsExpanded(false);
         inputRef.current?.blur();
@@ -50,12 +50,10 @@ export function ExpandableSearchInput({
       }
     };
 
-    document.addEventListener('mousedown', handleOutsidePointer);
-    document.addEventListener('touchstart', handleOutsidePointer);
+    document.addEventListener('pointerdown', handleOutsidePointer, true);
 
     return () => {
-      document.removeEventListener('mousedown', handleOutsidePointer);
-      document.removeEventListener('touchstart', handleOutsidePointer);
+      document.removeEventListener('pointerdown', handleOutsidePointer, true);
     };
   }, [isExpanded]);
 

@@ -158,13 +158,16 @@ export function NestedLocationMenu({
   };
 
   return (
-    <DropdownMenu.Root onOpenChange={(open) => {
-      if (open) {
-        setMenuAlign(computeDropdownAlign(triggerRef.current, 260));
-        setSearchQuery("");
-        setTimeout(() => searchInputRef.current?.focus(), 50);
-      }
-    }}>
+    <DropdownMenu.Root
+      modal={false}
+      onOpenChange={(open) => {
+        if (open) {
+          setMenuAlign(computeDropdownAlign(triggerRef.current, 260));
+          setSearchQuery("");
+          setTimeout(() => searchInputRef.current?.focus(), 50);
+        }
+      }}
+    >
       <DropdownMenu.Trigger asChild>
         <button
           ref={triggerRef}

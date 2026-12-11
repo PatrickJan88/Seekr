@@ -417,10 +417,10 @@ export function ExpandableTabs({
         setHoveredDirect(null);
       }
     };
-    document.addEventListener("pointerdown", onPointer);
+    document.addEventListener("pointerdown", onPointer, true);
     document.addEventListener("keydown", onKey);
     return () => {
-      document.removeEventListener("pointerdown", onPointer);
+      document.removeEventListener("pointerdown", onPointer, true);
       document.removeEventListener("keydown", onKey);
     };
   }, [setActive, visualActiveId, hoveredDirect]);

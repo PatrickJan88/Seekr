@@ -352,6 +352,7 @@ export function SettingsPage({
             </p>
 
             <DropdownMenu.Root
+              modal={false}
               onOpenChange={(open) => {
                 if (open) setRoleAlign(computeDropdownAlign(roleTriggerRef.current, roleTriggerRef.current?.offsetWidth || 288));
               }}

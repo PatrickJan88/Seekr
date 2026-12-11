@@ -797,7 +797,7 @@ export function CVMatchAssessment({ applications, isDemo = false, onAddToWishlis
 
     if (awaitingCvTransfer && (extractedText.trim() || base64)) {
       const pendingJobTitle = awaitingCvTransfer.jobTitle;
-      const pendingRole = awaitingCvTransfer.targetRole || targetRole;
+      const pendingRole = targetRole || awaitingCvTransfer.targetRole;
       setAwaitingCvTransfer(null);
       setCurrentStep(3);
       toast.info(`CV uploaded! Starting evaluation for "${pendingJobTitle}"...`);
@@ -1329,7 +1329,10 @@ ${app.notes || 'No extra description provided.'}`;
 
                 <PersonaOrbCarousel
                   selectedRoleId={targetRole}
-                  onSelectRole={(roleId) => setTargetRole(roleId)}
+                  onSelectRole={(roleId) => {
+                    setTargetRole(roleId);
+                    setAwaitingCvTransfer((prev) => (prev ? { ...prev, targetRole: roleId } : prev));
+                  }}
                   onContinue={() => setCurrentStep(2)}
                   trackingSystem={trackingSystem}
                 />
@@ -1366,11 +1369,11 @@ ${app.notes || 'No extra description provided.'}`;
                       <Info size={15} className="text-[#0068f9] shrink-0 mt-0.5" />
                       <div className="min-w-0">
                         <p className="font-semibold">
-                          Upload your CV to evaluate <span className="text-[#0068f9]">{awaitingCvTransfer.jobTitle}</span>
+                          Evaluate <span className="text-[#0068f9]">{awaitingCvTransfer.jobTitle}</span>
                           {awaitingCvTransfer.companyName ? ` at ${awaitingCvTransfer.companyName}` : ''}
                         </p>
                         <p className="text-[#777c86] mt-0.5">
-                          Selected evaluator: <span className="font-medium text-[#121722]">{awaitingCvTransfer.targetRole}</span>. Upload a PDF or paste your CV text below to begin evaluation automatically.
+                          Selected evaluator: <span className="font-medium text-[#121722]">{targetRole}</span> · Upload or paste your CV below to auto-start.
                         </p>
                       </div>
                     </div>
@@ -1442,7 +1445,7 @@ ${app.notes || 'No extra description provided.'}`;
                                 Sample CV text is pre-loaded for demonstration
                               </p>
                               <p className="text-xs text-[#777c86] mt-1 max-w-sm mx-auto">
-                                Switch to "Paste text" mode above to edit CV details or click "Continue to Job Description".
+                                Switch to "Paste text" mode above to edit CV details or click "Next".
                               </p>
                             </div>
                           ) : (
@@ -1488,11 +1491,11 @@ ${app.notes || 'No extra description provided.'}`;
                     </div>
                   )}
 
-                <div className="pt-3 border-t border-[#efefef] flex items-center justify-between gap-3 shrink-0 mt-auto">
+                <div className="pt-3 border-t border-[#efefef] flex items-center justify-end gap-2.5 shrink-0 mt-auto">
                   <button
                     type="button"
                     onClick={() => setCurrentStep(1)}
-                    className="h-[38px] min-w-[96px] px-4 rounded-lg border border-[#efefef] bg-white hover:bg-[#faf9f7] text-[#121722] font-medium text-[13px] transition-all flex items-center justify-center cursor-pointer shrink-0"
+                    className="h-[38px] w-[100px] px-4 rounded-lg border border-[#efefef] bg-white hover:bg-[#faf9f7] text-[#121722] font-medium text-[13px] transition-all flex items-center justify-center cursor-pointer shrink-0"
                   >
                     Back
                   </button>
@@ -1509,9 +1512,9 @@ ${app.notes || 'No extra description provided.'}`;
                       }
                     }}
                     disabled={!validateStep(2)}
-                    className="h-[38px] flex-1 sm:flex-initial sm:w-[260px] px-5 rounded-lg bg-[#0068f9] hover:bg-[#024bb1] text-white font-medium text-[13px] shadow-2xs transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                    className={`h-[38px] ${awaitingCvTransfer ? 'min-w-[140px] px-5' : 'w-[120px] px-4'} rounded-lg bg-[#0068f9] hover:bg-[#024bb1] text-white font-medium text-[13px] shadow-2xs transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 shrink-0`}
                   >
-                    <span className="truncate">{awaitingCvTransfer ? 'Begin Evaluation' : 'Continue to Job Description'}</span>
+                    <span className="truncate">{awaitingCvTransfer ? 'Begin Evaluation' : 'Next'}</span>
                   </button>
                 </div>
               </div>
@@ -1560,11 +1563,11 @@ ${app.notes || 'No extra description provided.'}`;
                     />
                   </div>
 
-                <div className="pt-3 border-t border-[#efefef] flex items-center justify-between gap-3 shrink-0 mt-auto">
+                <div className="pt-3 border-t border-[#efefef] flex items-center justify-end gap-2.5 shrink-0 mt-auto">
                   <button
                     type="button"
                     onClick={() => setCurrentStep(2)}
-                    className="h-[38px] min-w-[96px] px-4 rounded-lg border border-[#efefef] bg-white hover:bg-[#faf9f7] text-[#121722] font-medium text-[13px] transition-all flex items-center justify-center cursor-pointer shrink-0"
+                    className="h-[38px] w-[100px] px-4 rounded-lg border border-[#efefef] bg-white hover:bg-[#faf9f7] text-[#121722] font-medium text-[13px] transition-all flex items-center justify-center cursor-pointer shrink-0"
                   >
                     Back
                   </button>
@@ -1573,7 +1576,7 @@ ${app.notes || 'No extra description provided.'}`;
                     type="button"
                     onClick={handleAnalyzeMatch}
                     disabled={isLoading || isExtractingPdf || !validateStep(3)}
-                    className="h-[38px] flex-1 sm:flex-initial sm:w-[260px] px-5 rounded-lg bg-[#0068f9] hover:bg-[#024bb1] text-white font-medium text-[13px] shadow-2xs transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                    className="h-[38px] min-w-[120px] px-5 rounded-lg bg-[#0068f9] hover:bg-[#024bb1] text-white font-medium text-[13px] shadow-2xs transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 shrink-0"
                   >
                     {isLoading ? (
                       <>
@@ -1583,7 +1586,7 @@ ${app.notes || 'No extra description provided.'}`;
                     ) : (
                       <>
                         <Sparkles size={16} className="shrink-0" />
-                        <span className="truncate">Generate match assessment</span>
+                        <span className="truncate">Generate Match Report</span>
                       </>
                     )}
                   </button>

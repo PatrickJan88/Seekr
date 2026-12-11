@@ -384,9 +384,9 @@ export function PersonaOrbCarousel({
         <button
           type="button"
           onClick={onContinue}
-          className="h-[38px] w-[260px] px-6 rounded-lg bg-[#0068f9] hover:bg-[#024bb1] text-white font-medium text-[13px] shadow-2xs transition-all flex items-center justify-center gap-2 cursor-pointer"
+          className="h-[38px] w-[120px] px-4 rounded-lg bg-[#0068f9] hover:bg-[#024bb1] text-white font-medium text-[13px] shadow-2xs transition-all flex items-center justify-center gap-2 cursor-pointer shrink-0"
         >
-          <span>Continue to Upload CV</span>
+          <span>Next</span>
         </button>
       </div>
 

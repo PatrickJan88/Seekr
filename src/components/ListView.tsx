@@ -54,14 +54,15 @@ function StatusDropdown({ status, onChange, trackingSystem = 'industry', onOpenC
   }, [open]);
 
   useEffect(() => {
-    function handleClickOutside(event: MouseEvent) {
+    if (!open) return;
+    function handleClickOutside(event: PointerEvent) {
       if (ref.current && !ref.current.contains(event.target as Node)) {
         setOpen(false);
       }
     }
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, []);
+    document.addEventListener("pointerdown", handleClickOutside, true);
+    return () => document.removeEventListener("pointerdown", handleClickOutside, true);
+  }, [open]);
 
   const dropdownMinWidth = trackingSystem === 'academic' ? 216 : 180;
 
@@ -161,14 +162,15 @@ function ApplicationLinksViewer({ app }: { app: JobApplication }) {
   }, [app.links, app.linkUrl]);
 
   useEffect(() => {
-    function handleClickOutside(event: MouseEvent) {
+    if (!open) return;
+    function handleClickOutside(event: PointerEvent) {
       if (ref.current && !ref.current.contains(event.target as Node)) {
         setOpen(false);
       }
     }
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, []);
+    document.addEventListener("pointerdown", handleClickOutside, true);
+    return () => document.removeEventListener("pointerdown", handleClickOutside, true);
+  }, [open]);
 
   if (links.length === 0) return null;
 
@@ -254,14 +256,15 @@ function ActionDropdown({ onEdit, onDelete, onOpenChange }: { onEdit: () => void
   }, [open]);
 
   useEffect(() => {
-    function handleClickOutside(event: MouseEvent) {
+    if (!open) return;
+    function handleClickOutside(event: PointerEvent) {
       if (ref.current && !ref.current.contains(event.target as Node)) {
         setOpen(false);
       }
     }
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, []);
+    document.addEventListener("pointerdown", handleClickOutside, true);
+    return () => document.removeEventListener("pointerdown", handleClickOutside, true);
+  }, [open]);
 
   return (
     <div className="relative inline-block" ref={ref} onClick={e => e.stopPropagation()}>

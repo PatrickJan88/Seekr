@@ -470,30 +470,30 @@ export function OnboardingModal({
         </div>
 
         {/* Footer Controls */}
-        <div className="px-6 py-3.5 sm:px-7 sm:py-3.5 bg-white border-t border-[#efefef] flex items-center justify-between shrink-0">
+        <div className="px-6 py-3.5 sm:px-7 sm:py-3.5 bg-white border-t border-[#efefef] flex items-center justify-between gap-2 shrink-0">
           <button
             type="button"
-            onClick={handleBack}
-            disabled={activeStep === 0}
-            className="px-4 py-2 rounded-lg text-xs font-semibold text-[#121722] border border-[#efefef] hover:bg-[#faf9f7] transition-all cursor-pointer disabled:opacity-40 disabled:pointer-events-none shadow-2xs"
+            onClick={onClose}
+            className="h-[38px] px-3 rounded-lg text-[13px] font-medium text-[#777c86] hover:text-[#121722] transition-colors cursor-pointer"
           >
-            Back
+            Skip
           </button>
 
           <div className="flex items-center gap-2.5">
             <button
               type="button"
-              onClick={onClose}
-              className="px-4 py-2 rounded-lg text-xs font-medium text-[#777c86] hover:text-[#121722] transition-colors cursor-pointer"
+              onClick={handleBack}
+              disabled={activeStep === 0}
+              className="h-[38px] w-[100px] px-4 rounded-lg text-[13px] font-medium text-[#121722] border border-[#efefef] bg-white hover:bg-[#faf9f7] transition-all cursor-pointer disabled:opacity-40 disabled:pointer-events-none shadow-2xs flex items-center justify-center shrink-0"
             >
-              Skip
+              Back
             </button>
 
             {activeStep === steps.length - 1 ? (
               <button
                 type="button"
                 onClick={handleDone}
-                className="px-6 py-2 rounded-lg text-xs font-semibold bg-[#0068f9] hover:bg-[#024bb1] text-white shadow-2xs transition-all cursor-pointer"
+                className="h-[38px] w-[120px] px-4 rounded-lg text-[13px] font-medium bg-[#0068f9] hover:bg-[#024bb1] text-white shadow-2xs transition-all cursor-pointer flex items-center justify-center shrink-0"
               >
                 Done
               </button>
@@ -501,7 +501,7 @@ export function OnboardingModal({
               <button
                 type="button"
                 onClick={handleNext}
-                className="px-6 py-2 rounded-lg text-xs font-semibold bg-[#0068f9] hover:bg-[#024bb1] text-white shadow-2xs transition-all cursor-pointer"
+                className="h-[38px] w-[120px] px-4 rounded-lg text-[13px] font-medium bg-[#0068f9] hover:bg-[#024bb1] text-white shadow-2xs transition-all cursor-pointer flex items-center justify-center shrink-0"
               >
                 Next
               </button>
