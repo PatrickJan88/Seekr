@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { createPortal } from 'react-dom';
-import { Loader2, ExternalLink, MapPin, Briefcase, Clock, Building2, Sparkles, X, Share2, Check, Copy, Link2, MoreVertical } from 'lucide-react';
+import { Loader2, ExternalLink, MapPin, Briefcase, Clock, Building2, Sparkles, X, Share2, Check, Copy, Link2, MoreVertical, Zap } from 'lucide-react';
 import { toast } from 'sonner';
 import locationsData from '../data/locations.json';
 import { UserResume, predictWorkType } from '../types';
@@ -85,6 +85,21 @@ interface MarketJob {
   parsed_location?: { continent: string, country: string, city: string };
   salary: string;
   description: string;
+  employer_reply_rate?: string;
+  employer_reply_speed?: string;
+  auto_apply?: boolean;
+  auto_apply_url?: string;
+  source?: string;
+}
+
+function formatReplySpeed(speed?: string): string {
+  if (!speed) return '';
+  const trimmed = speed.trim();
+  const daysMatch = trimmed.match(/^(\d+(?:\.\d+)?)\s*days?$/i);
+  if (daysMatch) return `${daysMatch[1]}d`;
+  const hoursMatch = trimmed.match(/^(\d+(?:\.\d+)?)\s*(?:hours?|hrs?)$/i);
+  if (hoursMatch) return `${hoursMatch[1]}h`;
+  return trimmed;
 }
 
 interface GlobalMarketProps {
@@ -2143,6 +2158,41 @@ export function GlobalMarket({
                               </span>
                             )}
                           </div>
+                          {(job.employer_reply_rate || job.employer_reply_speed || (job.auto_apply && job.auto_apply_url)) && (
+                            <div className="pt-2 border-t border-[#efefef] flex items-center justify-between gap-2 text-[11px]">
+                              {(job.employer_reply_rate || job.employer_reply_speed) ? (
+                                <div className="flex items-center gap-1.5 min-w-0 text-[#525866] font-medium tabular-nums truncate">
+                                  {job.employer_reply_rate && (
+                                    <span className="text-[#006644] font-semibold">
+                                      {job.employer_reply_rate} reply
+                                    </span>
+                                  )}
+                                  {job.employer_reply_rate && job.employer_reply_speed && (
+                                    <span aria-hidden="true" className="text-[#c4c8d0]">·</span>
+                                  )}
+                                  {job.employer_reply_speed && (
+                                    <span className="truncate">~{formatReplySpeed(job.employer_reply_speed)} avg</span>
+                                  )}
+                                </div>
+                              ) : (
+                                <span />
+                              )}
+                              {job.auto_apply && job.auto_apply_url && (
+                                <a
+                                  href={job.auto_apply_url}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  onClick={(e) => e.stopPropagation()}
+                                  aria-label={`Auto Apply to ${job.title} at ${job.company_name} on Haystack`}
+                                  className="relative z-20 inline-flex items-center gap-1 text-[11px] font-semibold text-[#0068f9] hover:text-[#0052cc] hover:underline whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0068f9] rounded-sm"
+                                >
+                                  <Zap size={11} className="shrink-0" />
+                                  <span>Auto Apply</span>
+                                  <ExternalLink size={10} className="shrink-0 opacity-80" />
+                                </a>
+                              )}
+                            </div>
+                          )}
                         </div>
                       </div>
                     );
@@ -2407,6 +2457,41 @@ export function GlobalMarket({
                               </span>
                             )}
                           </div>
+                          {(job.employer_reply_rate || job.employer_reply_speed || (job.auto_apply && job.auto_apply_url)) && (
+                            <div className="pt-2 border-t border-[#efefef] flex items-center justify-between gap-2 text-[11px]">
+                              {(job.employer_reply_rate || job.employer_reply_speed) ? (
+                                <div className="flex items-center gap-1.5 min-w-0 text-[#525866] font-medium tabular-nums truncate">
+                                  {job.employer_reply_rate && (
+                                    <span className="text-[#006644] font-semibold">
+                                      {job.employer_reply_rate} reply
+                                    </span>
+                                  )}
+                                  {job.employer_reply_rate && job.employer_reply_speed && (
+                                    <span aria-hidden="true" className="text-[#c4c8d0]">·</span>
+                                  )}
+                                  {job.employer_reply_speed && (
+                                    <span className="truncate">~{formatReplySpeed(job.employer_reply_speed)} avg</span>
+                                  )}
+                                </div>
+                              ) : (
+                                <span />
+                              )}
+                              {job.auto_apply && job.auto_apply_url && (
+                                <a
+                                  href={job.auto_apply_url}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  onClick={(e) => e.stopPropagation()}
+                                  aria-label={`Auto Apply to ${job.title} at ${job.company_name} on Haystack`}
+                                  className="relative z-20 inline-flex items-center gap-1 text-[11px] font-semibold text-[#0068f9] hover:text-[#0052cc] hover:underline whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0068f9] rounded-sm"
+                                >
+                                  <Zap size={11} className="shrink-0" />
+                                  <span>Auto Apply</span>
+                                  <ExternalLink size={10} className="shrink-0 opacity-80" />
+                                </a>
+                              )}
+                            </div>
+                          )}
                         </div>
                       </div>
                     );
@@ -2699,6 +2784,41 @@ export function GlobalMarket({
                       </span>
                     )}
                   </div>
+                  {(job.employer_reply_rate || job.employer_reply_speed || (job.auto_apply && job.auto_apply_url)) && (
+                    <div className="pt-2 border-t border-[#efefef] flex items-center justify-between gap-2 text-[11px]">
+                      {(job.employer_reply_rate || job.employer_reply_speed) ? (
+                        <div className="flex items-center gap-1.5 min-w-0 text-[#525866] font-medium tabular-nums truncate">
+                          {job.employer_reply_rate && (
+                            <span className="text-[#006644] font-semibold">
+                              {job.employer_reply_rate} reply
+                            </span>
+                          )}
+                          {job.employer_reply_rate && job.employer_reply_speed && (
+                            <span aria-hidden="true" className="text-[#c4c8d0]">·</span>
+                          )}
+                          {job.employer_reply_speed && (
+                            <span className="truncate">~{formatReplySpeed(job.employer_reply_speed)} avg</span>
+                          )}
+                        </div>
+                      ) : (
+                        <span />
+                      )}
+                      {job.auto_apply && job.auto_apply_url && (
+                        <a
+                          href={job.auto_apply_url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={(e) => e.stopPropagation()}
+                          aria-label={`Auto Apply to ${job.title} at ${job.company_name} on Haystack`}
+                          className="relative z-20 inline-flex items-center gap-1 text-[11px] font-semibold text-[#0068f9] hover:text-[#0052cc] hover:underline whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0068f9] rounded-sm"
+                        >
+                          <Zap size={11} className="shrink-0" />
+                          <span>Auto Apply</span>
+                          <ExternalLink size={10} className="shrink-0 opacity-80" />
+                        </a>
+                      )}
+                    </div>
+                  )}
                 </div>
               </div>
             );

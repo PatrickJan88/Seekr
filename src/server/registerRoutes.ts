@@ -10,6 +10,9 @@ const getGenAIModule = () => (genAIModulePromise ??= import("@google/genai"));
 let jobAggregatorPromise: Promise<typeof import("../services/jobAggregator")> | null = null;
 const getJobAggregator = () => (jobAggregatorPromise ??= import("../services/jobAggregator"));
 
+let haystackMcpPromise: Promise<typeof import("../services/haystackMcp")> | null = null;
+const getHaystackMcp = () => (haystackMcpPromise ??= import("../services/haystackMcp"));
+
 function safeParseJSON(text: string, fallback: any) {
   if (!text) return fallback;
   let clean = text.replace(/```json/gi, "").replace(/```/g, "").trim();
@@ -2652,6 +2655,7 @@ ${cvText ? `Candidate Existing CV Text:\n${cvText.substring(0, 10000)}` : ''}
     { key: 'ind-jooble', target: 'industry', run: fetchJoobleSource },
     { key: 'ind-reed', target: 'industry', run: fetchReedSource },
     { key: 'ind-topCompanies', target: 'industry', run: async () => (await getJobAggregator()).fetchAllTopCompanyJobs() },
+    { key: 'ind-haystack', target: 'industry', run: async () => (await getHaystackMcp()).fetchHaystackJobs() },
     {
       key: 'both-af',
       target: 'both',
@@ -2825,6 +2829,19 @@ ${cvText ? `Candidate Existing CV Text:\n${cvText.substring(0, 10000)}` : ''}
       });
     } catch (error: any) {
       res.status(500).json({ error: error.message || "Failed to fetch market jobs" });
+    }
+  });
+
+  app.get("/api/market-jobs/haystack/:jobId", async (req, res) => {
+    try {
+      const { fetchHaystackJobDetail } = await getHaystackMcp();
+      const detail = await fetchHaystackJobDetail(req.params.jobId);
+      if (!detail) {
+        return res.status(404).json({ error: "Haystack job not found" });
+      }
+      return res.json({ job: detail });
+    } catch (error: any) {
+      return res.status(500).json({ error: error.message || "Failed to fetch Haystack job detail" });
     }
   });
 

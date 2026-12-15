@@ -23,6 +23,11 @@ export interface AggregatedJob {
     country: string;
     city: string;
   };
+  employer_reply_rate?: string;
+  employer_reply_speed?: string;
+  auto_apply?: boolean;
+  auto_apply_url?: string;
+  source?: string;
 }
 
 // Clean HTML tags and entities to plain text

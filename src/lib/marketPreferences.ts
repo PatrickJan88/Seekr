@@ -50,6 +50,11 @@ export interface StoredMarketJobSnapshot {
   parsed_location?: { continent: string; country: string; city: string };
   salary: string;
   description: string;
+  employer_reply_rate?: string;
+  employer_reply_speed?: string;
+  auto_apply?: boolean;
+  auto_apply_url?: string;
+  source?: string;
 }
 
 export interface TailoredMarketDigest {
