@@ -214,10 +214,10 @@ export function PersonaOrbCarousel({
   const currentRole = filteredRoles[activeIndex] || filteredRoles[0] || TECH_ROLES[0];
 
   return (
-    <div className="space-y-3.5 flex-1 flex flex-col justify-between">
+    <div className="flex-1 min-h-0 flex flex-col gap-3.5">
       
       {/* 1. CATEGORY TABS (STABLE, NO ICON, NO BOUNCE SHAKE) */}
-      <div className="flex flex-wrap items-center justify-between border-b border-[#efefef] pb-3 gap-3">
+      <div className="shrink-0 flex flex-wrap items-center justify-between border-b border-[#efefef] pb-3 gap-3">
         <SlidingTabs
           value={activeTab}
           onChange={setActiveTab}
@@ -225,14 +225,14 @@ export function PersonaOrbCarousel({
           items={CATEGORIES.map((cat) => ({ id: cat.id, label: cat.label }))}
         />
 
-        <div className="hidden sm:block text-xs font-medium text-[#777c86] shrink-0">
+        <div className="hidden sm:block text-xs font-medium text-[#777c86] shrink-0 tabular-nums">
           {activeIndex + 1} of {filteredRoles.length} Evaluators
         </div>
       </div>
 
       {/* 2. MAIN CONTAINER */}
       <div 
-        className="relative bg-[#faf9f7] border border-[#efefef] rounded-xl p-4 sm:p-5 select-none overflow-hidden flex-1 min-h-[280px] flex flex-col justify-center items-center my-auto"
+        className="relative bg-[#faf9f7] border border-[#efefef] rounded-xl p-4 sm:p-5 select-none overflow-hidden flex-1 min-h-[280px] flex flex-col justify-center items-center"
         onTouchStart={handleTouchStart}
         onTouchMove={handleTouchMove}
         onTouchEnd={handleTouchEnd}
@@ -242,13 +242,13 @@ export function PersonaOrbCarousel({
       >
         {isCarouselMode ? (
           /* Mode A: CAROUSEL MODE (5 or more items) */
-          <div className="w-full flex flex-col items-center justify-center my-auto">
+          <div className="w-full flex flex-col items-center justify-center">
             {/* Soft edge fade overlays */}
             <div className="absolute inset-y-0 left-0 w-12 bg-gradient-to-r from-[#faf9f7] to-transparent z-10 pointer-events-none" />
             <div className="absolute inset-y-0 right-0 w-12 bg-gradient-to-l from-[#faf9f7] to-transparent z-10 pointer-events-none" />
 
             {/* ORBS CAROUSEL ROW */}
-            <div className="w-full flex items-center justify-center gap-2 sm:gap-4">
+            <div className="w-full h-[132px] flex items-center justify-center gap-2 sm:gap-4 shrink-0">
               {visibleIndices.map(({ offset, role }) => {
                 const isCenter = offset === 0;
                 const isAdjacent1 = Math.abs(offset) === 1;
@@ -304,22 +304,22 @@ export function PersonaOrbCarousel({
             </div>
 
             {/* CENTER TITLE & DESCRIPTION WITH ARROWS */}
-            <div className="mt-8 flex items-center justify-center gap-2 sm:gap-6 text-center max-w-xl mx-auto shrink-0 w-full">
+            <div className="mt-6 flex items-start justify-center gap-2 sm:gap-6 text-center max-w-xl mx-auto shrink-0 w-full min-h-[60px]">
               <button
                 type="button"
                 onClick={handlePrev}
                 aria-label="Previous Evaluator"
-                className="p-1.5 rounded-lg hover:bg-black/5 text-[#777c86] hover:text-[#121722] transition-colors cursor-pointer shrink-0"
+                className="mt-1 p-1.5 rounded-lg hover:bg-black/5 text-[#777c86] hover:text-[#121722] transition-colors cursor-pointer shrink-0"
               >
                 <ChevronLeft size={18} />
               </button>
 
               <div className="flex-1 px-2 min-w-0">
-                <h4 className="text-base font-bold text-[#121722] flex items-center justify-center gap-1">
+                <h4 className="text-base font-bold text-[#121722] flex items-center justify-center gap-1 leading-6">
                   <span>{currentRole.label}</span>
                   
                 </h4>
-                <p className="text-xs text-[#777c86] mt-0.5 leading-snug max-w-md mx-auto truncate sm:whitespace-normal">
+                <p className="text-xs text-[#777c86] mt-0.5 leading-snug max-w-md mx-auto min-h-[34px] truncate sm:whitespace-normal">
                   {currentRole.desc}
                 </p>
               </div>
@@ -328,7 +328,7 @@ export function PersonaOrbCarousel({
                 type="button"
                 onClick={handleNext}
                 aria-label="Next Evaluator"
-                className="p-1.5 rounded-lg hover:bg-black/5 text-[#777c86] hover:text-[#121722] transition-colors cursor-pointer shrink-0"
+                className="mt-1 p-1.5 rounded-lg hover:bg-black/5 text-[#777c86] hover:text-[#121722] transition-colors cursor-pointer shrink-0"
               >
                 <ChevronRight size={18} />
               </button>
@@ -336,8 +336,8 @@ export function PersonaOrbCarousel({
           </div>
         ) : (
           /* Mode B: EQUAL SIZE GRID MODE (Less than 5 items) */
-          <div className="w-full flex flex-col items-center justify-center my-auto">
-            <div className="w-full flex items-center justify-center gap-6 sm:gap-10">
+          <div className="w-full flex flex-col items-center justify-center">
+            <div className="w-full h-[132px] flex items-center justify-center gap-6 sm:gap-10 shrink-0">
               {filteredRoles.map((role) => {
                 const isSelected = role.id === selectedRoleId;
                 return (
@@ -367,11 +367,11 @@ export function PersonaOrbCarousel({
             </div>
 
             {/* SELECTED ROLE DETAILS */}
-            <div className="mt-8 text-center max-w-xl mx-auto shrink-0 w-full">
-              <h4 className="text-base font-bold text-[#121722]">
+            <div className="mt-6 text-center max-w-xl mx-auto shrink-0 w-full min-h-[60px]">
+              <h4 className="text-base font-bold text-[#121722] leading-6">
                 {currentRole.label}
               </h4>
-              <p className="text-xs text-[#777c86] mt-0.5 leading-snug max-w-md mx-auto truncate sm:whitespace-normal">
+              <p className="text-xs text-[#777c86] mt-0.5 leading-snug max-w-md mx-auto min-h-[34px] truncate sm:whitespace-normal">
                 {currentRole.desc}
               </p>
             </div>
@@ -380,7 +380,7 @@ export function PersonaOrbCarousel({
       </div>
 
       {/* FOOTER ACTION BUTTON */}
-      <div className="pt-3 flex items-center justify-end mt-auto">
+      <div className="shrink-0 pt-3 flex items-center justify-end">
         <button
           type="button"
           onClick={onContinue}

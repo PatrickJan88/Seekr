@@ -1444,9 +1444,6 @@ ${app.notes || 'No extra description provided.'}`;
                               <p className="text-sm font-semibold text-[#121722]">
                                 Sample CV text is pre-loaded for demonstration
                               </p>
-                              <p className="text-xs text-[#777c86] mt-1 max-w-sm mx-auto">
-                                Switch to "Paste text" mode above to edit CV details or click "Next".
-                              </p>
                             </div>
                           ) : (
                             <div>

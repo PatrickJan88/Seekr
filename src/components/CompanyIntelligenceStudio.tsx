@@ -1296,7 +1296,7 @@ export const CompanyIntelligenceStudio: React.FC<CompanyIntelligenceStudioProps>
                         <Info size={14} />
                       </button>
                       <div className="absolute left-0 bottom-full mb-2 w-72 p-2.5 bg-[#121722] text-white text-xs rounded-lg opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all z-10 shadow-xl pointer-events-none font-normal">
-                        {'Principle 2: Loops, not features. The Core Loop is the central spine.'}
+                        {'Loops, not features. The Core Loop is the central spine.'}
                         <div className="absolute left-2 -bottom-1 border-4 border-transparent border-t-[#121722]"></div>
                       </div>
                     </div>
@@ -1357,7 +1357,7 @@ export const CompanyIntelligenceStudio: React.FC<CompanyIntelligenceStudioProps>
                         <Info size={14} />
                       </button>
                       <div className="absolute left-0 bottom-full mb-2 w-72 p-2.5 bg-[#121722] text-white text-xs rounded-lg opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all z-10 shadow-xl pointer-events-none font-normal">
-                        {'Principle 3: Assistive vs. Embedded vs. Autonomous. Defended with evidence.'}
+                        {'Assistive vs. Embedded vs. Autonomous. Defended with evidence.'}
                         <div className="absolute left-2 -bottom-1 border-4 border-transparent border-t-[#121722]"></div>
                       </div>
                     </div>

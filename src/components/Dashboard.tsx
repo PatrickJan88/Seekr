@@ -1,14 +1,9 @@
-import React, { useState, useEffect, useLayoutEffect, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef, useMemo, Suspense, lazy } from 'react';
 import { JobApplication, JobStatus, UserResume, toCanonicalStatus, AppNotification } from '../types';
 import { getApplications, addApplication, updateApplication, deleteApplication, addApplicationsBatch, deleteAllApplications } from '../db/applications';
 import { Kanban } from './Kanban';
-import { Analytics } from './Analytics';
-import { GlobalMarket } from './GlobalMarket';
-import { SankeyChart, OverviewIndustryRoleFilter, OverviewSankeyTab } from './SankeyChart';
-import { JobForm } from './JobForm';
+import type { OverviewIndustryRoleFilter, OverviewSankeyTab } from './SankeyChart';
 import { FileUpload } from './FileUpload';
-
-import * as XLSX from 'xlsx';
 import { exportCsv } from '../lib/csv';
 import { Footer } from './Footer';
 import { NotificationCenter } from './NotificationCenter';
@@ -19,16 +14,20 @@ import Papa from 'papaparse';
 import { addNotification } from '../lib/notifications';
 import { toast } from 'sonner';
 import { DEMO_APPLICATIONS } from '../data/seekrDemoData';
-
-import { NotificationsPage } from './NotificationsPage';
-import { SettingsPage } from './SettingsPage';
-import { CVMatchAssessment } from './CVMatchAssessment';
-import { EvaluateHistoryPage } from './EvaluateHistoryPage';
-import { CompanyIntelligenceStudio } from './CompanyIntelligenceStudio';
-import { CoverLetterStudio } from './CoverLetterStudio';
-import { InterviewPrepStudio } from './InterviewPrepStudio';
-import { ResumeTemplateStudio } from './ResumeTemplateStudio';
 import { TailoredResumeData } from '../types';
+
+const Analytics = lazy(() => import('./Analytics').then((m) => ({ default: m.Analytics })));
+const GlobalMarket = lazy(() => import('./GlobalMarket').then((m) => ({ default: m.GlobalMarket })));
+const SankeyChart = lazy(() => import('./SankeyChart').then((m) => ({ default: m.SankeyChart })));
+const JobForm = lazy(() => import('./JobForm').then((m) => ({ default: m.JobForm })));
+const NotificationsPage = lazy(() => import('./NotificationsPage').then((m) => ({ default: m.NotificationsPage })));
+const SettingsPage = lazy(() => import('./SettingsPage').then((m) => ({ default: m.SettingsPage })));
+const CVMatchAssessment = lazy(() => import('./CVMatchAssessment').then((m) => ({ default: m.CVMatchAssessment })));
+const EvaluateHistoryPage = lazy(() => import('./EvaluateHistoryPage').then((m) => ({ default: m.EvaluateHistoryPage })));
+const CompanyIntelligenceStudio = lazy(() => import('./CompanyIntelligenceStudio').then((m) => ({ default: m.CompanyIntelligenceStudio })));
+const CoverLetterStudio = lazy(() => import('./CoverLetterStudio').then((m) => ({ default: m.CoverLetterStudio })));
+const InterviewPrepStudio = lazy(() => import('./InterviewPrepStudio').then((m) => ({ default: m.InterviewPrepStudio })));
+const ResumeTemplateStudio = lazy(() => import('./ResumeTemplateStudio').then((m) => ({ default: m.ResumeTemplateStudio })));
 import { SidebarNav } from './SidebarNav';
 import { PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { Sparkles } from 'lucide-react';
@@ -985,7 +984,7 @@ export function Dashboard({ isDemo = false }: DashboardProps) {
           });
         });
       } else if (ext === 'xlsx' || ext === 'xls') {
-        const buffer = await file.arrayBuffer();
+        const [buffer, XLSX] = await Promise.all([file.arrayBuffer(), import('xlsx')]);
         const workbook = XLSX.read(buffer);
         const firstSheetName = workbook?.SheetNames?.[0];
         if (!firstSheetName) throw new Error("No sheets found in Excel file");
@@ -1227,6 +1226,7 @@ export function Dashboard({ isDemo = false }: DashboardProps) {
            value={{ tabsHidden, resetTabsVisibility: () => setTabsHidden(false) }}
          >
          <main ref={mainRef} className={`flex-1 min-h-0 min-w-0 overflow-y-auto overflow-x-hidden bg-[#faf9f7] p-1.5 sm:p-2 md:p-2.5 w-full flex flex-col custom-scrollbar relative ${!isSidebarOpen ? 'pb-20 sm:pb-20 md:pb-20' : ''}`}>
+            <Suspense fallback={<div className="flex-1 flex items-center justify-center p-8 text-sm text-[#777c86]"><Loader2 className="w-5 h-5 animate-spin mr-2 text-[#0068f9]" />Loading...</div>}>
             {view === 'sankey' && (
               <SankeyChart 
                 applications={filteredApplications} 
@@ -1359,11 +1359,13 @@ export function Dashboard({ isDemo = false }: DashboardProps) {
                 />
               </div>
             )}
+            </Suspense>
          </main>
          </WorkspaceTabsVisibilityContext.Provider>
       </div>
       
       {isFormOpen && (
+        <Suspense fallback={null}>
         <JobForm
           initialData={editingApp || undefined}
           trackingSystem={trackingSystem}
@@ -1372,6 +1374,7 @@ export function Dashboard({ isDemo = false }: DashboardProps) {
           onDelete={handleDelete}
           isDemo={isDemo}
         />
+        </Suspense>
       )}
       
       

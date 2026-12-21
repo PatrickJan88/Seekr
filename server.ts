@@ -79,12 +79,15 @@ function startServer() {
             return vite;
           });
         vitePromise.catch((err) => {
-          console.error("Fatal Vite middleware startup error:", err);
-          process.exit(1);
+          console.error("Vite middleware startup error:", err);
+          vitePromise = null;
         });
       }
       return vitePromise;
     };
+
+    // Begin Vite initialization immediately alongside Express setup so GET / responds fast
+    void ensureVite();
 
     app.use(async (req, res, next) => {
       try {
@@ -120,16 +123,20 @@ function startServer() {
 
     const server = app.listen(PORT, "0.0.0.0", () => {
       console.log(`Server running on http://0.0.0.0:${PORT}`);
-      setTimeout(() => {
-        ensureVite();
-      }, 100);
-      setTimeout(() => {
-        ensureApiRoutes()
-          .then(({ warmUpMarketCache }) => {
-            setTimeout(warmUpMarketCache, 8500);
-          })
-          .catch(() => {});
-      }, 1500);
+      // Defer background route compilation & external market warm-up until Vite finishes initializing
+      // so cold dev server readiness checks never contend with 4000+ lines of server route compilation.
+      // Incoming /api/* requests still initialize API routes immediately on demand.
+      ensureVite()
+        .then(() => {
+          setTimeout(() => {
+            ensureApiRoutes()
+              .then(({ warmUpMarketCache }) => {
+                setTimeout(warmUpMarketCache, 8000);
+              })
+              .catch(() => {});
+          }, 4000);
+        })
+        .catch(() => {});
     });
 
     server.on("error", (err) => {
