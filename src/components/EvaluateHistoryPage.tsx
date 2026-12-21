@@ -463,7 +463,7 @@ export function EvaluateHistoryPage({ onBack, applications = [], onAddToWishlist
               <button
                 type="button"
                 onClick={() => setSelectedEval(null)}
-                className="h-[38px] px-4 rounded-lg border border-[#efefef] bg-white text-[#121722] hover:bg-[#faf9f7] text-[13px] font-medium transition-all flex items-center justify-center cursor-pointer shadow-2xs"
+                className="h-[38px] px-4 rounded-lg border border-[#efefef] bg-white text-[#121722] hover:bg-[#faf9f7] text-[13px] font-medium transition-colors flex items-center justify-center cursor-pointer shadow-2xs"
               >
                 <span>Back</span>
               </button>
@@ -491,7 +491,7 @@ export function EvaluateHistoryPage({ onBack, applications = [], onAddToWishlist
                       notes: `Added from CV Evaluation. ATS Match: ${finalScore}%`,
                     });
                   }}
-                  className="h-[38px] px-4 rounded-lg border border-[#0068f9]/20 bg-[#e8f1ff] text-[#0068f9] hover:bg-[#d1e4ff] text-[13px] font-semibold transition-all flex items-center justify-center cursor-pointer shadow-2xs"
+                  className="h-[38px] px-4 rounded-lg border border-[#0068f9]/20 bg-[#e8f1ff] text-[#0068f9] hover:bg-[#d1e4ff] text-[13px] font-semibold transition-colors flex items-center justify-center cursor-pointer shadow-2xs"
                 >
                   <span>Add to Wishlist</span>
                 </button>
@@ -650,7 +650,7 @@ export function EvaluateHistoryPage({ onBack, applications = [], onAddToWishlist
                     <div className="relative w-36 h-36 flex items-center justify-center my-2">
                       <svg className="w-full h-full transform -rotate-90" viewBox="0 0 100 100">
                         <circle cx="50" cy="50" r="42" className="text-[#f2f2f2]" strokeWidth="10" stroke="currentColor" fill="transparent" />
-                        <circle cx="50" cy="50" r="42" strokeWidth="10" stroke={styles.ringColor} strokeDasharray={strokeDasharray} strokeDashoffset={strokeDashoffset} strokeLinecap="round" fill="transparent" className="transition-all duration-1000 ease-out" />
+                        <circle cx="50" cy="50" r="42" strokeWidth="10" stroke={styles.ringColor} strokeDasharray={strokeDasharray} strokeDashoffset={strokeDashoffset} strokeLinecap="round" fill="transparent" className="transition-[stroke-dashoffset] duration-500 ease-[cubic-bezier(0.23,1,0.32,1)]" />
                       </svg>
                       <div className="absolute flex flex-col items-center justify-center">
                         <span className={`text-3xl font-black ${styles.textColor}`}>
@@ -682,7 +682,7 @@ export function EvaluateHistoryPage({ onBack, applications = [], onAddToWishlist
 
             {/* Quick Action Studio Hub */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              <div className="bg-[#faf9f7] border border-[#efefef] hover:border-[#0068f9]/50 rounded-xl p-4 transition-all flex flex-col justify-between space-y-3">
+              <div className="bg-[#faf9f7] border border-[#efefef] hover:border-[#0068f9]/50 rounded-xl p-4 transition-colors flex flex-col justify-between space-y-3">
                 <div>
                   <h4 className="text-xs font-bold text-[#121722]">Cover Letter Generator</h4>
                   <p className="text-xs text-[#777c86]">Tailored to role & competencies</p>
@@ -690,7 +690,7 @@ export function EvaluateHistoryPage({ onBack, applications = [], onAddToWishlist
                 <button
                   onClick={() => handleOpenCoverLetter(selectedEval)}
                   disabled={loadingAction?.evalId === (selectedEval.id || `${selectedEval.role}-${selectedEval.result?.company_name}`)}
-                  className="w-full py-2 px-3 bg-[#0068f9] hover:bg-[#024bb1] text-white text-xs font-semibold rounded-lg transition-all flex items-center justify-center gap-1.5 shadow-2xs cursor-pointer disabled:opacity-70"
+                  className="w-full py-2 px-3 bg-[#0068f9] hover:bg-[#024bb1] text-white text-xs font-semibold rounded-lg transition-[background-color,transform] duration-150 active:scale-[0.97] flex items-center justify-center gap-1.5 shadow-2xs cursor-pointer disabled:opacity-70"
                 >
                   {loadingAction?.evalId === (selectedEval.id || `${selectedEval.role}-${selectedEval.result?.company_name}`) && loadingAction.type === 'cover' && (
                     <Loader2 size={13} className="animate-spin" />
@@ -699,7 +699,7 @@ export function EvaluateHistoryPage({ onBack, applications = [], onAddToWishlist
                 </button>
               </div>
 
-              <div className="bg-[#faf9f7] border border-[#efefef] hover:border-[#0068f9]/50 rounded-xl p-4 transition-all flex flex-col justify-between space-y-3">
+              <div className="bg-[#faf9f7] border border-[#efefef] hover:border-[#0068f9]/50 rounded-xl p-4 transition-colors flex flex-col justify-between space-y-3">
                 <div>
                   <h4 className="text-xs font-bold text-[#121722]">Interview Preparation</h4>
                   <p className="text-xs text-[#777c86]">STAR-framework tactical guide</p>
@@ -707,7 +707,7 @@ export function EvaluateHistoryPage({ onBack, applications = [], onAddToWishlist
                 <button
                   onClick={() => handleOpenInterviewGuide(selectedEval)}
                   disabled={loadingAction?.evalId === (selectedEval.id || `${selectedEval.role}-${selectedEval.result?.company_name}`)}
-                  className="w-full py-2 px-3 bg-[#0068f9] hover:bg-[#024bb1] text-white text-xs font-semibold rounded-lg transition-all flex items-center justify-center gap-1.5 shadow-2xs cursor-pointer disabled:opacity-70"
+                  className="w-full py-2 px-3 bg-[#0068f9] hover:bg-[#024bb1] text-white text-xs font-semibold rounded-lg transition-[background-color,transform] duration-150 active:scale-[0.97] flex items-center justify-center gap-1.5 shadow-2xs cursor-pointer disabled:opacity-70"
                 >
                   {loadingAction?.evalId === (selectedEval.id || `${selectedEval.role}-${selectedEval.result?.company_name}`) && loadingAction.type === 'interview' && (
                     <Loader2 size={13} className="animate-spin" />
@@ -716,7 +716,7 @@ export function EvaluateHistoryPage({ onBack, applications = [], onAddToWishlist
                 </button>
               </div>
 
-              <div className="bg-[#faf9f7] border border-[#efefef] hover:border-[#0068f9]/50 rounded-xl p-4 transition-all flex flex-col justify-between space-y-3">
+              <div className="bg-[#faf9f7] border border-[#efefef] hover:border-[#0068f9]/50 rounded-xl p-4 transition-colors flex flex-col justify-between space-y-3">
                 <div>
                   <h4 className="text-xs font-bold text-[#121722]">4 Resume Templates</h4>
                   <p className="text-xs text-[#777c86]">ATS-optimized & PDF Export</p>
@@ -724,7 +724,7 @@ export function EvaluateHistoryPage({ onBack, applications = [], onAddToWishlist
                 <button
                   onClick={() => handleOpenResumeStudio(selectedEval)}
                   disabled={loadingAction?.evalId === (selectedEval.id || `${selectedEval.role}-${selectedEval.result?.company_name}`)}
-                  className="w-full py-2 px-3 bg-[#0068f9] hover:bg-[#024bb1] text-white text-xs font-semibold rounded-lg transition-all flex items-center justify-center gap-1.5 shadow-2xs cursor-pointer disabled:opacity-70"
+                  className="w-full py-2 px-3 bg-[#0068f9] hover:bg-[#024bb1] text-white text-xs font-semibold rounded-lg transition-[background-color,transform] duration-150 active:scale-[0.97] flex items-center justify-center gap-1.5 shadow-2xs cursor-pointer disabled:opacity-70"
                 >
                   {loadingAction?.evalId === (selectedEval.id || `${selectedEval.role}-${selectedEval.result?.company_name}`) && loadingAction.type === 'resume' && (
                     <Loader2 size={13} className="animate-spin" />
@@ -786,7 +786,7 @@ export function EvaluateHistoryPage({ onBack, applications = [], onAddToWishlist
                   </div>
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                     {selectedEval.result.interview_questions.map((q: string, idx: number) => (
-                      <div key={idx} className="bg-white border border-[#efefef] rounded-lg p-4 space-y-2 hover:border-[#0068f9]/40 transition-all">
+                      <div key={idx} className="bg-white border border-[#efefef] rounded-lg p-4 space-y-2 hover:border-[#0068f9]/40 transition-colors">
                         <span className="w-6 h-6 rounded-full bg-[#0068f9]/10 text-[#0068f9] font-bold flex items-center justify-center text-xs">
                           {idx + 1}
                         </span>
@@ -956,7 +956,7 @@ export function EvaluateHistoryPage({ onBack, applications = [], onAddToWishlist
                             handleOpenCoverLetter(ev);
                           }}
                           disabled={loadingAction?.evalId === (ev.id || `${ev.role}-${ev.result?.company_name}`)}
-                          className="h-[38px] px-3.5 rounded-lg bg-white hover:bg-[#f4f8ff] border border-[#efefef] hover:border-[#0068f9]/30 text-[#121722] text-[13px] font-semibold transition-all inline-flex items-center justify-center gap-1.5 shadow-2xs cursor-pointer disabled:opacity-70"
+                          className="h-[38px] px-3.5 rounded-lg bg-white hover:bg-[#f4f8ff] border border-[#efefef] hover:border-[#0068f9]/30 text-[#121722] text-[13px] font-semibold transition-colors inline-flex items-center justify-center gap-1.5 shadow-2xs cursor-pointer disabled:opacity-70"
                         >
                           {loadingAction?.evalId === (ev.id || `${ev.role}-${ev.result?.company_name}`) && loadingAction.type === 'cover' && (
                             <Loader2 size={12} className="animate-spin text-[#0068f9]" />
@@ -971,7 +971,7 @@ export function EvaluateHistoryPage({ onBack, applications = [], onAddToWishlist
                             handleOpenInterviewGuide(ev);
                           }}
                           disabled={loadingAction?.evalId === (ev.id || `${ev.role}-${ev.result?.company_name}`)}
-                          className="h-[38px] px-3.5 rounded-lg bg-white hover:bg-[#f4f8ff] border border-[#efefef] hover:border-[#0068f9]/30 text-[#121722] text-[13px] font-semibold transition-all inline-flex items-center justify-center gap-1.5 shadow-2xs cursor-pointer disabled:opacity-70"
+                          className="h-[38px] px-3.5 rounded-lg bg-white hover:bg-[#f4f8ff] border border-[#efefef] hover:border-[#0068f9]/30 text-[#121722] text-[13px] font-semibold transition-colors inline-flex items-center justify-center gap-1.5 shadow-2xs cursor-pointer disabled:opacity-70"
                         >
                           {loadingAction?.evalId === (ev.id || `${ev.role}-${ev.result?.company_name}`) && loadingAction.type === 'interview' && (
                             <Loader2 size={12} className="animate-spin text-[#0068f9]" />
@@ -986,7 +986,7 @@ export function EvaluateHistoryPage({ onBack, applications = [], onAddToWishlist
                             handleOpenResumeStudio(ev);
                           }}
                           disabled={loadingAction?.evalId === (ev.id || `${ev.role}-${ev.result?.company_name}`)}
-                          className="h-[38px] px-3.5 rounded-lg bg-white hover:bg-[#f4f8ff] border border-[#efefef] hover:border-[#0068f9]/30 text-[#121722] text-[13px] font-semibold transition-all inline-flex items-center justify-center gap-1.5 shadow-2xs cursor-pointer disabled:opacity-70"
+                          className="h-[38px] px-3.5 rounded-lg bg-white hover:bg-[#f4f8ff] border border-[#efefef] hover:border-[#0068f9]/30 text-[#121722] text-[13px] font-semibold transition-colors inline-flex items-center justify-center gap-1.5 shadow-2xs cursor-pointer disabled:opacity-70"
                         >
                           {loadingAction?.evalId === (ev.id || `${ev.role}-${ev.result?.company_name}`) && loadingAction.type === 'resume' && (
                             <Loader2 size={12} className="animate-spin text-[#0068f9]" />
@@ -1006,7 +1006,7 @@ export function EvaluateHistoryPage({ onBack, applications = [], onAddToWishlist
                                 notes: `Added from Evaluation History. ATS Match: ${score}%`,
                               });
                             }}
-                            className="h-[38px] px-3.5 rounded-lg bg-[#f0f5ff] hover:bg-[#e0edff] text-[#0068f9] text-[13px] font-semibold transition-all inline-flex items-center justify-center cursor-pointer"
+                            className="h-[38px] px-3.5 rounded-lg bg-[#f0f5ff] hover:bg-[#e0edff] text-[#0068f9] text-[13px] font-semibold transition-colors inline-flex items-center justify-center cursor-pointer"
                           >
                             <span>Add to Wishlist</span>
                           </button>
@@ -1016,7 +1016,7 @@ export function EvaluateHistoryPage({ onBack, applications = [], onAddToWishlist
                       <button
                         type="button"
                         onClick={() => setSelectedEval(ev)}
-                        className="h-[38px] px-4 rounded-lg bg-[#0068f9] hover:bg-[#024bb1] text-white text-[13px] font-bold transition-all inline-flex items-center justify-center shadow-2xs cursor-pointer ml-auto sm:ml-0"
+                        className="h-[38px] px-4 rounded-lg bg-[#0068f9] hover:bg-[#024bb1] text-white text-[13px] font-bold transition-[background-color,transform] duration-150 active:scale-[0.97] inline-flex items-center justify-center shadow-2xs cursor-pointer ml-auto sm:ml-0"
                       >
                         <span>Full Assessment</span>
                       </button>

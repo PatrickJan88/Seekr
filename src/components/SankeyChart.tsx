@@ -57,7 +57,7 @@ export function SankeyChart({
   if (total === 0) {
     return (
       <div className="relative w-full flex-1 flex flex-col min-h-[500px]">
-        <div className="bg-white p-4 sm:p-6 rounded-2xl border border-[#efefef] shadow-2xs w-full flex-1 min-h-[500px] flex flex-col justify-center items-center relative animate-in fade-in duration-300">
+        <div className="bg-white p-4 sm:p-6 rounded-2xl border border-[#efefef] shadow-2xs w-full flex-1 min-h-[500px] flex flex-col justify-center items-center relative animate-in fade-in duration-150">
           <NoDataState
             icon="/icons/dashboard.svg"
             alt="Tracking your first application"

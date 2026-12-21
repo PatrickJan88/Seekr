@@ -226,7 +226,7 @@ export const HeadcountTrendChart: React.FC<HeadcountTrendChartProps> = ({
         {/* Floating Tooltip matching user screenshot with unclipped boundary */}
         {activePoint && (
           <div
-            className="absolute pointer-events-none transition-all duration-150 z-30"
+            className="absolute pointer-events-none transition-[left,top] duration-150 z-30"
             style={{
               left: `${(activePoint.x / width) * 100}%`,
               top: `${(activePoint.y / height) * 100}%`,

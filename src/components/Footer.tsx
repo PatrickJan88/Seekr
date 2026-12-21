@@ -56,7 +56,7 @@ export function Footer({
                 href={link.href}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex items-center justify-center rounded-lg text-xs font-semibold border border-[#efefef] bg-white text-[#121722] hover:bg-[#faf9f7] shadow-2xs h-8 px-3 transition-all cursor-pointer"
+                className="inline-flex items-center justify-center rounded-lg text-xs font-semibold border border-[#efefef] bg-white text-[#121722] hover:bg-[#faf9f7] shadow-2xs h-8 px-3 transition-colors cursor-pointer"
               >
                 {link.label}
               </a>
@@ -70,7 +70,7 @@ export function Footer({
                     target="_blank"
                     rel="noreferrer"
                     aria-label={link.label}
-                    className="inline-flex items-center justify-center h-8 w-8 rounded-full bg-white border border-[#efefef] shadow-2xs text-[#777c86] hover:text-[#121722] hover:bg-[#faf9f7] transition-all cursor-pointer"
+                    className="inline-flex items-center justify-center h-8 w-8 rounded-full bg-white border border-[#efefef] shadow-2xs text-[#777c86] hover:text-[#121722] hover:bg-[#faf9f7] transition-colors cursor-pointer"
                   >
                     {link.icon}
                   </a>

@@ -1,0 +1,139 @@
+{
+  "entities": {
+    "ApplicationKit": {
+      "title": "ApplicationKit",
+      "description": "User-owned prepared application kit containing a tailored CV structure, cover letter text, and copy-ready screening answers for a matched job.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Document ID derived deterministically from user/job key or generated ID."
+        },
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Owner Firebase Auth UID."
+        },
+        "jobId": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "Canonical matched job ID."
+        },
+        "jobTitle": {
+          "type": "string",
+          "maxLength": 250,
+          "description": "Role title snapshot."
+        },
+        "companyName": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "Employer name snapshot."
+        },
+        "jobLocation": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "Location snapshot."
+        },
+        "jobUrl": {
+          "type": "string",
+          "maxLength": 1000,
+          "description": "Canonical job posting URL."
+        },
+        "autoApplyUrl": {
+          "type": "string",
+          "maxLength": 1000,
+          "description": "Optional Haystack Auto Apply URL."
+        },
+        "source": {
+          "type": "string",
+          "maxLength": 50,
+          "description": "Feed source tag (e.g., haystack or aggregator)."
+        },
+        "fitScore": {
+          "type": "number",
+          "description": "Fit score percentage between 0 and 100."
+        },
+        "employerReplyRate": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Optional employer reply rate label."
+        },
+        "employerReplySpeed": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Optional employer reply speed label."
+        },
+        "medianFormFields": {
+          "type": "number",
+          "description": "Optional median form field count from employer facts."
+        },
+        "cvFingerprint": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Lightweight fingerprint of the base CV used to build this kit."
+        },
+        "trackingSystem": {
+          "type": "string",
+          "enum": ["industry", "academic"],
+          "description": "Workspace tracking system."
+        },
+        "tailoredResume": {
+          "type": "object",
+          "description": "Structured tailored resume matching TailoredResumeData schema."
+        },
+        "coverLetter": {
+          "type": "string",
+          "maxLength": 20000,
+          "description": "Editable tailored cover letter text."
+        },
+        "qaItems": {
+          "type": "array",
+          "description": "Bounded list (max 15) of copy-ready screening question and answer pairs."
+        },
+        "modelUsed": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "AI model identifier that generated the kit."
+        },
+        "appliedAt": {
+          "type": "number",
+          "description": "Optional Unix epoch ms when user marked this job as applied."
+        },
+        "createdAt": {
+          "type": "number",
+          "description": "Unix epoch ms when created."
+        },
+        "updatedAt": {
+          "type": "number",
+          "description": "Unix epoch ms when last updated."
+        }
+      },
+      "required": [
+        "id",
+        "userId",
+        "jobId",
+        "jobTitle",
+        "companyName",
+        "jobLocation",
+        "jobUrl",
+        "cvFingerprint",
+        "trackingSystem",
+        "tailoredResume",
+        "coverLetter",
+        "qaItems",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/application_kits/{kitId}": {
+      "schema": {
+        "$ref": "#/entities/ApplicationKit"
+      },
+      "description": "Stores per-user prepared application kits for Jobs for You matches (structured JSON only, no binary PDFs)."
+    }
+  }
+}

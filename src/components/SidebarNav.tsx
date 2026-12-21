@@ -53,7 +53,7 @@ const NavItem: React.FC<{
   const isActive = activeId === item.id;
   const hasChildren = !!item.children;
   const isChildActive = item.children?.some(c => c.id === activeId);
-  const [isOpen, setIsOpen] = useState(true);
+  const [isOpen, setIsOpen] = useState(Boolean(isChildActive || isActive));
 
   useEffect(() => {
     if (isChildActive || activeId === item.id) {
@@ -76,7 +76,7 @@ const NavItem: React.FC<{
   return (
     <div className="flex flex-col w-full">
       <div 
-        className={`group flex items-center justify-between px-2.5 py-[7px] rounded-lg cursor-pointer transition-all duration-200 select-none
+        className={`group flex items-center justify-between px-2.5 py-[7px] rounded-lg cursor-pointer transition-colors duration-150 select-none
           ${isActive 
             ? 'bg-[#f4f4f5] text-[#121722] font-semibold' 
             : 'text-[#525866] font-normal hover:bg-[#faf9f7] hover:text-[#121722]'
@@ -111,7 +111,7 @@ const NavItem: React.FC<{
           {hasChildren && (
             <ChevronDown 
               size={14}
-              className={`text-[#a5a5a5] transition-transform duration-200 ${!isOpen ? 'rotate-180 text-[#121722]' : ''}`} 
+              className={`text-[#a5a5a5] transition-transform duration-200 ${isOpen ? 'rotate-180 text-[#121722]' : ''}`} 
             />
           )}
         </div>
@@ -248,7 +248,7 @@ export function SidebarNav({
               onClick={() => setIsDropdownOpen(prev => !prev)}
               aria-haspopup="listbox"
               aria-expanded={isDropdownOpen}
-              className={`w-full h-[38px] flex items-center justify-between px-2.5 text-[#525866] font-normal hover:bg-[#faf9f7] hover:text-[#121722] rounded-lg cursor-pointer transition-all border ${
+              className={`w-full h-[38px] flex items-center justify-between px-2.5 text-[#525866] font-normal hover:bg-[#faf9f7] hover:text-[#121722] rounded-lg cursor-pointer transition-[background-color,border-color,color] duration-150 border ${
                 isDropdownOpen ? 'bg-[#faf9f7] text-[#121722] border-[#efefef]' : 'border-transparent'
               }`}
             >
@@ -257,7 +257,7 @@ export function SidebarNav({
               </span>
               <ChevronDown 
                 size={14} 
-                className={`text-[#a5a5a5] transition-transform duration-200 ${isDropdownOpen ? 'rotate-180 text-[#121722]' : ''}`} 
+                className={`text-[#a5a5a5] transition-transform duration-150 ${isDropdownOpen ? 'rotate-180 text-[#121722]' : ''}`} 
               />
             </button>
             
@@ -265,7 +265,7 @@ export function SidebarNav({
               <div 
                 id="sidebar-iam-dropdown-menu"
                 role="listbox"
-                className="absolute top-full mt-1.5 left-0 right-0 bg-white border border-[#efefef] rounded-2xl shadow-xl z-50 overflow-hidden p-1.5 animate-in fade-in zoom-in-95 duration-150"
+                className="absolute top-full mt-1.5 left-0 right-0 origin-top bg-white border border-[#efefef] rounded-2xl shadow-xl z-50 overflow-hidden p-1.5 animate-in fade-in zoom-in-95 duration-150"
               >
                 <button
                   type="button"

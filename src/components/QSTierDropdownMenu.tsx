@@ -97,7 +97,7 @@ export function QSTierDropdownMenu({
 
       <DropdownMenu.Portal>
         <DropdownMenu.Content
-          className="z-[100] w-[320px] sm:w-[360px] bg-white rounded-2xl border border-[#efefef] shadow-xl p-2 animate-in fade-in-80 zoom-in-95 outline-none select-none flex flex-col gap-2"
+          className="z-[100] w-[320px] sm:w-[360px] bg-white rounded-2xl border border-[#efefef] shadow-xl p-2 origin-[var(--radix-dropdown-menu-content-transform-origin)] animate-in fade-in-80 zoom-in-95 duration-150 outline-none select-none flex flex-col gap-2"
           sideOffset={8}
           align={menuAlign}
           collisionPadding={16}
@@ -130,7 +130,7 @@ export function QSTierDropdownMenu({
                       setIsOpen(false);
                     }}
                     className={cn(
-                      'px-3 py-1.5 rounded-lg text-[13px] font-medium transition-all cursor-pointer border select-none',
+                      'px-3 py-1.5 rounded-lg text-[13px] font-medium transition-colors cursor-pointer border select-none',
                       isSelected
                         ? 'bg-[#0068f9] text-white border-[#0068f9] shadow-2xs font-semibold'
                         : 'bg-[#faf9f7] text-[#555a64] border-[#efefef] hover:bg-[#efefef] hover:text-[#121722]'

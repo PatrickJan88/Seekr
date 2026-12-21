@@ -490,3 +490,34 @@ export interface PersonalStory {
   targetCompany?: string;
 }
 
+export interface ApplicationKitQA {
+  id: string;
+  question: string;
+  answer: string;
+  source: 'employer' | 'universal';
+}
+
+export interface PreparedApplicationKit {
+  id: string;
+  userId: string;
+  jobId: string;
+  jobTitle: string;
+  companyName: string;
+  jobLocation: string;
+  jobUrl: string;
+  autoApplyUrl?: string;
+  source?: string;
+  fitScore?: number;
+  employerReplyRate?: string;
+  employerReplySpeed?: string;
+  medianFormFields?: number;
+  cvFingerprint: string;
+  trackingSystem: 'industry' | 'academic';
+  tailoredResume: TailoredResumeData;
+  coverLetter: string;
+  qaItems: ApplicationKitQA[];
+  modelUsed?: string;
+  appliedAt?: number;
+  createdAt: number;
+  updatedAt: number;
+}

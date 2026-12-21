@@ -136,7 +136,7 @@ export function NestedRoleMenu({
         <DropdownMenu.Content 
           align={menuAlign}
           collisionPadding={16}
-          className="z-[100] min-w-[260px] max-h-[50vh] overflow-y-auto bg-white rounded-2xl border border-[#efefef] shadow-xl p-1.5 space-y-0.5 animate-in fade-in-80 zoom-in-95 custom-scrollbar"
+          className="z-[100] min-w-[260px] max-h-[50vh] overflow-y-auto bg-white rounded-2xl border border-[#efefef] shadow-xl p-1.5 space-y-0.5 origin-[var(--radix-dropdown-menu-content-transform-origin)] animate-in fade-in-80 zoom-in-95 duration-150 custom-scrollbar"
           sideOffset={8}
         >
           <DropdownMenu.Item 
@@ -194,7 +194,7 @@ export function NestedRoleMenu({
                 
                 <DropdownMenu.Portal>
                   <DropdownMenu.SubContent 
-                    className="z-[100] min-w-[260px] max-h-[50vh] overflow-y-auto bg-white rounded-2xl border border-[#efefef] shadow-xl p-1.5 space-y-0.5 animate-in fade-in-80 zoom-in-95 custom-scrollbar"
+                    className="z-[100] min-w-[260px] max-h-[50vh] overflow-y-auto bg-white rounded-2xl border border-[#efefef] shadow-xl p-1.5 space-y-0.5 origin-[var(--radix-dropdown-menu-content-transform-origin)] animate-in fade-in-80 zoom-in-95 duration-150 custom-scrollbar"
                     sideOffset={4}
                   >
                     {roles.map(role => {

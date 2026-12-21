@@ -1,6 +1,6 @@
 "use client";
 
-import { motion, AnimatePresence } from "framer-motion";
+import { motion, useReducedMotion } from "framer-motion";
 import {
   Bold,
   Italic,
@@ -42,39 +42,41 @@ const ToolbarButton = ({
   tooltip: string | null;
   showTooltip: (label: string) => void;
   hideTooltip: () => void;
-}) => (
-  <div
-    className="relative"
-    onMouseEnter={() => showTooltip(label)}
-    onMouseLeave={hideTooltip}
-  >
-    <button
-      type="button"
-      onMouseDown={(e) => {
-        e.preventDefault();
-        if (onMouseDown) onMouseDown(e);
-      }}
-      className={`h-8 w-8 flex items-center justify-center rounded-lg transition-colors duration-200 ${
-        isActive ? "bg-blue-50 text-[#0068f9] ring-1 ring-[#0068f9]/20" : "text-[#4b5563]"
-      } hover:bg-slate-100 hover:text-[#121722] focus:outline-none cursor-pointer`}
-      aria-label={label}
-      onClick={onClick}
+}) => {
+  const prefersReducedMotion = useReducedMotion();
+  return (
+    <div
+      className="relative"
+      onMouseEnter={() => showTooltip(label)}
+      onMouseLeave={hideTooltip}
     >
-      <Icon className="h-4 w-4" />
-    </button>
-    {tooltip === label && (
-      <motion.div
-        initial={{ opacity: 0, y: 10 }}
-        animate={{ opacity: 1, y: 0 }}
-        exit={{ opacity: 0, y: -10 }}
-        transition={{ duration: 0.2 }}
-        className="text-nowrap font-medium absolute bottom-10 left-1/2 transform -translate-x-1/2 bg-gray-800 text-white text-xs rounded-lg px-2 py-1 shadow-lg pointer-events-none z-50"
+      <button
+        type="button"
+        onMouseDown={(e) => {
+          e.preventDefault();
+          if (onMouseDown) onMouseDown(e);
+        }}
+        className={`h-8 w-8 flex items-center justify-center rounded-lg transition-colors duration-150 ${
+          isActive ? "bg-blue-50 text-[#0068f9] ring-1 ring-[#0068f9]/20" : "text-[#4b5563]"
+        } hover:bg-slate-100 hover:text-[#121722] focus:outline-none cursor-pointer`}
+        aria-label={label}
+        onClick={onClick}
       >
-        {label}
-      </motion.div>
-    )}
-  </div>
-);
+        <Icon className="h-4 w-4" />
+      </button>
+      {tooltip === label && (
+        <motion.div
+          initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 2 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.12, ease: [0.23, 1, 0.32, 1] }}
+          className="text-nowrap font-medium absolute bottom-10 left-1/2 -translate-x-1/2 bg-gray-800 text-white text-xs rounded-lg px-2 py-1 shadow-lg pointer-events-none z-50"
+        >
+          {label}
+        </motion.div>
+      )}
+    </div>
+  );
+};
 
 export interface ToolbarProps {
   className?: string;
@@ -233,16 +235,11 @@ const Toolbar = ({
 
   return (
     <div className={className || "relative w-full min-h-[300px] flex items-center justify-center rounded-lg p-6"}>
-      <AnimatePresence>
-        <motion.div
-          initial={{ opacity: 0, y: 10, scale: 0.9 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          exit={{ opacity: 0, y: 10, scale: 0.9 }}
-          transition={{ type: "spring", damping: 20, stiffness: 300 }}
-          className={`${
-            isEmbedded ? "relative" : "absolute"
-          } z-30 bg-white rounded-xl shadow-sm border border-slate-200/80 flex items-center gap-1 p-1`}
-        >
+      <div
+        className={`${
+          isEmbedded ? "relative" : "absolute"
+        } z-30 bg-white rounded-xl shadow-sm border border-slate-200/80 flex items-center gap-1 p-1`}
+      >
           {/* Text Formatting Section */}
           <ToolbarButton
             label="Bold"
@@ -418,7 +415,7 @@ const Toolbar = ({
                       toggleActiveButton("color", c.hex);
                       setShowColorPalette(false);
                     }}
-                    className="w-5 h-5 rounded-full border border-black/10 hover:scale-125 transition-transform cursor-pointer"
+                    className="w-5 h-5 rounded-full border border-black/10 [@media(hover:hover)_and_(pointer:fine)]:hover:scale-110 transition-transform duration-150 cursor-pointer"
                     style={{ backgroundColor: c.hex }}
                   />
                 ))}
@@ -480,8 +477,7 @@ const Toolbar = ({
             showTooltip={showTooltip}
             hideTooltip={hideTooltip}
           />
-        </motion.div>
-      </AnimatePresence>
+        </div>
     </div>
   );
 };

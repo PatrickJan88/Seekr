@@ -1263,7 +1263,7 @@ export function InterviewPrepStudio({
                 type="button"
                 onClick={handleManualSave}
                 title={isDemo ? "Saving is prohibited in Demo Mode" : "Auto-saves automatically. Click to save immediately."}
-                className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-[4px] text-[11px] font-medium transition-all select-none ${
+                className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-[4px] text-[11px] font-medium transition-colors select-none ${
                   isDemo
                     ? 'bg-zinc-100 text-zinc-400 border border-zinc-200 cursor-not-allowed'
                     : saveStatus === 'saving' 
@@ -1297,7 +1297,7 @@ export function InterviewPrepStudio({
           <button
             type="button"
             onClick={handleCreateNewDoc}
-            className="inline-flex items-center justify-center gap-1.5 h-[38px] px-4 bg-[#f4f4f5] hover:bg-[#e4e4e7] text-[#121722] text-[13px] font-semibold rounded-lg transition-all shadow-2xs cursor-pointer"
+            className="inline-flex items-center justify-center gap-1.5 h-[38px] px-4 bg-[#f4f4f5] hover:bg-[#e4e4e7] text-[#121722] text-[13px] font-semibold rounded-lg transition-colors shadow-2xs cursor-pointer"
           >
             <Plus size={14} />
             <span>New</span>
@@ -1306,7 +1306,7 @@ export function InterviewPrepStudio({
           <button
             type="button"
             onClick={handleCopy}
-            className="inline-flex items-center justify-center gap-1.5 h-[38px] px-4 bg-white border border-[#efefef] hover:bg-[#faf9f7] text-[#121722] text-[13px] font-semibold rounded-lg transition-all shadow-2xs cursor-pointer"
+            className="inline-flex items-center justify-center gap-1.5 h-[38px] px-4 bg-white border border-[#efefef] hover:bg-[#faf9f7] text-[#121722] text-[13px] font-semibold rounded-lg transition-colors shadow-2xs cursor-pointer"
           >
             {copied ? <Check size={14} className="text-emerald-600" /> : <Copy size={14} />}
             <span>{copied ? 'Copied' : 'Copy'}</span>
@@ -1315,7 +1315,7 @@ export function InterviewPrepStudio({
           <button
             type="button"
             onClick={handleExportPDF}
-            className={`inline-flex items-center justify-center gap-2 h-[38px] px-4 text-[13px] font-semibold rounded-lg transition-all shadow-2xs ${
+            className={`inline-flex items-center justify-center gap-2 h-[38px] px-4 text-[13px] font-semibold rounded-lg transition-colors shadow-2xs ${
               isDemo
                 ? 'bg-zinc-100 text-zinc-400 border border-zinc-200 hover:bg-zinc-100 cursor-not-allowed'
                 : 'bg-[#0068f9] text-white hover:bg-[#024bb1] cursor-pointer'
@@ -1382,7 +1382,7 @@ export function InterviewPrepStudio({
                         setActiveStoryId(doc.id);
                       }
                     }}
-                    className={`group p-3 rounded-lg border text-left cursor-pointer transition-all ${
+                    className={`group p-3 rounded-lg border text-left cursor-pointer transition-[background-color,border-color,color] ${
                       isSelected
                         ? 'bg-blue-50/70 border-blue-200 ring-1 ring-blue-500/20 shadow-2xs'
                         : 'bg-white border-[#eef2f6] hover:bg-[#fafafa] hover:border-slate-300'
@@ -1497,7 +1497,7 @@ export function InterviewPrepStudio({
                 onClick={() => setActivePageIndex(idx)}
                 className={`w-full max-w-[794px] h-[1123px] max-h-[1123px] min-h-[1123px] bg-white shadow-md border ${
                   activePageIndex === idx ? 'border-blue-400 ring-2 ring-blue-500/15' : 'border-[#e2e8f0]'
-                } p-6 sm:px-12 sm:pt-6 sm:pb-5 relative rounded-xs flex flex-col justify-between overflow-hidden transition-all`}
+                } p-6 sm:px-12 sm:pt-6 sm:pb-5 relative rounded-xs flex flex-col justify-between overflow-hidden transition-[background-color,border-color,box-shadow]`}
               >
                 {/* Top Sheet Header */}
                 <div className="shrink-0 flex items-center justify-between text-[11px] text-slate-400 font-medium pb-2 mb-2 border-b border-slate-100 select-none">
@@ -1579,7 +1579,7 @@ export function InterviewPrepStudio({
             <button
               type="button"
               onClick={() => handleAddPage(pages.length - 1)}
-              className={`my-4 inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg border border-slate-200 bg-white text-slate-700 shadow-2xs hover:bg-slate-50 hover:border-slate-300 transition-all ${
+              className={`my-4 inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg border border-slate-200 bg-white text-slate-700 shadow-2xs hover:bg-slate-50 hover:border-slate-300 transition-[background-color,border-color,color] ${
                 isDemo ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'
               }`}
               title={isDemo ? "Adding pages is prohibited in Demo Mode" : "Add new page"}
@@ -1599,7 +1599,7 @@ export function InterviewPrepStudio({
 
   return (
     <div 
-      className="fixed inset-0 bg-[#121722]/50 backdrop-blur-xs z-[300] flex items-center justify-center p-2 sm:p-4 lg:p-6 transition-all duration-300 animate-in fade-in duration-200"
+      className="fixed inset-0 bg-[#121722]/50 backdrop-blur-xs z-[300] flex items-center justify-center p-2 sm:p-4 lg:p-6 animate-in fade-in duration-150"
       onClick={(e) => {
         if (e.target === e.currentTarget && onClose) {
           onClose();

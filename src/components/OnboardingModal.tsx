@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { 
   Briefcase, 
   Layers, 
@@ -39,6 +39,7 @@ export function OnboardingModal({
   setStoredResume,
   isDemo = false,
 }: OnboardingModalProps) {
+  const prefersReducedMotion = useReducedMotion();
   const [activeStep, setActiveStep] = useState(0);
   const [isUploadingCv, setIsUploadingCv] = useState(false);
   // Keep step 3 strictly blank initially during onboarding - only show a CV if the user uploaded it in this modal
@@ -150,9 +151,9 @@ export function OnboardingModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/45 backdrop-blur-xs animate-in fade-in duration-200">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/45 backdrop-blur-xs animate-in fade-in duration-150">
       <div 
-        className="w-full max-w-2xl bg-white border border-[#efefef] rounded-2xl shadow-2xl flex flex-col max-h-[92vh] overflow-hidden"
+        className="w-full max-w-2xl bg-white border border-[#efefef] rounded-2xl shadow-2xl flex flex-col max-h-[92vh] overflow-hidden origin-center animate-in zoom-in-95 duration-150"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Compact Header with Title, Close, and Stepper */}
@@ -183,11 +184,11 @@ export function OnboardingModal({
             <motion.div
               className="absolute h-0.5 bg-[#0068f9] origin-left"
               style={{ left: "16.67%", right: "16.67%", top: "16px" }}
-              initial={{ scaleX: 0 }}
+              initial={false}
               animate={{
                 scaleX: activeStep / (steps.length - 1),
               }}
-              transition={{ type: "spring", stiffness: 100, damping: 20 }}
+              transition={prefersReducedMotion ? { duration: 0 } : { duration: 0.22, ease: [0.23, 1, 0.32, 1] }}
             />
 
             {steps.map((step, idx) => {
@@ -200,7 +201,7 @@ export function OnboardingModal({
                   onClick={() => setActiveStep(idx)}
                 >
                   <motion.div
-                    className={`w-8 h-8 flex items-center justify-center rounded-full text-xs font-semibold transition-all duration-300 relative z-10 ${
+                    className={`w-8 h-8 flex items-center justify-center rounded-full text-xs font-semibold transition-[background-color,border-color,color,box-shadow] duration-200 relative z-10 ${
                       isCompleted
                         ? "bg-[#0068f9] text-white shadow-2xs"
                         : isActive
@@ -208,9 +209,9 @@ export function OnboardingModal({
                         : "bg-[#faf9f7] text-[#777c86] border border-[#efefef]"
                     }`}
                     animate={{
-                      scale: isActive ? 1.05 : 1,
+                      scale: prefersReducedMotion ? 1 : (isActive ? 1.05 : 1),
                     }}
-                    transition={{ type: "spring", stiffness: 300, damping: 15 }}
+                    transition={prefersReducedMotion ? { duration: 0 } : { duration: 0.16, ease: [0.23, 1, 0.32, 1] }}
                   >
                     {isCompleted ? (
                       <Check className="w-3.5 h-3.5" strokeWidth={2.5} />
@@ -253,7 +254,7 @@ export function OnboardingModal({
                   {/* Card 1: Industry Seekr */}
                   <div
                     onClick={() => setTrackingSystem('industry')}
-                    className={`p-5 rounded-xl border transition-all cursor-pointer relative bg-white shadow-2xs hover:shadow-sm ${
+                    className={`p-5 rounded-xl border transition-[background-color,border-color,box-shadow] duration-150 cursor-pointer relative bg-white shadow-2xs hover:shadow-sm ${
                       trackingSystem === 'industry'
                         ? 'border-[#0068f9] ring-2 ring-[#0068f9]/15'
                         : 'border-[#efefef] hover:border-[#121722]/20'
@@ -280,7 +281,7 @@ export function OnboardingModal({
                   {/* Card 2: Academic Seekr */}
                   <div
                     onClick={() => setTrackingSystem('academic')}
-                    className={`p-5 rounded-xl border transition-all cursor-pointer relative bg-white shadow-2xs hover:shadow-sm ${
+                    className={`p-5 rounded-xl border transition-[background-color,border-color,box-shadow] duration-150 cursor-pointer relative bg-white shadow-2xs hover:shadow-sm ${
                       trackingSystem === 'academic'
                         ? 'border-[#0068f9] ring-2 ring-[#0068f9]/15'
                         : 'border-[#efefef] hover:border-[#121722]/20'
@@ -319,7 +320,7 @@ export function OnboardingModal({
                 {/* Option for All Roles (Default) */}
                 <label 
                   onClick={() => setSelectedRole('')}
-                  className={`p-3 rounded-lg border transition-all cursor-pointer flex items-center justify-between bg-white shadow-2xs ${
+                  className={`p-3 rounded-lg border transition-[background-color,border-color,box-shadow] duration-150 cursor-pointer flex items-center justify-between bg-white shadow-2xs ${
                     !selectedRole
                       ? 'border-[#0068f9] ring-2 ring-[#0068f9]/15'
                       : 'border-[#efefef] hover:border-[#121722]/20'
@@ -333,7 +334,7 @@ export function OnboardingModal({
                       onChange={() => setSelectedRole('')} 
                       className="sr-only" 
                     />
-                    <div className={`w-4 h-4 rounded-full border shrink-0 flex items-center justify-center transition-all ${
+                    <div className={`w-4 h-4 rounded-full border shrink-0 flex items-center justify-center transition-colors ${
                       !selectedRole
                         ? 'border-[#0068f9] bg-white ring-2 ring-[#0068f9]/20'
                         : 'border-[#c8ccd0] bg-white'
@@ -361,7 +362,7 @@ export function OnboardingModal({
                             <label
                               key={role.value}
                               onClick={() => setSelectedRole(role.value)}
-                              className={`p-2.5 rounded-lg border transition-all cursor-pointer flex items-center gap-2.5 bg-white shadow-2xs ${
+                              className={`p-2.5 rounded-lg border transition-[background-color,border-color,box-shadow] duration-150 cursor-pointer flex items-center gap-2.5 bg-white shadow-2xs ${
                                 isSelected
                                   ? 'border-[#0068f9] ring-2 ring-[#0068f9]/15 bg-blue-50/20'
                                   : 'border-[#efefef] hover:border-[#121722]/20'
@@ -374,7 +375,7 @@ export function OnboardingModal({
                                 onChange={() => setSelectedRole(role.value)} 
                                 className="sr-only" 
                               />
-                              <div className={`w-4 h-4 rounded-full border shrink-0 flex items-center justify-center transition-all ${
+                              <div className={`w-4 h-4 rounded-full border shrink-0 flex items-center justify-center transition-colors ${
                                 isSelected
                                   ? 'border-[#0068f9] bg-white ring-2 ring-[#0068f9]/20'
                                   : 'border-[#c8ccd0] bg-white'
@@ -420,7 +421,7 @@ export function OnboardingModal({
                     </div>
                     <label 
                       htmlFor="onboarding-cv-replace"
-                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-white border border-[#efefef] hover:border-[#121722]/30 text-xs font-semibold text-[#121722] shadow-2xs hover:bg-[#faf9f7] transition-all cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-white border border-[#efefef] hover:border-[#121722]/30 text-xs font-semibold text-[#121722] shadow-2xs hover:bg-[#faf9f7] transition-colors cursor-pointer"
                     >
                       <Upload size={14} />
                       Replace CV
@@ -437,7 +438,7 @@ export function OnboardingModal({
                 ) : (
                   <label
                     htmlFor="onboarding-cv-upload-input"
-                    className={`border-2 border-dashed border-[#d0e1fd] hover:border-[#0068f9] bg-white hover:bg-blue-50/30 rounded-xl p-6 sm:p-8 text-center transition-all cursor-pointer flex flex-col items-center justify-center shadow-2xs block ${
+                    className={`border-2 border-dashed border-[#d0e1fd] hover:border-[#0068f9] bg-white hover:bg-blue-50/30 rounded-xl p-6 sm:p-8 text-center transition-[background-color,border-color] duration-150 cursor-pointer flex flex-col items-center justify-center shadow-2xs block ${
                       isUploadingCv ? 'opacity-70 pointer-events-none' : ''
                     }`}
                   >
@@ -484,7 +485,7 @@ export function OnboardingModal({
               type="button"
               onClick={handleBack}
               disabled={activeStep === 0}
-              className="h-[38px] w-[100px] px-4 rounded-lg text-[13px] font-medium text-[#121722] border border-[#efefef] bg-white hover:bg-[#faf9f7] transition-all cursor-pointer disabled:opacity-40 disabled:pointer-events-none shadow-2xs flex items-center justify-center shrink-0"
+              className="h-[38px] w-[100px] px-4 rounded-lg text-[13px] font-medium text-[#121722] border border-[#efefef] bg-white hover:bg-[#faf9f7] transition-colors cursor-pointer disabled:opacity-40 disabled:pointer-events-none shadow-2xs flex items-center justify-center shrink-0"
             >
               Back
             </button>
@@ -493,7 +494,7 @@ export function OnboardingModal({
               <button
                 type="button"
                 onClick={handleDone}
-                className="h-[38px] w-[120px] px-4 rounded-lg text-[13px] font-medium bg-[#0068f9] hover:bg-[#024bb1] text-white shadow-2xs transition-all cursor-pointer flex items-center justify-center shrink-0"
+                className="h-[38px] w-[120px] px-4 rounded-lg text-[13px] font-medium bg-[#0068f9] hover:bg-[#024bb1] text-white shadow-2xs transition-[background-color,transform] duration-150 active:scale-[0.97] cursor-pointer flex items-center justify-center shrink-0"
               >
                 Done
               </button>
@@ -501,7 +502,7 @@ export function OnboardingModal({
               <button
                 type="button"
                 onClick={handleNext}
-                className="h-[38px] w-[120px] px-4 rounded-lg text-[13px] font-medium bg-[#0068f9] hover:bg-[#024bb1] text-white shadow-2xs transition-all cursor-pointer flex items-center justify-center shrink-0"
+                className="h-[38px] w-[120px] px-4 rounded-lg text-[13px] font-medium bg-[#0068f9] hover:bg-[#024bb1] text-white shadow-2xs transition-[background-color,transform] duration-150 active:scale-[0.97] cursor-pointer flex items-center justify-center shrink-0"
               >
                 Next
               </button>

@@ -90,7 +90,7 @@ export function DateFilterMenu({
         <DropdownMenu.Content 
           align={menuAlign}
           collisionPadding={16}
-          className="z-[100] min-w-[200px] bg-white rounded-2xl border border-[#efefef] shadow-xl p-1.5 space-y-0.5 animate-in fade-in-80 zoom-in-95"
+          className="z-[100] min-w-[200px] bg-white rounded-2xl border border-[#efefef] shadow-xl p-1.5 space-y-0.5 origin-[var(--radix-dropdown-menu-content-transform-origin)] animate-in fade-in-80 zoom-in-95 duration-150"
           sideOffset={8}
         >
           <DropdownMenu.Item 

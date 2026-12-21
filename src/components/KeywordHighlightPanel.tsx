@@ -75,7 +75,7 @@ export function KeywordHighlightPanel({
             key={cat}
             type="button"
             onClick={() => setSelectedCategory(cat)}
-            className={`h-7 px-2.5 text-xs rounded-lg font-medium transition-all cursor-pointer whitespace-nowrap ${
+            className={`h-7 px-2.5 text-xs rounded-lg font-medium transition-colors cursor-pointer whitespace-nowrap ${
               selectedCategory === cat
                 ? 'bg-[#121722] text-white shadow-2xs font-semibold'
                 : 'bg-[#faf9f7] text-[#777c86] hover:bg-[#efefef] border border-[#efefef]'
@@ -107,7 +107,7 @@ export function KeywordHighlightPanel({
                   key={idx}
                   onClick={() => copyKeyword(kw.keyword)}
                   title={kw.context || 'Matched keyword in CV'}
-                  className="group px-2.5 py-1.5 bg-white border border-[#0068f9]/20 text-[#121722] rounded-lg text-xs flex items-center gap-1.5 hover:border-[#0068f9] hover:shadow-2xs transition-all cursor-pointer"
+                  className="group px-2.5 py-1.5 bg-white border border-[#0068f9]/20 text-[#121722] rounded-lg text-xs flex items-center gap-1.5 hover:border-[#0068f9] hover:shadow-2xs transition-[border-color,box-shadow] cursor-pointer"
                 >
                   <span className="w-1.5 h-1.5 rounded-full bg-[#0068f9] shrink-0"></span>
                   <span className="font-semibold text-xs">{kw.keyword}</span>
@@ -134,7 +134,7 @@ export function KeywordHighlightPanel({
               {filteredMissing.map((kw, idx) => (
                 <div
                   key={idx}
-                  className="p-2.5 bg-white border border-red-100 rounded-lg text-xs flex flex-col gap-1 hover:border-red-300 transition-all"
+                  className="p-2.5 bg-white border border-red-100 rounded-lg text-xs flex flex-col gap-1 hover:border-red-300 transition-colors"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2 min-w-0">

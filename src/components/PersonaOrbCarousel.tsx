@@ -226,7 +226,7 @@ export function PersonaOrbCarousel({
         />
 
         <div className="hidden sm:block text-xs font-medium text-[#777c86] shrink-0 tabular-nums">
-          {activeIndex + 1} of {filteredRoles.length} Evaluators
+          {activeIndex + 1} of {filteredRoles.length} {filteredRoles.length === 1 ? 'Evaluator' : 'Evaluators'}
         </div>
       </div>
 
@@ -384,7 +384,7 @@ export function PersonaOrbCarousel({
         <button
           type="button"
           onClick={onContinue}
-          className="h-[38px] w-[120px] px-4 rounded-lg bg-[#0068f9] hover:bg-[#024bb1] text-white font-medium text-[13px] shadow-2xs transition-all flex items-center justify-center gap-2 cursor-pointer shrink-0"
+          className="h-[38px] w-[120px] px-4 rounded-lg bg-[#0068f9] hover:bg-[#024bb1] text-white font-medium text-[13px] shadow-2xs transition-[background-color,transform] duration-150 active:scale-[0.97] flex items-center justify-center gap-2 cursor-pointer shrink-0"
         >
           <span>Next</span>
         </button>

@@ -112,7 +112,7 @@ export function ExpandableSearchInput({
             }}
             onChange={(e) => onChange(e.target.value)}
             className={cn(
-              'w-full h-[38px] rounded-lg font-medium text-[#121722] outline-none transition-all truncate placeholder:font-normal placeholder:text-[#a5a5a5]',
+              'w-full h-[38px] rounded-lg font-medium text-[#121722] outline-none transition-[background-color,border-color,color,box-shadow] duration-150 truncate placeholder:font-normal placeholder:text-[#a5a5a5]',
               fluid ? 'pl-7 @[860px]:pl-8 text-[12px] @[860px]:text-[13px]' : 'pl-8 text-[13px]',
               value ? (fluid ? 'pr-7 @[860px]:pr-8' : 'pr-8') : (fluid ? 'pr-2 @[860px]:pr-3' : 'pr-3'),
               isExpanded

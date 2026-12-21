@@ -79,11 +79,11 @@ export function NotificationCenter({
         <button 
           ref={triggerRef}
           title="Notifications" 
-          className="relative w-[38px] h-[38px] rounded-lg bg-white border border-[#efefef] shadow-2xs flex items-center justify-center text-[#777c86] hover:text-[#121722] hover:bg-[#faf9f7] transition-all cursor-pointer focus:outline-none"
+          className="relative w-[38px] h-[38px] rounded-lg bg-white border border-[#efefef] shadow-2xs flex items-center justify-center text-[#777c86] hover:text-[#121722] hover:bg-[#faf9f7] transition-colors cursor-pointer focus:outline-none"
         >
           <Bell size={16} />
           {unreadCount > 0 && (
-            <span className="absolute -top-1 -right-1 bg-[#0068f9] text-white text-[10px] font-semibold px-1.5 py-0.5 rounded-full min-w-4 text-center border border-white">
+            <span className="absolute -top-1 -right-1 bg-[#0068f9] text-white text-[10px] font-semibold px-1.5 py-0.5 rounded-full min-w-4 text-center border border-white tabular-nums">
               {unreadCount > 99 ? '99+' : unreadCount}
             </span>
           )}

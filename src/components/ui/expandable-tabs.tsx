@@ -73,15 +73,15 @@ export interface ExpandableTabsProps {
 
 type Size = { width: number; height: number };
 
-const SHELL_SPRING = { type: "spring", duration: 0.58, bounce: 0.06 } as const;
+const SHELL_SPRING = { type: "spring", duration: 0.28, bounce: 0.04 } as const;
 
 const TAB_CHANGE_SPRING = {
   type: "spring",
-  duration: 0.46,
-  bounce: 0.04,
+  duration: 0.24,
+  bounce: 0.02,
 } as const;
-const LABEL_OPEN = { type: "spring", duration: 0.38, bounce: 0.03 } as const;
-const LABEL_CLOSE = { duration: 0.16, ease: EASE_OUT } as const;
+const LABEL_OPEN = { type: "spring", duration: 0.22, bounce: 0.02 } as const;
+const LABEL_CLOSE = { duration: 0.14, ease: EASE_OUT } as const;
 
 const BAR_H = 52;
 const TAB_W = 32;
@@ -98,31 +98,29 @@ const PANEL_X_PAD = 16;
 const PANEL_MAX_CONTENT_H = 340;
 
 const CONTENT_VARIANTS: Variants = {
-  enter: { y: -8, scale: 0.98, opacity: 0, filter: "blur(4px)" },
-  center: { y: 0, scale: 1, opacity: 1, filter: "blur(0px)" },
+  enter: { y: -6, scale: 0.985, opacity: 0 },
+  center: { y: 0, scale: 1, opacity: 1 },
   exit: {
-    y: -6,
-    scale: 0.98,
+    y: -4,
+    scale: 0.985,
     opacity: 0,
-    filter: "blur(4px)",
-    transition: { duration: 0.08, ease: EASE_OUT },
+    transition: { duration: 0.1, ease: EASE_OUT },
   },
 };
 
 const REDUCED_CONTENT_VARIANTS: Variants = {
-  enter: { opacity: 0, filter: "blur(0px)" },
-  center: { opacity: 1, filter: "blur(0px)" },
+  enter: { opacity: 0 },
+  center: { opacity: 1 },
   exit: {
     opacity: 0,
-    filter: "blur(0px)",
     transition: { duration: 0.08, ease: EASE_OUT },
   },
 };
 
 const CONTENT_SPRING = {
   type: "spring",
-  duration: 0.46,
-  bounce: 0.08,
+  duration: 0.22,
+  bounce: 0.04,
 } as const;
 
 function sameSize(a: Size | null | undefined, b: Size | null | undefined) {
@@ -647,7 +645,7 @@ export function ExpandableTabs({
                 className="w-full"
                 style={{
                   transformOrigin: "top center",
-                  willChange: "transform, opacity, filter",
+                  willChange: "transform, opacity",
                 }}
               >
                 <div ref={livePanelRef} className="w-full">
@@ -771,21 +769,11 @@ export function ExpandableTabs({
                   <motion.span
                     aria-hidden
                     initial={false}
-                    animate={
-                      reduce
-                        ? {
-                            width: isExpandedActive ? labelWidth : 0,
-                            opacity: isExpandedActive ? 1 : 0,
-                            marginLeft: isExpandedActive ? LABEL_GAP : 0,
-                            filter: "blur(0px)",
-                          }
-                        : {
-                            width: isExpandedActive ? labelWidth : 0,
-                            opacity: isExpandedActive ? 1 : 0,
-                            marginLeft: isExpandedActive ? LABEL_GAP : 0,
-                            filter: isExpandedActive ? "blur(0px)" : "blur(3px)",
-                          }
-                    }
+                    animate={{
+                      width: isExpandedActive ? labelWidth : 0,
+                      opacity: isExpandedActive ? 1 : 0,
+                      marginLeft: isExpandedActive ? LABEL_GAP : 0,
+                    }}
                     transition={
                       reduce
                         ? { duration: 0 }

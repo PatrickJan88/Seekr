@@ -276,7 +276,7 @@ export function SettingsPage({
             <button
               type="button"
               onClick={() => setShowLogoutConfirm(true)}
-              className="inline-flex items-center justify-center rounded-lg text-[13px] font-semibold transition-all bg-[#0068f9] hover:bg-[#024bb1] text-white shadow-2xs h-[38px] px-5 cursor-pointer shrink-0"
+              className="inline-flex items-center justify-center rounded-lg text-[13px] font-semibold transition-[background-color,transform] duration-150 active:scale-[0.97] bg-[#0068f9] hover:bg-[#024bb1] text-white shadow-2xs h-[38px] px-5 cursor-pointer shrink-0"
             >
               Log Out
             </button>
@@ -308,7 +308,7 @@ export function SettingsPage({
                 return (
                   <label
                     key={id}
-                    className={`flex items-start gap-3 p-3 rounded-xl border transition-all cursor-pointer select-none ${
+                    className={`flex items-start gap-3 p-3 rounded-xl border transition-colors cursor-pointer select-none ${
                       isSelected
                         ? 'bg-[#faf9f7] border-[#0068f9] ring-1 ring-[#0068f9]/15'
                         : 'bg-white border-[#efefef] hover:bg-[#faf9f7] hover:border-[#d4d4d8]'
@@ -361,7 +361,7 @@ export function SettingsPage({
                 <button
                   ref={roleTriggerRef}
                   type="button"
-                  className="flex items-center justify-between w-full sm:w-72 h-[38px] bg-[#faf9f7] border border-[#efefef] rounded-lg text-[13px] px-4 focus:outline-none focus:ring-2 focus:ring-[#0068f9] shadow-2xs hover:bg-[#f3f2ef] transition-all cursor-pointer"
+                  className="flex items-center justify-between w-full sm:w-72 h-[38px] bg-[#faf9f7] border border-[#efefef] rounded-lg text-[13px] px-4 focus:outline-none focus:ring-2 focus:ring-[#0068f9] shadow-2xs hover:bg-[#f3f2ef] transition-colors cursor-pointer"
                 >
                   <span className="text-[#121722] font-medium truncate">
                     {getRoleLabel(selectedRole, trackingSystem)}
@@ -372,7 +372,7 @@ export function SettingsPage({
 
               <DropdownMenu.Portal>
                 <DropdownMenu.Content
-                  className="z-[100] w-[var(--radix-dropdown-menu-trigger-width)] max-w-[calc(100vw-32px)] max-h-[60vh] overflow-y-auto bg-white rounded-2xl border border-[#efefef] shadow-xl p-1.5 animate-in fade-in-80 zoom-in-95"
+                  className="z-[100] w-[var(--radix-dropdown-menu-trigger-width)] max-w-[calc(100vw-32px)] max-h-[60vh] overflow-y-auto bg-white rounded-2xl border border-[#efefef] shadow-xl p-1.5 origin-[var(--radix-dropdown-menu-content-transform-origin)] animate-in fade-in-80 zoom-in-95 duration-150"
                   sideOffset={6}
                   align={roleAlign}
                   collisionPadding={16}
@@ -408,7 +408,7 @@ export function SettingsPage({
 
                         <DropdownMenu.Portal>
                           <DropdownMenu.SubContent
-                            className="z-[100] w-72 max-w-[calc(100vw-32px)] max-h-[50vh] overflow-y-auto bg-white rounded-2xl border border-[#efefef] shadow-lg p-1.5 animate-in fade-in-80 zoom-in-95"
+                            className="z-[100] w-72 max-w-[calc(100vw-32px)] max-h-[50vh] overflow-y-auto bg-white rounded-2xl border border-[#efefef] shadow-lg p-1.5 origin-[var(--radix-dropdown-menu-content-transform-origin)] animate-in fade-in-80 zoom-in-95 duration-150"
                             sideOffset={4}
                             collisionPadding={16}
                           >
@@ -508,7 +508,7 @@ export function SettingsPage({
               <div
                 onDragOver={handleDragOver}
                 onDrop={handleDrop}
-                className="border-2 border-dashed border-[#efefef] hover:border-[#0068f9] bg-[#faf9f7] rounded-xl p-5 text-center transition-all cursor-pointer flex flex-col items-center justify-center min-h-[120px]"
+                className="border-2 border-dashed border-[#efefef] hover:border-[#0068f9] bg-[#faf9f7] rounded-xl p-5 text-center transition-colors cursor-pointer flex flex-col items-center justify-center min-h-[120px]"
               >
                 <input
                   id="settings-cv-empty-upload"
@@ -659,20 +659,20 @@ export function SettingsPage({
       </div>
 
       {showLogoutConfirm && (
-        <div className="fixed top-0 bottom-0 right-0 left-0 md:left-[var(--sidebar-offset,0px)] bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 transition-all duration-300 animate-in fade-in duration-200">
+        <div className="fixed top-0 bottom-0 right-0 left-0 md:left-[var(--sidebar-offset,0px)] bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-in fade-in duration-150">
           <div className="bg-white border border-[#efefef] rounded-2xl p-6 max-w-sm w-full shadow-xl">
             <h3 className="text-lg font-bold text-[#121722] mb-2">Log Out</h3>
             <p className="text-[13px] text-[#777c86] mb-6 leading-relaxed">Are you sure you want to log out of your account?</p>
             <div className="flex justify-end gap-3">
               <button type="button" onClick={() => setShowLogoutConfirm(false)} className="h-[38px] px-4 rounded-lg font-medium text-[13px] text-[#777c86] hover:text-[#121722] hover:bg-[#faf9f7] border border-transparent hover:border-[#efefef] transition-colors cursor-pointer">Cancel</button>
-              <button type="button" onClick={() => { setShowLogoutConfirm(false); logout(); }} className="h-[38px] px-5 rounded-lg font-semibold text-[13px] bg-[#0068f9] text-white hover:bg-[#024bb1] transition-all shadow-2xs cursor-pointer">Log Out</button>
+              <button type="button" onClick={() => { setShowLogoutConfirm(false); logout(); }} className="h-[38px] px-5 rounded-lg font-semibold text-[13px] bg-[#0068f9] text-white hover:bg-[#024bb1] transition-colors shadow-2xs cursor-pointer">Log Out</button>
             </div>
           </div>
         </div>
       )}
 
       {showDeleteAccountConfirm && (
-        <div className="fixed top-0 bottom-0 right-0 left-0 md:left-[var(--sidebar-offset,0px)] bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 transition-all duration-300 animate-in fade-in duration-200">
+        <div className="fixed top-0 bottom-0 right-0 left-0 md:left-[var(--sidebar-offset,0px)] bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-in fade-in duration-150">
           <div className="bg-white border border-[#efefef] rounded-2xl p-6 max-w-sm w-full shadow-xl">
             <h3 className="text-lg font-bold text-[#121722] mb-2">Delete Account</h3>
             <p className="text-[13px] text-[#777c86] mb-6 leading-relaxed">This action cannot be undone. This will permanently delete your account and remove your data from our servers.</p>
@@ -685,7 +685,7 @@ export function SettingsPage({
       )}
 
       {showDeleteResumeConfirm && (
-        <div className="fixed top-0 bottom-0 right-0 left-0 md:left-[var(--sidebar-offset,0px)] bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 transition-all duration-300 animate-in fade-in duration-200">
+        <div className="fixed top-0 bottom-0 right-0 left-0 md:left-[var(--sidebar-offset,0px)] bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-in fade-in duration-150">
           <div className="bg-white border border-[#efefef] rounded-2xl p-6 max-w-sm w-full shadow-xl">
             <h3 className="text-lg font-bold text-[#121722] mb-2">Delete CV</h3>
             <p className="text-[13px] text-[#777c86] mb-6 leading-relaxed">

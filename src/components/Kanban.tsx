@@ -234,7 +234,7 @@ export function Kanban({
           />
 
           {currentStatusFilter && !internalFocusedId && currentStatusFilter !== 'Ghosted' && (
-            <div className="flex items-center gap-1.5 h-[38px] px-3.5 bg-[#e8f1ff] text-[#0068f9] rounded-lg text-[13px] font-semibold border border-[#0068f9]/20 shadow-2xs animate-in fade-in">
+            <div className="flex items-center gap-1.5 h-[38px] px-3.5 bg-[#e8f1ff] text-[#0068f9] rounded-lg text-[13px] font-semibold border border-[#0068f9]/20 shadow-2xs animate-in fade-in duration-150">
               <span className="whitespace-nowrap">Status: {getStatusLabel(currentStatusFilter, trackingSystem)}</span>
               <button 
                 onClick={() => {
@@ -250,7 +250,7 @@ export function Kanban({
           )}
 
           {overviewFilter && (
-            <div className="flex items-center gap-1.5 h-[38px] px-3.5 bg-[#e8f1ff] text-[#0068f9] rounded-lg text-[13px] font-semibold border border-[#0068f9]/20 shadow-2xs animate-in fade-in">
+            <div className="flex items-center gap-1.5 h-[38px] px-3.5 bg-[#e8f1ff] text-[#0068f9] rounded-lg text-[13px] font-semibold border border-[#0068f9]/20 shadow-2xs animate-in fade-in duration-150">
               <span className="whitespace-nowrap">{overviewFilter.label}</span>
               <button
                 onClick={() => onClearOverviewFilter?.()}
@@ -356,7 +356,7 @@ export function Kanban({
                 </div>
               )}
             </h3>
-            <span className="bg-[#faf9f7] text-[#121722] text-xs px-2 py-0.5 font-semibold rounded-[4px] border border-[#efefef]">
+            <span className="bg-[#faf9f7] text-[#121722] text-xs px-2 py-0.5 font-semibold rounded-[4px] border border-[#efefef] tabular-nums">
               {(grouped[status] || []).length}
             </span>
           </div>
@@ -379,7 +379,7 @@ export function Kanban({
                   e.dataTransfer.setData('text/plain', app.id);
                   e.dataTransfer.effectAllowed = 'move';
                 }}
-                className={`p-4 rounded-lg transition-all cursor-pointer group shadow-2xs cursor-grab active:cursor-grabbing w-full min-w-0 shrink-0 overflow-hidden ${
+                className={`p-4 rounded-lg transition-[border-color,background-color,box-shadow] duration-150 cursor-pointer group shadow-2xs cursor-grab active:cursor-grabbing w-full min-w-0 shrink-0 overflow-hidden ${
                   isFocused
                     ? 'border-2 border-[#0068f9] bg-white'
                     : 'border border-[#efefef] bg-[#faf9f7] hover:bg-white hover:border-[#0068f9]/40'

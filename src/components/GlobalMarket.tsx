@@ -1,10 +1,18 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { createPortal } from 'react-dom';
-import { Loader2, ExternalLink, MapPin, Briefcase, Clock, Building2, Sparkles, X, Share2, Check, Copy, Link2, MoreVertical, Zap } from 'lucide-react';
+import { Loader2, ExternalLink, MapPin, Briefcase, Clock, Sparkles, X, Share2, Check, Copy, Link2, MoreVertical, Zap, FileText } from 'lucide-react';
 import { toast } from 'sonner';
 import locationsData from '../data/locations.json';
-import { UserResume, predictWorkType } from '../types';
+import { UserResume, PreparedApplicationKit, predictWorkType } from '../types';
 import { getUserResume, getStoredLocalResume, saveUserResume, RESUME_UPDATED_EVENT } from '../db/resumes';
+import {
+  buildApplicationKitId,
+  computeCvFingerprint,
+  loadApplicationKits,
+  saveApplicationKit,
+  patchApplicationKit,
+  readLocalApplicationKits,
+} from '../db/applicationKits';
 import { auth } from '../lib/firebase';
 import { getAccountScopeId } from '../lib/accountStorage';
 import { extractTextFromPDF, fileToBase64 } from '../lib/pdf';
@@ -28,6 +36,15 @@ import {
   formatDatePreference,
 } from '../lib/marketPreferences';
 import { MarketPreferencesModal, MarketPreferenceStep } from './MarketPreferencesModal';
+import { ApplyKitDrawer, ApplyKitJobContext } from './ApplyKitDrawer';
+import {
+  DEMO_APPLICATION_KITS,
+  DEMO_CV_FINGERPRINT,
+  DEMO_FOR_YOU_DIGEST,
+  DEMO_MARKET_PREFERENCES,
+  DEMO_PRODUCT_DESIGNER_RESUME,
+} from '../data/demoForYouData';
+import { CompanyLogo } from './ui/CompanyLogo';
 import { SlidingTabs } from './ui/sliding-tabs';
 import { CollapsibleTabsHeader } from './ui/collapsible-tabs-header';
 import {
@@ -281,7 +298,7 @@ export function GlobalMarket({
   const searchHistoryStorageKey = `seekr_academic_market_search_history_${accountScope}`;
 
   const [marketPrefs, setMarketPrefs] = useState<MarketPreferences>(() =>
-    loadMarketPreferences(accountScope, trackingSystem)
+    isDemo ? DEMO_MARKET_PREFERENCES : loadMarketPreferences(accountScope, trackingSystem)
   );
   const [showMarketSettings, setShowMarketSettings] = useState(false);
   const [marketSettingsInitialStep, setMarketSettingsInitialStep] = useState<MarketPreferenceStep>(1);
@@ -289,7 +306,7 @@ export function GlobalMarket({
     initialSharedTarget ? 'market' : requestedTab?.tab || 'market'
   );
   const [tailoredDigest, setTailoredDigest] = useState<TailoredMarketDigest | null>(() =>
-    loadCachedDigest(accountScope, trackingSystem)
+    isDemo ? DEMO_FOR_YOU_DIGEST : loadCachedDigest(accountScope, trackingSystem)
   );
   const [isTailoringDigest, setIsTailoringDigest] = useState(false);
   const [digestError, setDigestError] = useState<string | null>(null);
@@ -421,12 +438,19 @@ export function GlobalMarket({
     }
   }, [selectedRole, trackingSystem]);
 
-  // CV & Matched Up state
-  const [storedResume, setStoredResume] = useState<UserResume | null>(() => getStoredLocalResume(auth.currentUser?.uid));
+  // CV & Matched Up state (isolated Product Designer persona in Demo Mode only)
+  const [storedResume, setStoredResume] = useState<UserResume | null>(() =>
+    isDemo ? DEMO_PRODUCT_DESIGNER_RESUME : getStoredLocalResume(auth.currentUser?.uid)
+  );
   const [isMatchedUpActive, setIsMatchedUpActive] = useState<boolean>(false);
   const [isUploadingCv, setIsUploadingCv] = useState<boolean>(false);
 
   useEffect(() => {
+    if (isDemo) {
+      setStoredResume(DEMO_PRODUCT_DESIGNER_RESUME);
+      return;
+    }
+
     const fetchResume = async () => {
       const uid = auth.currentUser?.uid;
       if (!uid) {
@@ -454,7 +478,7 @@ export function GlobalMarket({
     return () => {
       window.removeEventListener(RESUME_UPDATED_EVENT, handleResumeUpdated);
     };
-  }, [auth.currentUser?.uid]);
+  }, [auth.currentUser?.uid, isDemo]);
 
   // Determine effective CV profile from uploaded CV only (no default UI/UX designer fallback)
   const effectiveProfile = React.useMemo<CVProfile | null>(() => {
@@ -466,6 +490,10 @@ export function GlobalMarket({
 
   // Direct CV upload handler from the Matched Up notice popover
   const handleDirectCvUpload = async (file: File) => {
+    if (isDemo) {
+      toast.info('Demo Mode: Uploading a CV is disabled in this preview.');
+      return;
+    }
     const uid = auth.currentUser?.uid;
     if (!uid) {
       toast.error('Please sign in to upload your CV.');
@@ -870,13 +898,22 @@ export function GlobalMarket({
     tailoringInFlightRef.current = null;
     setIsTailoringDigest(false);
 
+    if (isDemo) {
+      setMarketPrefs(DEMO_MARKET_PREFERENCES);
+      setTailoredDigest(DEMO_FOR_YOU_DIGEST);
+      setDigestError(null);
+      setForcePreviewDigest(false);
+      setLoadedSystemKey(`${accountScope}:${trackingSystem}`);
+      return;
+    }
+
     const loaded = loadMarketPreferences(accountScope, trackingSystem);
     setMarketPrefs(loaded);
     setTailoredDigest(loadCachedDigest(accountScope, trackingSystem));
     setDigestError(null);
     setForcePreviewDigest(false);
     setLoadedSystemKey(`${accountScope}:${trackingSystem}`);
-  }, [accountScope, trackingSystem]);
+  }, [accountScope, trackingSystem, isDemo]);
 
   useEffect(() => {
     if (initialSharedTarget) {
@@ -887,7 +924,7 @@ export function GlobalMarket({
   useEffect(() => {
     if (requestedTab) {
       setActiveMarketTab(requestedTab.tab);
-      if (requestedTab.tab === 'for-you') {
+      if (requestedTab.tab === 'for-you' && !isDemo) {
         const latest = loadMarketPreferences(accountScope, trackingSystem);
         if (latest.updatedAt > 0) {
           setMarketPrefs(latest);
@@ -898,7 +935,7 @@ export function GlobalMarket({
         }
       }
     }
-  }, [requestedTab, accountScope, trackingSystem]);
+  }, [requestedTab, accountScope, trackingSystem, isDemo]);
 
   useEffect(() => {
     const scrolled = (jobsScrollRef.current?.scrollTop ?? 0) > 2;
@@ -1332,6 +1369,7 @@ export function GlobalMarket({
 
   // Auto-run AI tailoring when schedule window is open (or user clicked Preview Now)
   useEffect(() => {
+    if (isDemo) return;
     if (loadedSystemKey !== `${accountScope}:${trackingSystem}`) return;
     if (!marketPrefs.enabled) return;
     if (loading && trackingSystem !== 'academic') return;
@@ -1381,12 +1419,339 @@ export function GlobalMarket({
     return selectCandidateJobsForPrefs(marketPrefs).slice(0, 6);
   }, [marketPrefs, digestError, tailoredJobCards.length, trackingSystem, academicJobs, jobs, effectiveProfile]);
 
+  // --- Application Kits State (Auto-prepared for Top 3 Jobs for You matches) ---
+  const AUTO_PREP_TOP_COUNT = 3;
+  const [kitsByJobId, setKitsByJobId] = useState<Record<string, PreparedApplicationKit>>(() =>
+    isDemo ? DEMO_APPLICATION_KITS : readLocalApplicationKits(accountScope)
+  );
+  const [kitStatusByJobId, setKitStatusByJobId] = useState<
+    Record<string, 'idle' | 'generating' | 'ready' | 'error'>
+  >(() =>
+    isDemo
+      ? Object.fromEntries(Object.keys(DEMO_APPLICATION_KITS).map((id) => [id, 'ready' as const]))
+      : {}
+  );
+  const [kitErrorByJobId, setKitErrorByJobId] = useState<Record<string, string>>({});
+  const [kitsSyncedToCloud, setKitsSyncedToCloud] = useState(false);
+  const [activeDrawerJob, setActiveDrawerJob] = useState<ApplyKitJobContext | null>(null);
+  const activeDrawerJobRef = useRef<ApplyKitJobContext | null>(null);
+  activeDrawerJobRef.current = activeDrawerJob;
+  const kitGenerationInFlightRef = useRef<Set<string>>(new Set());
+  const autoPrepAttemptedKeysRef = useRef<Set<string>>(new Set());
+  const kitsByJobIdRef = useRef(kitsByJobId);
+  kitsByJobIdRef.current = kitsByJobId;
+
+  const currentCvFingerprint = React.useMemo(
+    () =>
+      isDemo
+        ? DEMO_CV_FINGERPRINT
+        : computeCvFingerprint(storedResume?.cvText, storedResume?.updatedAt),
+    [isDemo, storedResume?.cvText, storedResume?.updatedAt]
+  );
+
+  // Hydrate saved application kits from Firestore (for signed-in users) + local cache
+  useEffect(() => {
+    if (isDemo) {
+      setKitsByJobId(DEMO_APPLICATION_KITS);
+      setKitsSyncedToCloud(false);
+      setKitStatusByJobId(
+        Object.fromEntries(Object.keys(DEMO_APPLICATION_KITS).map((id) => [id, 'ready' as const]))
+      );
+      return;
+    }
+
+    let cancelled = false;
+    const uid = auth.currentUser?.uid;
+    setKitsByJobId(readLocalApplicationKits(accountScope));
+    loadApplicationKits(accountScope, uid).then(({ kitsByJobId: loaded, syncedToCloud }) => {
+      if (cancelled) return;
+      setKitsByJobId(loaded);
+      setKitsSyncedToCloud(syncedToCloud);
+      setKitStatusByJobId((prev) => {
+        const next = { ...prev };
+        for (const jobId of Object.keys(loaded)) {
+          if (next[jobId] !== 'generating') {
+            next[jobId] = 'ready';
+          }
+        }
+        return next;
+      });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [accountScope, isDemo, auth.currentUser?.uid]);
+
+  const generateKitForJob = React.useCallback(
+    async (job: MarketJob, fitScore?: number, options?: { silent?: boolean }) => {
+      if (isDemo) {
+        if (!options?.silent) {
+          toast.info('Demo Mode: Regenerating kits is disabled in this preview.');
+        }
+        return;
+      }
+      const jobIdStr = String(job.id);
+      if (kitGenerationInFlightRef.current.has(jobIdStr)) return;
+
+      const cvText = storedResume?.cvText?.trim() || '';
+      const pdfBase64 = storedResume?.pdfBase64?.trim() || '';
+      if (!cvText && !pdfBase64) {
+        if (!options?.silent) {
+          toast.info('Upload your CV first to prepare an Application Kit.');
+        }
+        return;
+      }
+
+      kitGenerationInFlightRef.current.add(jobIdStr);
+      setKitStatusByJobId((prev) => ({ ...prev, [jobIdStr]: 'generating' }));
+      setKitErrorByJobId((prev) => {
+        const next = { ...prev };
+        delete next[jobIdStr];
+        return next;
+      });
+
+      const effectiveUserId = auth.currentUser?.uid || accountScope || 'guest';
+      const kitId = buildApplicationKitId(effectiveUserId, jobIdStr);
+      const existingKit = kitsByJobIdRef.current[jobIdStr];
+
+      try {
+        const response = await fetch('/api/application-kit', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            cvText,
+            pdfBase64: !cvText ? pdfBase64 : undefined,
+            jobTitle: job.title,
+            companyName: job.company_name,
+            jobLocation: job.candidate_required_location || '',
+            jobUrl: job.url,
+            jobDescription: stripHtml(job.description, 8000),
+            trackingSystem,
+          }),
+        });
+
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok || !data?.tailoredResume || !data?.coverLetter) {
+          throw new Error(data?.error || 'Could not generate Application Kit.');
+        }
+
+        const now = Date.now();
+        const nextKit: PreparedApplicationKit = {
+          id: existingKit?.id || kitId,
+          userId: effectiveUserId,
+          jobId: jobIdStr,
+          jobTitle: job.title,
+          companyName: job.company_name,
+          jobLocation: job.candidate_required_location || '',
+          jobUrl: job.url,
+          ...(job.auto_apply && job.auto_apply_url ? { autoApplyUrl: job.auto_apply_url } : {}),
+          ...(job.source ? { source: job.source } : {}),
+          ...(typeof fitScore === 'number' ? { fitScore } : {}),
+          ...(job.employer_reply_rate ? { employerReplyRate: job.employer_reply_rate } : {}),
+          ...(job.employer_reply_speed ? { employerReplySpeed: job.employer_reply_speed } : {}),
+          ...(typeof data.medianFormFields === 'number' ? { medianFormFields: data.medianFormFields } : {}),
+          cvFingerprint: currentCvFingerprint,
+          trackingSystem,
+          tailoredResume: data.tailoredResume,
+          coverLetter: data.coverLetter,
+          qaItems: Array.isArray(data.qaItems) ? data.qaItems : [],
+          modelUsed: data.modelUsed || 'gemini-helium',
+          ...(existingKit?.appliedAt ? { appliedAt: existingKit.appliedAt } : {}),
+          createdAt: existingKit?.createdAt || now,
+          updatedAt: now,
+        };
+
+        const { kit: savedKit, savedToCloud } = await saveApplicationKit(accountScope, nextKit);
+        setKitsByJobId((prev) => ({ ...prev, [jobIdStr]: savedKit }));
+        setKitsSyncedToCloud((prev) => prev || savedToCloud);
+        setKitStatusByJobId((prev) => ({ ...prev, [jobIdStr]: 'ready' }));
+        if (!options?.silent) {
+          toast.success(`Apply Kit ready for ${job.company_name}`);
+        }
+      } catch (err: any) {
+        const message = String(err?.message || 'Failed to prepare Application Kit.');
+        setKitStatusByJobId((prev) => ({ ...prev, [jobIdStr]: 'error' }));
+        setKitErrorByJobId((prev) => ({ ...prev, [jobIdStr]: message }));
+        if (!options?.silent) {
+          toast.error(message);
+        }
+      } finally {
+        kitGenerationInFlightRef.current.delete(jobIdStr);
+      }
+    },
+    [isDemo, storedResume?.cvText, storedResume?.pdfBase64, accountScope, trackingSystem, currentCvFingerprint]
+  );
+
+  // Auto-generate kits for top 3 matched jobs in Jobs for You with bounded concurrency (max 2)
+  useEffect(() => {
+    if (isDemo) return;
+    if (activeMarketTab !== 'for-you') return;
+    if (isTailoringDigest || loading) return;
+    if (!hasUploadedCv || (!storedResume?.cvText?.trim() && !storedResume?.pdfBase64?.trim())) return;
+    if (tailoredJobCards.length === 0) return;
+
+    const topTargets = tailoredJobCards.slice(0, AUTO_PREP_TOP_COUNT);
+    const pending = topTargets.filter(({ job }) => {
+      const jobIdStr = String(job.id);
+      const attemptKey = `${accountScope}:${jobIdStr}:${currentCvFingerprint}`;
+      if (autoPrepAttemptedKeysRef.current.has(attemptKey)) return false;
+      const existing = kitsByJobIdRef.current[jobIdStr];
+      if (existing && existing.cvFingerprint === currentCvFingerprint) return false;
+      if (kitGenerationInFlightRef.current.has(jobIdStr)) return false;
+      return true;
+    });
+
+    if (pending.length === 0) return;
+
+    let cancelled = false;
+    pending.forEach(({ job }) => {
+      autoPrepAttemptedKeysRef.current.add(`${accountScope}:${String(job.id)}:${currentCvFingerprint}`);
+    });
+
+    const runBounded = async () => {
+      let cursor = 0;
+      const workers = Array.from({ length: Math.min(2, pending.length) }, async () => {
+        while (!cancelled && cursor < pending.length) {
+          const item = pending[cursor++];
+          if (!item) break;
+          await generateKitForJob(item.job, item.insight.fitScore, { silent: true });
+        }
+      });
+      await Promise.all(workers);
+    };
+
+    runBounded();
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    activeMarketTab,
+    isTailoringDigest,
+    loading,
+    hasUploadedCv,
+    storedResume?.cvText,
+    storedResume?.pdfBase64,
+    tailoredJobCards,
+    accountScope,
+    currentCvFingerprint,
+    generateKitForJob,
+  ]);
+
+  const topKitsProgress = React.useMemo(() => {
+    const topSlice = tailoredJobCards.slice(0, AUTO_PREP_TOP_COUNT);
+    const total = topSlice.length;
+    if (total === 0) return { total: 0, ready: 0, generating: 0, failed: 0 };
+    let ready = 0;
+    let generating = 0;
+    let failed = 0;
+    for (const { job } of topSlice) {
+      const key = String(job.id);
+      const status = kitStatusByJobId[key];
+      if (status === 'generating') generating++;
+      else if (kitsByJobId[key]) ready++;
+      else if (status === 'error') failed++;
+    }
+    return { total, ready, generating, failed };
+  }, [tailoredJobCards, kitStatusByJobId, kitsByJobId]);
+
+  const openApplyKitForJob = (job: MarketJob, fitScore?: number, autoGenerateIfMissing = false) => {
+    const ctx: ApplyKitJobContext = {
+      id: job.id,
+      title: job.title,
+      company_name: job.company_name,
+      candidate_required_location: job.candidate_required_location,
+      url: job.url,
+      auto_apply: job.auto_apply,
+      auto_apply_url: job.auto_apply_url,
+      employer_reply_rate: job.employer_reply_rate,
+      employer_reply_speed: job.employer_reply_speed,
+      fitScore,
+    };
+    setActiveDrawerJob(ctx);
+    const jobIdStr = String(job.id);
+    if (
+      autoGenerateIfMissing &&
+      hasUploadedCv &&
+      !kitsByJobId[jobIdStr] &&
+      !kitGenerationInFlightRef.current.has(jobIdStr)
+    ) {
+      generateKitForJob(job, fitScore, { silent: false });
+    }
+  };
+
+  const handleUpdateActiveKit = async (
+    updates: Partial<Pick<PreparedApplicationKit, 'tailoredResume' | 'coverLetter' | 'qaItems'>>
+  ) => {
+    if (isDemo) {
+      toast.info('Demo Mode is read-only. Changes cannot be saved.');
+      return;
+    }
+    const currentJob = activeDrawerJobRef.current;
+    if (!currentJob) return;
+    const jobIdStr = String(currentJob.id);
+    const existing = kitsByJobIdRef.current[jobIdStr];
+    if (!existing) return;
+    const { kit: updatedKit, savedToCloud } = await patchApplicationKit(accountScope, existing, updates);
+    setKitsByJobId((prev) => ({ ...prev, [jobIdStr]: updatedKit }));
+    setKitsSyncedToCloud((prev) => prev || savedToCloud);
+  };
+
+  const handleMarkKitApplied = async (kit: PreparedApplicationKit | null, jobCtx: ApplyKitJobContext) => {
+    if (isDemo) {
+      toast.info('Demo Mode: Creating new applications is restricted in this preview.');
+      return;
+    }
+    const jobIdStr = String(jobCtx.id);
+    const matchingCard = tailoredJobCards.find((c) => String(c.job.id) === jobIdStr);
+    const sourceJob = matchingCard?.job;
+    const fallbackLocation = jobCtx.candidate_required_location || 'Remote';
+    const predictedWorkType = sourceJob ? predictWorkType(sourceJob) : undefined;
+
+    onAddToWishlist?.({
+      company: jobCtx.company_name,
+      position: jobCtx.title,
+      location: fallbackLocation,
+      ...(predictedWorkType ? { workType: predictedWorkType } : {}),
+      status: 'Applied',
+      appliedDate: new Date().toISOString().split('T')[0],
+      notes: `${
+        typeof jobCtx.fitScore === 'number' ? `Jobs for You (${jobCtx.fitScore}% fit)` : 'Jobs for You'
+      }${kit ? ' · Apply Kit prepared' : ''}\nJob Link: ${jobCtx.url}`,
+    });
+
+    if (kit) {
+      const { kit: updatedKit, savedToCloud } = await patchApplicationKit(accountScope, kit, {
+        appliedAt: Date.now(),
+      });
+      setKitsByJobId((prev) => ({ ...prev, [jobIdStr]: updatedKit }));
+      setKitsSyncedToCloud((prev) => prev || savedToCloud);
+    }
+    toast.success(`Marked ${jobCtx.company_name} as Applied`);
+  };
+
+  const retryFailedTopKits = () => {
+    const topSlice = tailoredJobCards.slice(0, AUTO_PREP_TOP_COUNT);
+    for (const { job, insight } of topSlice) {
+      const key = String(job.id);
+      if (kitStatusByJobId[key] === 'error' && !kitGenerationInFlightRef.current.has(key)) {
+        generateKitForJob(job, insight.fitScore, { silent: false });
+      }
+    }
+  };
+
+  const drawerCvInputRef = useRef<HTMLInputElement>(null);
+
+
   const openMarketPreferences = (step: MarketPreferenceStep = 1) => {
     setMarketSettingsInitialStep(step);
     setShowMarketSettings(true);
   };
 
   const handleDisableAutomation = () => {
+    if (isDemo) {
+      toast.info('Demo Mode: Changing Job Alert settings is disabled.');
+      return;
+    }
     const disabledPrefs: MarketPreferences = {
       ...marketPrefs,
       enabled: false,
@@ -1400,6 +1765,10 @@ export function GlobalMarket({
   };
 
   const handleToggleAutomationSwitch = () => {
+    if (isDemo) {
+      toast.info('Demo Mode: Changing Job Alert settings is disabled.');
+      return;
+    }
     if (marketPrefs.enabled) {
       handleDisableAutomation();
       return;
@@ -1429,6 +1798,11 @@ export function GlobalMarket({
     nextPrefs: MarketPreferences,
     options: { syncToolbarFilters: boolean; previewImmediately: boolean }
   ) => {
+    if (isDemo) {
+      toast.info('Demo Mode: Saving preferences is disabled in this preview.');
+      setShowMarketSettings(false);
+      return;
+    }
     setMarketPrefs(nextPrefs);
     saveMarketPreferences(accountScope, trackingSystem, nextPrefs);
     setShowMarketSettings(false);
@@ -1647,7 +2021,7 @@ export function GlobalMarket({
                   >
                     {/* Search History Dropdown — rendered strictly when saved history matches exist */}
                     {showSearchHistory && trackingSystem === 'academic' && filteredSearchHistory.length > 0 && (
-                      <div className="absolute right-0 top-full mt-1.5 w-[max(100%,280px)] max-w-[calc(100vw-32px)] bg-white border border-[#efefef] rounded-2xl shadow-xl z-[100] overflow-hidden animate-in fade-in-80 zoom-in-95">
+                      <div className="absolute right-0 top-full mt-1.5 w-[max(100%,280px)] max-w-[calc(100vw-32px)] bg-white border border-[#efefef] rounded-2xl shadow-xl z-[100] overflow-hidden origin-top-right animate-in fade-in-80 zoom-in-95 duration-150">
                         <div className="flex items-center justify-between px-3 py-2 border-b border-[#f0f0f0] bg-slate-50/70">
                           <span className="text-xs font-semibold text-[#777c86]">
                             Search History
@@ -1699,7 +2073,7 @@ export function GlobalMarket({
                                   e.stopPropagation();
                                   removeAcademicSearchItem(term);
                                 }}
-                                className="p-1 rounded-[6px] text-[#a5a5a5] hover:text-rose-600 hover:bg-rose-50 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-all cursor-pointer shrink-0"
+                                className="p-1 rounded-[6px] text-[#a5a5a5] hover:text-rose-600 hover:bg-rose-50 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-[opacity,color,background-color] duration-150 cursor-pointer shrink-0"
                               >
                                 <X size={12} />
                               </button>
@@ -1802,12 +2176,12 @@ export function GlobalMarket({
           }}
           className="flex-1 min-h-0 overflow-y-auto bg-transparent relative z-0 isolate custom-scrollbar"
         >
-        {loading ? (
+        {loading && !(isDemo && activeMarketTab === 'for-you') ? (
           <div className="h-full min-h-[260px] flex flex-col items-center justify-center text-[#777c86]">
             <Loader2 className="animate-spin mb-3 text-[#0068f9]" size={32} />
             <p className="text-sm font-medium">Fetching live market data...</p>
           </div>
-        ) : error ? (
+        ) : error && !(isDemo && activeMarketTab === 'for-you') ? (
           <div className="h-full min-h-[260px] flex flex-col items-center justify-center text-red-500">
             <p className="text-sm font-medium bg-red-50 border border-red-100 p-4 rounded-lg">{error}</p>
           </div>
@@ -1829,10 +2203,33 @@ export function GlobalMarket({
             ) : (
               <>
                 <div className="px-3.5 py-2 rounded-lg bg-[#f5f9ff] border border-[#0068f9]/15 flex flex-col gap-1.5 text-xs">
-                  <div className="flex items-center justify-between gap-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="font-semibold text-[#121722] truncate min-w-0">
-                      Job Alert scheduled for {scheduleEval.scheduleSummary}
+                      {isDemo
+                        ? 'Demo preview · Product Designer persona'
+                        : `Job Alert scheduled for ${scheduleEval.scheduleSummary}`}
                     </span>
+                    {!isTailoringDigest && topKitsProgress.total > 0 && hasUploadedCv && (
+                      <div className="flex items-center gap-2 text-[11px] tabular-nums whitespace-nowrap shrink-0">
+                        {topKitsProgress.generating > 0 ? (
+                          <span className="inline-flex items-center gap-1.5 text-[#0068f9] font-medium">
+                            <Loader2 size={11} className="animate-spin" />
+                            <span>
+                              Preparing {topKitsProgress.ready + 1} of {topKitsProgress.total} top kits…
+                            </span>
+                          </span>
+                        ) : null}
+                        {topKitsProgress.failed > 0 && topKitsProgress.generating === 0 && (
+                          <button
+                            type="button"
+                            onClick={retryFailedTopKits}
+                            className="font-semibold text-rose-700 hover:underline cursor-pointer"
+                          >
+                            Retry {topKitsProgress.failed} failed
+                          </button>
+                        )}
+                      </div>
+                    )}
                   </div>
                   {digestError && (
                     <div className="pt-1.5 border-t border-[#0068f9]/15 flex flex-wrap items-center justify-between gap-2 text-rose-700">
@@ -1870,7 +2267,7 @@ export function GlobalMarket({
                     return (
                       <div
                         key={tailoredMenuId}
-                        className={`bg-[#faf9f7] rounded-xl p-5 hover:border-[#0068f9]/30 hover:shadow-md transition-all flex flex-col h-full group relative w-full border ${
+                        className={`bg-[#faf9f7] rounded-xl p-5 hover:border-[#0068f9]/30 hover:shadow-md transition-[border-color,box-shadow] duration-150 flex flex-col h-full group relative w-full border ${
                           isCardMenuOpen ? 'z-40' : 'hover:z-30 focus-within:z-30'
                         } ${
                           isSharedHighlight ? 'border-[#0068f9]/50 ring-1 ring-[#0068f9]/25 bg-[#f5f9ff]/40' : 'border-[#efefef]'
@@ -1891,15 +2288,13 @@ export function GlobalMarket({
 
                         <div className="flex items-start justify-between w-full mb-3 gap-3">
                           <div className="flex items-center gap-3 min-w-0 flex-1">
-                            {job.company_logo ? (
-                              <div className="w-11 h-11 rounded-lg overflow-hidden border border-[#efefef] shrink-0 bg-white flex items-center justify-center shadow-xs">
-                                <img src={job.company_logo} alt={`${job.company_name} logo`} className="w-full h-full object-contain" />
-                              </div>
-                            ) : (
-                              <div className="w-11 h-11 rounded-lg border border-[#efefef] bg-[#faf9f7] shrink-0 flex items-center justify-center text-[#a5a5a5] shadow-xs">
-                                <Building2 size={20} />
-                              </div>
-                            )}
+                            <CompanyLogo
+                              src={job.company_logo}
+                              alt={`${job.company_name} logo`}
+                              wrapperClassName="w-11 h-11 rounded-lg overflow-hidden border border-[#efefef] shrink-0 bg-white flex items-center justify-center shadow-xs"
+                              fallbackClassName="w-11 h-11 rounded-lg border border-[#efefef] bg-[#faf9f7] shrink-0 flex items-center justify-center text-[#a5a5a5] shadow-xs"
+                              iconSize={20}
+                            />
                             <JobCardNameWithTooltip
                               title={job.title}
                               companyName={job.company_name}
@@ -2193,6 +2588,66 @@ export function GlobalMarket({
                               )}
                             </div>
                           )}
+
+                          {/* Application Kit Readiness & Drawer Trigger */}
+                          {(() => {
+                            const jobKey = String(job.id);
+                            const kit = kitsByJobId[jobKey];
+                            const kitState = kitStatusByJobId[jobKey] || (kit ? 'ready' : 'idle');
+                            const isKitReady = Boolean(kit);
+                            const isKitGenerating = kitState === 'generating';
+                            const isKitApplied = Boolean(kit?.appliedAt);
+
+                            return (
+                              <div className="pt-2.5 border-t border-[#efefef] flex items-center justify-between gap-2 relative z-20">
+                                <div className="min-w-0 text-[11px] tabular-nums truncate">
+                                  {isKitGenerating ? (
+                                    <span className="inline-flex items-center gap-1 text-[#0068f9] font-medium">
+                                      <Loader2 size={11} className="animate-spin shrink-0" />
+                                      <span>Preparing...</span>
+                                    </span>
+                                  ) : isKitApplied ? (
+                                    <span className="text-[#0068f9] font-semibold">
+                                      Applied
+                                    </span>
+                                  ) : isKitReady ? (
+                                    <span className="text-[#121722] font-semibold">
+                                      Ready for Review
+                                    </span>
+                                  ) : kitState === 'error' ? (
+                                    <span className="text-rose-700 font-medium">Failed</span>
+                                  ) : !hasUploadedCv ? null : (
+                                    <span className="text-[#777c86]">Ready to tailor</span>
+                                  )}
+                                </div>
+
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.preventDefault();
+                                    e.stopPropagation();
+                                    openApplyKitForJob(job, hasUploadedCv ? insight.fitScore : undefined, !isKitReady && hasUploadedCv);
+                                  }}
+                                  className={`h-7 px-2.5 rounded-md text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer transition-[background-color,border-color,color,transform] duration-150 active:scale-[0.97] ${
+                                    isKitApplied
+                                      ? 'bg-[#0068f9] hover:bg-[#024bb1] text-white'
+                                      : 'bg-white border border-[#e2e5ea] hover:border-[#0068f9]/40 hover:text-[#0068f9] text-[#121722]'
+                                  }`}
+                                >
+                                  <FileText size={11} className="shrink-0" />
+                                  <span>
+                                    {isKitReady
+                                      ? 'View CV & Letter'
+                                      : isKitGenerating
+                                      ? 'View Progress'
+                                      : kitState === 'error'
+                                      ? 'Retry'
+                                      : 'Tailor CV & Letter'}
+                                  </span>
+                                </button>
+                              </div>
+                            );
+                          })()}
                         </div>
                       </div>
                     );
@@ -2208,7 +2663,7 @@ export function GlobalMarket({
                     return (
                       <div
                         key={fallbackMenuId}
-                        className={`bg-[#faf9f7] rounded-xl p-5 hover:border-[#0068f9]/30 hover:shadow-md transition-all flex flex-col h-full group relative w-full border ${
+                        className={`bg-[#faf9f7] rounded-xl p-5 hover:border-[#0068f9]/30 hover:shadow-md transition-[border-color,box-shadow] duration-150 flex flex-col h-full group relative w-full border ${
                           isCardMenuOpen ? 'z-40' : 'hover:z-30 focus-within:z-30'
                         } ${
                           isSharedHighlight ? 'border-[#0068f9]/50 ring-1 ring-[#0068f9]/25 bg-[#f5f9ff]/40' : 'border-[#efefef]'
@@ -2229,15 +2684,13 @@ export function GlobalMarket({
 
                         <div className="flex items-start justify-between w-full mb-3 gap-3">
                           <div className="flex items-center gap-3 min-w-0 flex-1">
-                            {job.company_logo ? (
-                              <div className="w-11 h-11 rounded-lg overflow-hidden border border-[#efefef] shrink-0 bg-white flex items-center justify-center shadow-xs">
-                                <img src={job.company_logo} alt={`${job.company_name} logo`} className="w-full h-full object-contain" />
-                              </div>
-                            ) : (
-                              <div className="w-11 h-11 rounded-lg border border-[#efefef] bg-[#faf9f7] shrink-0 flex items-center justify-center text-[#a5a5a5] shadow-xs">
-                                <Building2 size={20} />
-                              </div>
-                            )}
+                            <CompanyLogo
+                              src={job.company_logo}
+                              alt={`${job.company_name} logo`}
+                              wrapperClassName="w-11 h-11 rounded-lg overflow-hidden border border-[#efefef] shrink-0 bg-white flex items-center justify-center shadow-xs"
+                              fallbackClassName="w-11 h-11 rounded-lg border border-[#efefef] bg-[#faf9f7] shrink-0 flex items-center justify-center text-[#a5a5a5] shadow-xs"
+                              iconSize={20}
+                            />
                             <JobCardNameWithTooltip
                               title={job.title}
                               companyName={job.company_name}
@@ -2518,7 +2971,7 @@ export function GlobalMarket({
               return (
               <div
                 key={job.id}
-                className={`bg-[#faf9f7] rounded-xl p-5 hover:border-[#0068f9]/30 hover:shadow-md transition-all flex flex-col h-full group relative w-full border ${
+                className={`bg-[#faf9f7] rounded-xl p-5 hover:border-[#0068f9]/30 hover:shadow-md transition-[border-color,box-shadow] duration-150 flex flex-col h-full group relative w-full border ${
                   isCardMenuOpen ? 'z-40' : 'hover:z-30 focus-within:z-30'
                 } ${
                   isSharedHighlight ? 'border-[#0068f9]/50 ring-1 ring-[#0068f9]/25 bg-[#f5f9ff]/40' : 'border-[#efefef]'
@@ -2538,15 +2991,13 @@ export function GlobalMarket({
                 />
                 <div className="flex items-start justify-between w-full mb-3 gap-3">
                   <div className="flex items-center gap-3 min-w-0 flex-1">
-                    {job.company_logo ? (
-                      <div className="w-11 h-11 rounded-lg overflow-hidden border border-[#efefef] shrink-0 bg-white flex items-center justify-center shadow-xs">
-                        <img src={job.company_logo} alt={`${job.company_name} logo`} className="w-full h-full object-contain" />
-                      </div>
-                    ) : (
-                      <div className="w-11 h-11 rounded-lg border border-[#efefef] bg-[#faf9f7] shrink-0 flex items-center justify-center text-[#a5a5a5] shadow-xs">
-                        <Building2 size={20} />
-                      </div>
-                    )}
+                    <CompanyLogo
+                      src={job.company_logo}
+                      alt={`${job.company_name} logo`}
+                      wrapperClassName="w-11 h-11 rounded-lg overflow-hidden border border-[#efefef] shrink-0 bg-white flex items-center justify-center shadow-xs"
+                      fallbackClassName="w-11 h-11 rounded-lg border border-[#efefef] bg-[#faf9f7] shrink-0 flex items-center justify-center text-[#a5a5a5] shadow-xs"
+                      iconSize={20}
+                    />
                     <JobCardNameWithTooltip
                       title={job.title}
                       companyName={job.company_name}
@@ -3023,6 +3474,58 @@ export function GlobalMarket({
           onSave={handleSaveMarketPreferences}
         />
       )}
+      <input
+        ref={drawerCvInputRef}
+        type="file"
+        accept=".pdf,.doc,.docx,.txt"
+        className="hidden"
+        onChange={async (e) => {
+          const file = e.target.files?.[0];
+          e.target.value = '';
+          if (file) {
+            await handleDirectCvUpload(file);
+          }
+        }}
+      />
+      <ApplyKitDrawer
+        isOpen={Boolean(activeDrawerJob)}
+        job={activeDrawerJob}
+        kit={activeDrawerJob ? kitsByJobId[String(activeDrawerJob.id)] || null : null}
+        status={
+          activeDrawerJob
+            ? kitStatusByJobId[String(activeDrawerJob.id)] ||
+              (kitsByJobId[String(activeDrawerJob.id)] ? 'ready' : 'idle')
+            : 'idle'
+        }
+        errorMessage={activeDrawerJob ? kitErrorByJobId[String(activeDrawerJob.id)] : undefined}
+        hasUploadedCv={hasUploadedCv}
+        isCvOutdated={Boolean(
+          activeDrawerJob &&
+            kitsByJobId[String(activeDrawerJob.id)] &&
+            kitsByJobId[String(activeDrawerJob.id)].cvFingerprint !== currentCvFingerprint
+        )}
+        savedToCloud={kitsSyncedToCloud}
+        isDemo={isDemo}
+        onClose={() => setActiveDrawerJob(null)}
+        onGenerate={() => {
+          if (!activeDrawerJob) return;
+          const matchedCard = tailoredJobCards.find(
+            (c) => String(c.job.id) === String(activeDrawerJob.id)
+          );
+          if (matchedCard) {
+            generateKitForJob(matchedCard.job, activeDrawerJob.fitScore, { silent: false });
+          }
+        }}
+        onUpdateKit={handleUpdateActiveKit}
+        onMarkApplied={handleMarkKitApplied}
+        onTriggerCvUpload={() => {
+          if (isDemo) {
+            toast.info('Demo Mode: Uploading a CV is disabled in this preview.');
+            return;
+          }
+          drawerCvInputRef.current?.click();
+        }}
+      />
       </div>
     </div>
   );

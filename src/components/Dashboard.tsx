@@ -35,7 +35,7 @@ import { isRoleInTrackingSystem } from '../data/roles';
 import { getStoredLocalResume, getUserResume, RESUME_UPDATED_EVENT } from '../db/resumes';
 import { OnboardingModal } from './OnboardingModal';
 import { getAccountScopeId, purgeAllGuestAndLegacyData } from '../lib/accountStorage';
-import { AnimatePresence, motion } from 'framer-motion';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { CollapsedBottomDock, DockActiveTabsState, DockSubTabTarget } from './CollapsedBottomDock';
 import { WorkspaceTabsVisibilityContext } from './ui/collapsible-tabs-header';
 import { PendingEvaluatorTransfer } from '../lib/evaluatorRoleMatcher';
@@ -149,6 +149,7 @@ const isCompactViewport = () => {
 };
 
 export function Dashboard({ isDemo = false }: DashboardProps) {
+  const prefersReducedMotion = useReducedMotion();
   const accountScope = getAccountScopeId(auth.currentUser, isDemo);
   const [applications, setApplications] = useState<JobApplication[]>([]);
   const [loading, setLoading] = useState(true);
@@ -1166,7 +1167,7 @@ export function Dashboard({ isDemo = false }: DashboardProps) {
   return (
     <div className="fixed inset-0 flex w-full h-[100dvh] bg-[#faf9f7] overflow-hidden text-[#121722] font-sans">
       {/* Sidebar */}
-      <div className={`sticky top-0 left-0 z-30 h-full transition-all duration-300 ease-in-out shrink-0 overflow-hidden bg-white border-r border-[#efefef] ${isSidebarOpen ? 'w-[260px] opacity-100' : 'w-0 opacity-0 border-none'}`}>
+      <div className={`sticky top-0 left-0 z-30 h-full transition-[width,opacity] duration-250 ease-[var(--ease-drawer)] shrink-0 overflow-hidden bg-white border-r border-[#efefef] ${isSidebarOpen ? 'w-[260px] opacity-100' : 'w-0 opacity-0 border-none'}`}>
         <SidebarNav
             trackingSystem={trackingSystem}
             setTrackingSystem={handleSetTrackingSystem}
@@ -1182,7 +1183,7 @@ export function Dashboard({ isDemo = false }: DashboardProps) {
       </div>
 
       {/* Main Content Area */}
-      <div className="flex-1 flex flex-col min-w-0 min-h-0 h-full overflow-hidden transition-all duration-300 relative bg-[#faf9f7]">
+      <div className="flex-1 flex flex-col min-w-0 min-h-0 h-full overflow-hidden relative bg-[#faf9f7]">
          {/* Top Navbar */}
          <header className="h-14 border-b border-[#efefef] flex items-center px-3 sm:px-4 md:px-5 justify-between bg-white shrink-0 z-30 sticky top-0">
            <div className="flex items-center gap-2.5 min-w-0">
@@ -1314,7 +1315,7 @@ export function Dashboard({ isDemo = false }: DashboardProps) {
 
             {/* Embedded Application Studios */}
             {view === 'studio-cover-letter' && (
-              <div className="w-full h-full flex-1 flex flex-col min-h-0 animate-in fade-in duration-200">
+              <div className="w-full h-full flex-1 flex flex-col min-h-0 animate-in fade-in duration-150">
                 <CoverLetterStudio
                   embedded={true}
                   initialText={MIMIC_COVER_LETTER}
@@ -1330,7 +1331,7 @@ export function Dashboard({ isDemo = false }: DashboardProps) {
             )}
 
             {(view === 'studio-interview-prep' || view === 'studio-personal-story') && (
-              <div className="w-full h-full flex-1 flex flex-col min-h-0 animate-in fade-in duration-200">
+              <div className="w-full h-full flex-1 flex flex-col min-h-0 animate-in fade-in duration-150">
                 <InterviewPrepStudio
                   embedded={true}
                   initialText={MIMIC_INTERVIEW_PREP}
@@ -1345,7 +1346,7 @@ export function Dashboard({ isDemo = false }: DashboardProps) {
             )}
 
             {view === 'studio-resume' && (
-              <div className="w-full h-full flex-1 flex flex-col min-h-0 animate-in fade-in duration-200">
+              <div className="w-full h-full flex-1 flex flex-col min-h-0 animate-in fade-in duration-150">
                 <ResumeTemplateStudio
                   embedded={true}
                   initialData={MIMIC_RESUME_DATA}
@@ -1379,7 +1380,7 @@ export function Dashboard({ isDemo = false }: DashboardProps) {
       
       
       {showImportModal && (
-        <div className="fixed top-0 bottom-0 right-0 left-0 md:left-[var(--sidebar-offset,0px)] bg-[#121722]/40 backdrop-blur-xs z-[100] flex items-center justify-center p-4 transition-all duration-300">
+        <div className="fixed top-0 bottom-0 right-0 left-0 md:left-[var(--sidebar-offset,0px)] bg-[#121722]/40 backdrop-blur-xs z-[100] flex items-center justify-center p-4 transition-opacity duration-150">
           <div className="bg-white rounded-2xl border border-[#efefef] shadow-lg w-full max-w-md overflow-hidden flex flex-col p-6">
             <div className="flex justify-between items-center mb-6">
               <h2 className="text-xl font-bold text-[#121722]">Import Data</h2>
@@ -1418,7 +1419,7 @@ export function Dashboard({ isDemo = false }: DashboardProps) {
       )}
       
       {deleteConfirmId && (
-        <div className="fixed top-0 bottom-0 right-0 left-0 md:left-[var(--sidebar-offset,0px)] bg-[#121722]/40 backdrop-blur-xs z-[100] flex items-center justify-center p-4 transition-all duration-300">
+        <div className="fixed top-0 bottom-0 right-0 left-0 md:left-[var(--sidebar-offset,0px)] bg-[#121722]/40 backdrop-blur-xs z-[100] flex items-center justify-center p-4 transition-opacity duration-150">
           <div className="bg-white rounded-2xl border border-[#efefef] shadow-lg w-full max-w-md overflow-hidden">
             <div className="p-6">
               <h2 className="text-xl font-bold text-[#121722] mb-2">Delete Application?</h2>
@@ -1429,7 +1430,7 @@ export function Dashboard({ isDemo = false }: DashboardProps) {
                 <button
                   type="button"
                   onClick={() => setDeleteConfirmId(null)}
-                  className="inline-flex items-center justify-center rounded-lg text-[13px] font-medium transition-all border border-[#efefef] bg-white text-[#121722] hover:bg-[#faf9f7] h-[38px] px-5 cursor-pointer"
+                  className="inline-flex items-center justify-center rounded-lg text-[13px] font-medium transition-colors border border-[#efefef] bg-white text-[#121722] hover:bg-[#faf9f7] h-[38px] px-5 cursor-pointer"
                 >
                   Cancel
                 </button>
@@ -1448,7 +1449,7 @@ export function Dashboard({ isDemo = false }: DashboardProps) {
       )}
 
       {showClearConfirm && (
-        <div className="fixed top-0 bottom-0 right-0 left-0 md:left-[var(--sidebar-offset,0px)] bg-[#121722]/40 backdrop-blur-xs z-[100] flex items-center justify-center p-4 transition-all duration-300">
+        <div className="fixed top-0 bottom-0 right-0 left-0 md:left-[var(--sidebar-offset,0px)] bg-[#121722]/40 backdrop-blur-xs z-[100] flex items-center justify-center p-4 transition-opacity duration-150">
           <div className="bg-white rounded-2xl border border-[#efefef] shadow-lg w-full max-w-md overflow-hidden">
             <div className="p-6">
               <h2 className="text-xl font-bold text-[#121722] mb-2">Clear All Data?</h2>
@@ -1459,7 +1460,7 @@ export function Dashboard({ isDemo = false }: DashboardProps) {
                 <button
                   type="button"
                   onClick={() => setShowClearConfirm(false)}
-                  className="inline-flex items-center justify-center rounded-lg text-[13px] font-medium transition-all border border-[#efefef] bg-white text-[#121722] hover:bg-[#faf9f7] h-[38px] px-5 cursor-pointer"
+                  className="inline-flex items-center justify-center rounded-lg text-[13px] font-medium transition-colors border border-[#efefef] bg-white text-[#121722] hover:bg-[#faf9f7] h-[38px] px-5 cursor-pointer"
                 >
                   Cancel
                 </button>
@@ -1494,10 +1495,10 @@ export function Dashboard({ isDemo = false }: DashboardProps) {
       <AnimatePresence>
         {!isSidebarOpen && (
           <motion.div
-            initial={{ opacity: 0, y: 18, scale: 0.96 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 18, scale: 0.96 }}
-            transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+            initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 14, scale: 0.97 }}
+            animate={prefersReducedMotion ? { opacity: 1 } : { opacity: 1, y: 0, scale: 1 }}
+            exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 10, scale: 0.97 }}
+            transition={{ duration: 0.18, ease: [0.23, 1, 0.32, 1] }}
             className="fixed bottom-2 sm:bottom-2.5 left-1/2 -translate-x-1/2 z-40 pointer-events-none flex justify-center max-w-[calc(100vw-16px)]"
           >
             <div className="pointer-events-auto">

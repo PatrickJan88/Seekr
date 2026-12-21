@@ -1,25 +1,145 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOptionalString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isValidApplicationKit(data) {
+      return data.keys().hasAll([
+          'id',
+          'userId',
+          'jobId',
+          'jobTitle',
+          'companyName',
+          'jobLocation',
+          'jobUrl',
+          'cvFingerprint',
+          'trackingSystem',
+          'tailoredResume',
+          'coverLetter',
+          'qaItems',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'userId',
+          'jobId',
+          'jobTitle',
+          'companyName',
+          'jobLocation',
+          'jobUrl',
+          'autoApplyUrl',
+          'source',
+          'fitScore',
+          'employerReplyRate',
+          'employerReplySpeed',
+          'medianFormFields',
+          'cvFingerprint',
+          'trackingSystem',
+          'tailoredResume',
+          'coverLetter',
+          'qaItems',
+          'modelUsed',
+          'appliedAt',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.userId is string && data.userId.size() <= 128 && data.userId == request.auth.uid
+        && data.jobId is string && data.jobId.size() > 0 && data.jobId.size() <= 200
+        && data.jobTitle is string && data.jobTitle.size() > 0 && data.jobTitle.size() <= 250
+        && data.companyName is string && data.companyName.size() > 0 && data.companyName.size() <= 200
+        && data.jobLocation is string && data.jobLocation.size() <= 200
+        && data.jobUrl is string && data.jobUrl.size() <= 1000
+        && isOptionalString(data, 'autoApplyUrl', 1000)
+        && isOptionalString(data, 'source', 50)
+        && (!('fitScore' in data) || (data.fitScore is number && data.fitScore >= 0 && data.fitScore <= 100))
+        && isOptionalString(data, 'employerReplyRate', 64)
+        && isOptionalString(data, 'employerReplySpeed', 64)
+        && (!('medianFormFields' in data) || (data.medianFormFields is number && data.medianFormFields >= 0 && data.medianFormFields <= 500))
+        && data.cvFingerprint is string && data.cvFingerprint.size() <= 128
+        && data.trackingSystem is string && data.trackingSystem in ['industry', 'academic']
+        && data.tailoredResume is map
+        && data.coverLetter is string && data.coverLetter.size() <= 20000
+        && data.qaItems is list && data.qaItems.size() <= 15
+        && (data.qaItems.size() == 0 || data.qaItems[0] is map)
+        && isOptionalString(data, 'modelUsed', 80)
+        && (!('appliedAt' in data) || (data.appliedAt is number && data.appliedAt >= 0))
+        && data.createdAt is number && data.createdAt >= 0
+        && data.updatedAt is number && data.updatedAt >= 0;
+    }
+
     match /applications/{applicationId} {
-      allow read, update: if request.auth != null && request.auth.uid == resource.data.userId;
-      allow delete: if request.auth != null && (resource == null || !('userId' in resource.data) || request.auth.uid == resource.data.userId);
-      allow create: if request.auth != null && request.auth.uid == request.resource.data.userId;
+      allow read, update: if isSignedIn() && request.auth.uid == resource.data.userId;
+      allow delete: if isSignedIn() && (resource == null || !('userId' in resource.data) || request.auth.uid == resource.data.userId);
+      allow create: if isSignedIn() && request.auth.uid == request.resource.data.userId;
     }
     match /notifications/{notificationId} {
-      allow read, update: if request.auth != null && request.auth.uid == resource.data.userId;
-      allow delete: if request.auth != null && (resource == null || !('userId' in resource.data) || request.auth.uid == resource.data.userId);
-      allow create: if request.auth != null && request.auth.uid == request.resource.data.userId;
+      allow read, update: if isSignedIn() && request.auth.uid == resource.data.userId;
+      allow delete: if isSignedIn() && (resource == null || !('userId' in resource.data) || request.auth.uid == resource.data.userId);
+      allow create: if isSignedIn() && request.auth.uid == request.resource.data.userId;
     }
     match /evaluations/{evaluationId} {
-      allow read, update: if request.auth != null && request.auth.uid == resource.data.userId;
-      allow delete: if request.auth != null && (resource == null || !('userId' in resource.data) || request.auth.uid == resource.data.userId);
-      allow create: if request.auth != null && request.auth.uid == request.resource.data.userId;
+      allow read, update: if isSignedIn() && request.auth.uid == resource.data.userId;
+      allow delete: if isSignedIn() && (resource == null || !('userId' in resource.data) || request.auth.uid == resource.data.userId);
+      allow create: if isSignedIn() && request.auth.uid == request.resource.data.userId;
     }
     match /resumes/{resumeId} {
-      allow read, update: if request.auth != null && request.auth.uid == resource.data.userId;
-      allow delete: if request.auth != null && (resource == null || !('userId' in resource.data) || request.auth.uid == resource.data.userId);
-      allow create: if request.auth != null && request.auth.uid == request.resource.data.userId;
+      allow read, update: if isSignedIn() && request.auth.uid == resource.data.userId;
+      allow delete: if isSignedIn() && (resource == null || !('userId' in resource.data) || request.auth.uid == resource.data.userId);
+      allow create: if isSignedIn() && request.auth.uid == request.resource.data.userId;
+    }
+
+    match /application_kits/{kitId} {
+      allow get: if isSignedIn() && isValidId(kitId) && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && existing().userId == request.auth.uid;
+      allow create: if isSignedIn()
+        && isValidId(kitId)
+        && isValidApplicationKit(incoming())
+        && incoming().id == kitId;
+      allow update: if isSignedIn()
+        && isValidId(kitId)
+        && existing().userId == request.auth.uid
+        && isValidApplicationKit(incoming())
+        && incoming().id == existing().id
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'tailoredResume',
+          'coverLetter',
+          'qaItems',
+          'cvFingerprint',
+          'modelUsed',
+          'appliedAt',
+          'updatedAt',
+          'fitScore',
+          'employerReplyRate',
+          'employerReplySpeed',
+          'medianFormFields'
+        ]);
+      allow delete: if isSignedIn() && isValidId(kitId) && existing().userId == request.auth.uid;
     }
   }
 }

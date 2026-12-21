@@ -466,3 +466,11 @@ export async function fetchHaystackJobs(): Promise<HaystackNormalizedJob[]> {
 
   return normalized;
 }
+
+export function getHaystackEmployerFacts(companyName?: string | null): HaystackEmployerFacts | null {
+  if (!companyName || typeof companyName !== 'string') return null;
+  const key = normalizeCompanyKey(companyName);
+  if (!key) return null;
+  const entry = employerFactsByCompany.get(key);
+  return entry?.facts || null;
+}

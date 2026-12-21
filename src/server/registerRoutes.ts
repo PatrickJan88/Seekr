@@ -3,6 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import express from "express";
 import type { GoogleGenAI as GoogleGenAIClient } from "@google/genai";
+import { formatCoverLetterSpacing } from "../lib/coverLetterFormat";
 
 let genAIModulePromise: Promise<typeof import("@google/genai")> | null = null;
 const getGenAIModule = () => (genAIModulePromise ??= import("@google/genai"));
@@ -1426,11 +1427,12 @@ Key Strengths to Highlight:
 ${strengths ? strengths.join(', ') : 'Not provided'}
 
 Instructions:
-1. Start directly with 'Dear Hiring Manager,' (or 'Dear Hiring Team at ${companyName || 'Company'},'). Do NOT include top header placeholders like [Your Name], [Address], [Date], or [Hiring Team] at the beginning.
+1. Start directly with 'Dear Hiring Manager,' (or 'Dear ${companyName || 'Company'} Hiring Team,') followed by a blank line. Do NOT include top header placeholders like [Your Name], [Address], [Date], or [Hiring Team] at the beginning.
 2. Ensure each paragraph is separated by a blank line (one space switch).
 3. Write in a confident, engaging tone. Avoid overly robotic or generic AI phrases (e.g., "I am writing to express my interest", "I am a highly motivated"). Open with a strong hook.
 4. Keep it to 3-4 concise paragraphs.
-5. Return ONLY the plain text of the cover letter. Do not include markdown formatting like \`\`\`text, just the raw string.
+5. End with a blank line before the sign-off, then "Sincerely," followed by a new line with the candidate's name (e.g., "\\n\\nSincerely,\\nFull Name").
+6. Return ONLY the plain text of the cover letter. Do not include markdown formatting like \`\`\`text, just the raw string.
 `;
 
       let coverLetterText: string | null = null;
@@ -1486,7 +1488,7 @@ Sincerely,
 Candidate`;
       }
 
-      res.json({ coverLetter: coverLetterText });
+      res.json({ coverLetter: formatCoverLetterSpacing(coverLetterText) });
     } catch (error: any) {
       console.log("Cover Letter error:");
       res.status(500).json({ error: error.message || "Failed to generate cover letter" });
@@ -3933,7 +3935,7 @@ Return ONLY a valid JSON object strictly matching this schema:
         salary: String(j.salary || "").slice(0, 80),
         job_type: String(j.job_type || "").slice(0, 40),
         tags: Array.isArray(j.tags) ? j.tags.slice(0, 6) : [],
-        descriptionSnippet: String(j.descriptionSnippet || "").slice(0, 1000)
+        descriptionSnippet: String(j.descriptionSnippet || "").slice(0, 800)
       }));
 
       const requestHash = crypto
@@ -3949,7 +3951,7 @@ Return ONLY a valid JSON object strictly matching this schema:
       let activePromise = marketTailorInFlight.get(requestHash);
       if (!activePromise) {
         activePromise = (async () => {
-          const { GoogleGenAI, ThinkingLevel, Type } = await getGenAIModule();
+          const { GoogleGenAI } = await getGenAIModule();
           const ai = new GoogleGenAI({
             apiKey: process.env.GEMINI_API_KEY,
             httpOptions: {
@@ -3984,7 +3986,7 @@ Candidate Preferences:
 ${cvText ? `Candidate CV Summary:\n${String(cvText).slice(0, 3500)}\n` : "Candidate CV: Not provided (tailor strictly against stated preferences)."}
 
 Candidate Job Postings:
-${JSON.stringify(compactJobs, null, 2)}
+${JSON.stringify(compactJobs)}
 
 Instructions:
 - Return only jobIds that appear verbatim in the Candidate Job Postings list above.
@@ -3995,79 +3997,88 @@ Instructions:
 - Keep digestSummary to 1-2 crisp sentences summarizing what this tailored batch offers the user.
 `.trim();
 
-          const attempts: Array<{ model: string; delayMs: number; useLowThinking: boolean }> = [
-            { model: "gemini-4-hydrogen", delayMs: 0, useLowThinking: true },
-            { model: "gemini-3.1-flash-lite", delayMs: 0, useLowThinking: false },
-            { model: "gemini-3.1-flash-lite", delayMs: 900, useLowThinking: false },
-            { model: "gemini-4-hydrogen", delayMs: 1800, useLowThinking: true },
-            { model: "gemini-3.1-flash-lite", delayMs: 2800, useLowThinking: false }
+          const schema = {
+            type: "object",
+            properties: {
+              digestSummary: {
+                type: "string",
+                description: "1-2 sentence overview of the tailored job digest."
+              },
+              tailoredJobs: {
+                type: "array",
+                items: {
+                  type: "object",
+                  properties: {
+                    jobId: { type: "string" },
+                    fitScore: { type: "integer" },
+                    extractedWorkModel: { type: "string" },
+                    extractedCompensation: { type: "string" },
+                    extractedRequirements: {
+                      type: "array",
+                      items: { type: "string" }
+                    },
+                    tailoredReason: { type: "string" }
+                  },
+                  required: [
+                    "jobId",
+                    "fitScore",
+                    "extractedWorkModel",
+                    "extractedCompensation",
+                    "extractedRequirements",
+                    "tailoredReason"
+                  ]
+                }
+              }
+            },
+            required: ["digestSummary", "tailoredJobs"]
+          };
+
+          const attempts: Array<{ model: string; delayMs: number; timeoutMs: number }> = [
+            { model: "gemini-helium", delayMs: 0, timeoutMs: 25000 },
+            { model: "gemini-3.5-flash-lite", delayMs: 0, timeoutMs: 20000 },
+            { model: "gemini-helium", delayMs: 1200, timeoutMs: 25000 }
           ];
 
-          let response: any = null;
+          let rawText = "";
           let modelUsed = attempts[0].model;
           let lastErr: any = null;
 
           for (const attempt of attempts) {
             if (attempt.delayMs > 0) {
-              const jitter = Math.floor(Math.random() * 300);
+              const jitter = Math.floor(Math.random() * 250);
               await new Promise((resolve) => setTimeout(resolve, attempt.delayMs + jitter));
             }
 
             let timer: NodeJS.Timeout | null = null;
             try {
               modelUsed = attempt.model;
-              const perAttemptTimeoutMs = 14000;
               const timeoutPromise = new Promise<never>((_, reject) => {
                 timer = setTimeout(() => {
-                  reject(new Error(`TIMEOUT_${perAttemptTimeoutMs}MS: Model ${attempt.model} timed out`));
-                }, perAttemptTimeoutMs);
+                  reject(new Error(`TIMEOUT_${attempt.timeoutMs}MS: Model ${attempt.model} timed out`));
+                }, attempt.timeoutMs);
               });
 
-              const config: any = {
-                systemInstruction: "You are Seekr's career intelligence analyst. Extract accurate facts from real job postings and rank matches objectively without inventing unavailable details.",
-                responseMimeType: "application/json",
-                responseSchema: {
-                  type: Type.OBJECT,
-                  properties: {
-                    digestSummary: {
-                      type: Type.STRING,
-                      description: "1-2 sentence overview of the tailored job digest."
-                    },
-                    tailoredJobs: {
-                      type: Type.ARRAY,
-                      items: {
-                        type: Type.OBJECT,
-                        properties: {
-                          jobId: { type: Type.STRING },
-                          fitScore: { type: Type.INTEGER },
-                          extractedWorkModel: { type: Type.STRING },
-                          extractedCompensation: { type: Type.STRING },
-                          extractedRequirements: {
-                            type: Type.ARRAY,
-                            items: { type: Type.STRING }
-                          },
-                          tailoredReason: { type: Type.STRING }
-                        }
-                      }
-                    }
-                  }
-                }
-              };
-
-              if (attempt.useLowThinking) {
-                config.thinkingConfig = { thinkingLevel: ThinkingLevel.LOW };
-              }
-
-              response = await Promise.race([
-                ai.models.generateContent({
+              const interaction: any = await Promise.race([
+                ai.interactions.create({
                   model: attempt.model,
-                  contents: prompt,
-                  config
+                  input: prompt,
+                  system_instruction:
+                    "You are Seekr's career intelligence analyst. Extract accurate facts from real job postings and rank matches objectively without inventing unavailable details.",
+                  generation_config: {
+                    thinking_level: "low"
+                  },
+                  response_format: {
+                    type: "text",
+                    mime_type: "application/json",
+                    schema
+                  },
+                  store: false
                 }),
                 timeoutPromise
               ]);
               if (timer) clearTimeout(timer);
-              if (response?.text) break;
+              rawText = String(interaction?.output_text || "").trim();
+              if (rawText) break;
             } catch (err: any) {
               if (timer) clearTimeout(timer);
               lastErr = err;
@@ -4093,11 +4104,11 @@ Instructions:
             }
           }
 
-          if (!response?.text) {
+          if (!rawText) {
             throw lastErr || new Error("Gemini API did not return tailored job results.");
           }
 
-          const parsed = safeParseJSON(response.text, {
+          const parsed = safeParseJSON(rawText, {
             digestSummary: "",
             tailoredJobs: []
           });
@@ -4153,6 +4164,285 @@ Instructions:
     }
   });
 
+  // In-flight deduplication for /api/application-kit
+  const applicationKitInFlight = new Map<string, Promise<any>>();
+
+  app.post("/api/application-kit", async (req, res) => {
+    try {
+      const {
+        cvText,
+        pdfBase64,
+        jobTitle,
+        companyName,
+        jobLocation,
+        jobUrl,
+        jobDescription,
+        trackingSystem,
+      } = req.body || {};
+
+      const cleanCvText = typeof cvText === "string" ? cvText.trim().slice(0, 12000) : "";
+      const cleanPdfBase64 = typeof pdfBase64 === "string" ? pdfBase64.trim() : "";
+      const cleanJobTitle = typeof jobTitle === "string" ? jobTitle.trim().slice(0, 220) : "";
+      const cleanCompany = typeof companyName === "string" ? companyName.trim().slice(0, 180) : "";
+      const cleanLocation = typeof jobLocation === "string" ? jobLocation.trim().slice(0, 180) : "";
+      const cleanJobUrl = typeof jobUrl === "string" ? jobUrl.trim().slice(0, 900) : "";
+      const cleanJd = typeof jobDescription === "string" ? jobDescription.trim().slice(0, 8000) : "";
+      const isAcademic = trackingSystem === "academic";
+
+      if (!cleanJobTitle || !cleanCompany) {
+        return res.status(400).json({ error: "Both jobTitle and companyName are required." });
+      }
+      if (!cleanCvText && !cleanPdfBase64) {
+        return res.status(400).json({ error: "Please upload your CV before preparing an Application Kit." });
+      }
+      if (!process.env.GEMINI_API_KEY) {
+        return res.status(503).json({
+          error: "AI service is not configured yet. Please check your GEMINI_API_KEY in Settings > Secrets.",
+          retryable: false,
+        });
+      }
+
+      const requestHash = crypto
+        .createHash("sha256")
+        .update(`${cleanCompany}|${cleanJobTitle}|${cleanLocation}|${cleanCvText.slice(0, 400)}|${cleanCvText.length}|${cleanPdfBase64.slice(0, 120)}|${cleanJd.slice(0, 300)}|${isAcademic ? "acad" : "ind"}`)
+        .digest("hex");
+
+      let activePromise = applicationKitInFlight.get(requestHash);
+      if (!activePromise) {
+        activePromise = (async () => {
+          // Pull employer-specific screening questions & median form fields from Haystack cache when available
+          let employerQuestions: string[] = [];
+          let medianFormFields: number | undefined;
+          try {
+            const { getHaystackEmployerFacts } = await getHaystackMcp();
+            const facts = getHaystackEmployerFacts(cleanCompany);
+            if (facts) {
+              if (Array.isArray(facts.common_questions)) {
+                employerQuestions = facts.common_questions
+                  .filter((q): q is string => typeof q === "string" && q.trim().length > 4)
+                  .slice(0, 4)
+                  .map((q) => q.trim().slice(0, 300));
+              }
+              if (typeof facts.median_form_fields === "number" && Number.isFinite(facts.median_form_fields) && facts.median_form_fields > 0) {
+                medianFormFields = Math.round(facts.median_form_fields);
+              }
+            }
+          } catch {
+            // Employer facts enrichment is optional
+          }
+
+          const { GoogleGenAI } = await getGenAIModule();
+          const ai = new GoogleGenAI({
+            apiKey: process.env.GEMINI_API_KEY,
+            httpOptions: { headers: { "User-Agent": "aistudio-build" } },
+          });
+
+          const universalQuestions = isAcademic
+            ? [
+                `Why are you interested in joining ${cleanCompany} for the ${cleanJobTitle} position?`,
+                "Describe one research contribution or project that best aligns with this role.",
+                "What is your expected availability / start date and work authorization status?",
+              ]
+            : [
+                `Why do you want to work at ${cleanCompany} as a ${cleanJobTitle}?`,
+                "Share a measurable impact achievement most relevant to this role.",
+                "What is your availability / notice period and work authorization status?",
+                "What are your compensation expectations for this role?",
+              ];
+
+          const questionInstructions = [
+            ...employerQuestions.map((q, idx) => `${idx + 1}. [source: "employer"] ${q}`),
+            ...universalQuestions.map((q, idx) => `${employerQuestions.length + idx + 1}. [source: "universal"] ${q}`),
+          ].join("\n");
+
+          const prompt = `
+Prepare a complete, cohesive Application Kit for the following role using ONLY factual experience from the candidate's CV. Do NOT invent employers, degrees, publications, years of experience, or metrics that are not supported by the CV. If a screening question asks for personal logistics not present in the CV (like work authorization, notice period, or salary expectation), write a concise, ready-to-edit placeholder template in square brackets (e.g., "[Confirm your visa/work authorization status]").
+
+Target Role: ${cleanJobTitle}
+Company: ${cleanCompany}
+Location: ${cleanLocation || "Not specified"}
+Track: ${isAcademic ? "Academic / Research CV" : "Industry ATS-Friendly CV"}
+${cleanJobUrl ? `Job URL: ${cleanJobUrl}` : ""}
+
+Job Description:
+${cleanJd || `Role title: ${cleanJobTitle} at ${cleanCompany} (${cleanLocation || "Location flexible"}).`}
+
+${cleanCvText ? `Candidate Base CV:\n${cleanCvText}` : "Candidate Base CV is attached as a PDF document."}
+
+Generate THREE aligned artifacts in one JSON response:
+1. "tailoredResume": structured, ATS-friendly resume reordered and phrased to spotlight matching strengths and keywords from the job description. Keep bullet points punchy, honest, and outcome-focused. Preserve the candidate's real contact details from the CV.
+2. "coverLetter": a crisp, authentic, non-generic 3-to-4 paragraph cover letter addressed to the ${cleanCompany} hiring team (around 240-330 words). Plain text with no markdown headers or bold markers. Format strictly with a blank line after the salutation and a blank line before the sign-off, plus a line break between "Sincerely," and the candidate's name: "Dear ${cleanCompany} Hiring Team,\\n\\n<body paragraphs separated by blank lines>\\n\\nSincerely,\\n<Applicant Name>".
+3. "qaItems": concise, first-person, copy-ready answers (2-4 sentences each) for ALL of these screening questions, preserving exact "source" tags:
+${questionInstructions}
+`.trim();
+
+          const inputPayload: any =
+            cleanPdfBase64 && !cleanCvText
+              ? [
+                  {
+                    type: "document",
+                    mime_type: "application/pdf",
+                    data: cleanPdfBase64,
+                  },
+                  {
+                    type: "text",
+                    text: prompt,
+                  },
+                ]
+              : prompt;
+
+          const schema = {
+            type: "object",
+            properties: {
+              tailoredResume: {
+                type: "object",
+                properties: {
+                  fullName: { type: "string" },
+                  title: { type: "string" },
+                  contact: {
+                    type: "object",
+                    properties: {
+                      email: { type: "string" },
+                      phone: { type: "string" },
+                      location: { type: "string" },
+                      linkedin: { type: "string" },
+                      github: { type: "string" },
+                      website: { type: "string" },
+                    },
+                    required: ["email", "phone", "location"],
+                  },
+                  summary: { type: "string" },
+                  skills: {
+                    type: "object",
+                    properties: {
+                      technical: { type: "array", items: { type: "string" } },
+                      tools: { type: "array", items: { type: "string" } },
+                      domain: { type: "array", items: { type: "string" } },
+                    },
+                    required: ["technical", "tools", "domain"],
+                  },
+                  experience: {
+                    type: "array",
+                    items: {
+                      type: "object",
+                      properties: {
+                        role: { type: "string" },
+                        company: { type: "string" },
+                        location: { type: "string" },
+                        period: { type: "string" },
+                        bullets: { type: "array", items: { type: "string" } },
+                      },
+                      required: ["role", "company", "location", "period", "bullets"],
+                    },
+                  },
+                  education: {
+                    type: "array",
+                    items: {
+                      type: "object",
+                      properties: {
+                        degree: { type: "string" },
+                        institution: { type: "string" },
+                        year: { type: "string" },
+                        details: { type: "string" },
+                      },
+                      required: ["degree", "institution", "year"],
+                    },
+                  },
+                  projects: {
+                    type: "array",
+                    items: {
+                      type: "object",
+                      properties: {
+                        name: { type: "string" },
+                        description: { type: "string" },
+                        link: { type: "string" },
+                      },
+                      required: ["name", "description"],
+                    },
+                  },
+                },
+                required: ["fullName", "title", "contact", "summary", "skills", "experience", "education"],
+              },
+              coverLetter: { type: "string" },
+              qaItems: {
+                type: "array",
+                items: {
+                  type: "object",
+                  properties: {
+                    question: { type: "string" },
+                    answer: { type: "string" },
+                    source: { type: "string", enum: ["employer", "universal"] },
+                  },
+                  required: ["question", "answer", "source"],
+                },
+              },
+            },
+            required: ["tailoredResume", "coverLetter", "qaItems"],
+          };
+
+          const interaction = await ai.interactions.create({
+            model: "gemini-helium",
+            input: inputPayload,
+            system_instruction:
+              "You are a senior career strategist and ATS resume specialist. Produce accurate, non-fabricated, concise, high-signal application materials strictly adhering to the JSON schema.",
+            generation_config: {
+              thinking_level: "low",
+            },
+            response_format: {
+              type: "text",
+              mime_type: "application/json",
+              schema,
+            },
+            store: false,
+          });
+
+          const rawText = (interaction.output_text || "").trim();
+          const parsed = safeParseJSON(rawText, null);
+          if (!parsed || !parsed.tailoredResume || !parsed.coverLetter) {
+            throw new Error("AI returned an incomplete Application Kit. Please try again.");
+          }
+
+          const normalizedQa = Array.isArray(parsed.qaItems)
+            ? parsed.qaItems.slice(0, 10).map((item: any, idx: number) => ({
+                id: `q_${idx + 1}`,
+                question: String(item?.question || "").trim(),
+                answer: String(item?.answer || "").trim(),
+                source: item?.source === "employer" ? "employer" : "universal",
+              })).filter((q: any) => q.question && q.answer)
+            : [];
+
+          return {
+            tailoredResume: parsed.tailoredResume,
+            coverLetter: formatCoverLetterSpacing(String(parsed.coverLetter || "")),
+            qaItems: normalizedQa,
+            ...(medianFormFields !== undefined ? { medianFormFields } : {}),
+            modelUsed: "gemini-helium",
+          };
+        })().finally(() => {
+          applicationKitInFlight.delete(requestHash);
+        });
+
+        applicationKitInFlight.set(requestHash, activePromise);
+      }
+
+      const payload = await activePromise;
+      return res.json(payload);
+    } catch (error: any) {
+      const msg = String(error?.message || error || "Failed to generate Application Kit.");
+      const isAuthErr = msg.includes("API_KEY_INVALID") || msg.includes("PERMISSION_DENIED") || msg.includes("403");
+      const isQuotaErr = msg.includes("RESOURCE_EXHAUSTED") || msg.includes("429");
+      console.error("[Application Kit] Error:", msg);
+      return res.status(isQuotaErr ? 429 : isAuthErr ? 403 : 502).json({
+        error: isAuthErr
+          ? "AI key is invalid or unavailable. Please check Settings > Secrets."
+          : isQuotaErr
+          ? "AI rate limit reached. Please retry in a moment."
+          : msg,
+        retryable: isQuotaErr || msg.includes("503") || msg.includes("UNAVAILABLE"),
+      });
+    }
+  });
+
   const warmUpMarketCache = () => {
     ensureLocationsLoaded();
     if (marketJobsLastFetch === 0 && !activeRefreshPromise) {
@@ -4162,3 +4452,4 @@ Instructions:
 
   return { warmUpMarketCache };
 }
+

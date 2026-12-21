@@ -31,6 +31,7 @@ import { CompanyTeardownData, JobApplication } from '../types';
 import { HeadcountTrendChart } from './HeadcountTrendChart';
 import { NoDataState } from './NoDataState';
 import { triggerDirectPdfExport } from '../lib/pdf-export';
+import { CompanyLogo } from './ui/CompanyLogo';
 import { auth } from '../lib/firebase';
 import { getSavedTeardowns, saveTeardown, deleteSavedTeardown, SavedTeardownRecord } from '../db/teardowns';
 import { jsonrepair } from 'jsonrepair';
@@ -842,7 +843,7 @@ export const CompanyIntelligenceStudio: React.FC<CompanyIntelligenceStudioProps>
                   handleGenerate();
                 }}
                 disabled={!isDemo && (isLoading || (!companyName && !websiteUrl))}
-                className={`h-[38px] px-5 flex items-center justify-center gap-1.5 text-[13px] font-semibold rounded-lg transition-all shadow-2xs shrink-0 w-full sm:w-auto ${
+                className={`h-[38px] px-5 flex items-center justify-center gap-1.5 text-[13px] font-semibold rounded-lg transition-colors shadow-2xs shrink-0 w-full sm:w-auto ${
                   isDemo
                     ? 'bg-zinc-100 text-zinc-400 border border-zinc-200 hover:bg-zinc-100 cursor-not-allowed'
                     : 'bg-[#0068f9] hover:bg-[#024bb1] text-white cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed'
@@ -909,7 +910,7 @@ export const CompanyIntelligenceStudio: React.FC<CompanyIntelligenceStudioProps>
                     <button
                       key={idx}
                       onClick={() => handleSelectRecentSearch(p)}
-                      className="text-xs text-[#525866] hover:text-[#0068f9] bg-white hover:bg-blue-50/80 border border-[#efefef] hover:border-blue-200 px-2.5 py-1 rounded-lg transition-all cursor-pointer font-medium whitespace-nowrap shrink-0 shadow-2xs flex items-center gap-1 group"
+                      className="text-xs text-[#525866] hover:text-[#0068f9] bg-white hover:bg-blue-50/80 border border-[#efefef] hover:border-blue-200 px-2.5 py-1 rounded-lg transition-colors cursor-pointer font-medium whitespace-nowrap shrink-0 shadow-2xs flex items-center gap-1 group"
                       title={`Click to load report for ${p.name}`}
                     >
                       <span className="group-hover:underline">{p.name}</span>
@@ -1052,7 +1053,7 @@ export const CompanyIntelligenceStudio: React.FC<CompanyIntelligenceStudioProps>
                           <button
                             type="button"
                             onClick={handleToggleSave}
-                            className={`flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-lg transition-all shadow-2xs ${
+                            className={`flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-lg transition-colors shadow-2xs ${
                               isDemo
                                 ? 'bg-zinc-100 text-zinc-400 border border-zinc-200 hover:bg-zinc-100 cursor-not-allowed'
                                 : isSaved
@@ -1070,7 +1071,7 @@ export const CompanyIntelligenceStudio: React.FC<CompanyIntelligenceStudioProps>
                       <button
                         type="button"
                         onClick={handleExportPdf}
-                        className={`flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-lg transition-all shadow-2xs ${
+                        className={`flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-lg transition-colors shadow-2xs ${
                           isDemo
                             ? 'bg-zinc-100 text-zinc-400 border border-zinc-200 hover:bg-zinc-100 cursor-not-allowed'
                             : 'text-[#525866] hover:text-[#121722] bg-[#faf9f7] hover:bg-[#f4f4f5] border border-[#efefef] cursor-pointer'
@@ -1091,7 +1092,7 @@ export const CompanyIntelligenceStudio: React.FC<CompanyIntelligenceStudioProps>
                               toast.info(`Viewing ${currentTeardown.companyName} in Wishlist tracker`);
                             }
                           }}
-                          className="flex items-center gap-1.5 px-4 py-1.5 text-xs font-semibold rounded-lg transition-all shadow-2xs cursor-pointer text-white bg-[#0068f9] hover:bg-[#024bb1]"
+                          className="flex items-center gap-1.5 px-4 py-1.5 text-xs font-semibold rounded-lg transition-colors shadow-2xs cursor-pointer text-white bg-[#0068f9] hover:bg-[#024bb1]"
                           title={`View ${currentTeardown.companyName} in Wishlist`}
                         >
                           <ArrowUpRight size={14} />
@@ -1114,7 +1115,7 @@ export const CompanyIntelligenceStudio: React.FC<CompanyIntelligenceStudioProps>
                             });
                             toast.success(`Added ${currentTeardown.companyName} to your Wishlist!`);
                           }}
-                          className={`flex items-center gap-1.5 px-4 py-1.5 text-xs font-semibold rounded-lg transition-all shadow-2xs ${
+                          className={`flex items-center gap-1.5 px-4 py-1.5 text-xs font-semibold rounded-lg transition-colors shadow-2xs ${
                             isDemo
                               ? 'bg-zinc-100 text-zinc-400 border border-zinc-200 hover:bg-zinc-100 cursor-not-allowed'
                               : 'text-white bg-[#0068f9] hover:bg-[#024bb1] cursor-pointer'
@@ -1144,7 +1145,7 @@ export const CompanyIntelligenceStudio: React.FC<CompanyIntelligenceStudioProps>
                           <button type="button" className="text-[#a5a5a5] hover:text-blue-600 transition-colors cursor-help">
                             <Info size={14} />
                           </button>
-                          <div className="absolute left-0 bottom-full mb-2 w-72 p-2.5 bg-[#121722] text-white text-xs rounded-lg opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all z-10 shadow-xl pointer-events-none font-normal">
+                          <div className="absolute left-0 bottom-full mb-2 w-72 p-2.5 bg-[#121722] text-white text-xs rounded-lg opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-[opacity,visibility] duration-150 z-10 shadow-xl pointer-events-none font-normal">
                             {currentTeardown.headcount.growthAnalysis}
                             <div className="absolute left-2 -bottom-1 border-4 border-transparent border-t-[#121722]"></div>
                           </div>
@@ -1295,7 +1296,7 @@ export const CompanyIntelligenceStudio: React.FC<CompanyIntelligenceStudioProps>
                       <button type="button" className="text-[#a5a5a5] hover:text-blue-600 transition-colors cursor-help">
                         <Info size={14} />
                       </button>
-                      <div className="absolute left-0 bottom-full mb-2 w-72 p-2.5 bg-[#121722] text-white text-xs rounded-lg opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all z-10 shadow-xl pointer-events-none font-normal">
+                      <div className="absolute left-0 bottom-full mb-2 w-72 p-2.5 bg-[#121722] text-white text-xs rounded-lg opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-[opacity,visibility] duration-150 z-10 shadow-xl pointer-events-none font-normal">
                         {'Loops, not features. The Core Loop is the central spine.'}
                         <div className="absolute left-2 -bottom-1 border-4 border-transparent border-t-[#121722]"></div>
                       </div>
@@ -1312,7 +1313,7 @@ export const CompanyIntelligenceStudio: React.FC<CompanyIntelligenceStudioProps>
                   {currentTeardown.coreLoop.steps.map((step, idx) => (
                     <div 
                       key={step.step} 
-                      className="bg-[#faf9f7] border border-[#efefef] rounded-xl p-4 flex flex-col justify-between relative group hover:border-blue-300 hover:bg-white transition-all shadow-2xs"
+                      className="bg-[#faf9f7] border border-[#efefef] rounded-xl p-4 flex flex-col justify-between relative group hover:border-blue-300 hover:bg-white transition-[background-color,border-color] shadow-2xs"
                     >
                       <div className="flex items-center justify-between mb-2">
                         <span className="w-6 h-6 rounded-full bg-[#121722] text-white flex items-center justify-center text-xs font-bold">
@@ -1356,7 +1357,7 @@ export const CompanyIntelligenceStudio: React.FC<CompanyIntelligenceStudioProps>
                       <button type="button" className="text-[#a5a5a5] hover:text-blue-600 transition-colors cursor-help">
                         <Info size={14} />
                       </button>
-                      <div className="absolute left-0 bottom-full mb-2 w-72 p-2.5 bg-[#121722] text-white text-xs rounded-lg opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all z-10 shadow-xl pointer-events-none font-normal">
+                      <div className="absolute left-0 bottom-full mb-2 w-72 p-2.5 bg-[#121722] text-white text-xs rounded-lg opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-[opacity,visibility] duration-150 z-10 shadow-xl pointer-events-none font-normal">
                         {'Assistive vs. Embedded vs. Autonomous. Defended with evidence.'}
                         <div className="absolute left-2 -bottom-1 border-4 border-transparent border-t-[#121722]"></div>
                       </div>
@@ -1414,7 +1415,7 @@ export const CompanyIntelligenceStudio: React.FC<CompanyIntelligenceStudioProps>
                     <button type="button" className="text-[#a5a5a5] hover:text-blue-600 transition-colors cursor-help">
                       <Info size={14} />
                     </button>
-                    <div className="absolute left-0 bottom-full mb-2 w-72 p-2.5 bg-[#121722] text-white text-xs rounded-lg opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all z-10 shadow-xl pointer-events-none font-normal">
+                    <div className="absolute left-0 bottom-full mb-2 w-72 p-2.5 bg-[#121722] text-white text-xs rounded-lg opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-[opacity,visibility] duration-150 z-10 shadow-xl pointer-events-none font-normal">
                       {'Actionable deep analysis across internal capabilities and external market dynamics.'}
                       <div className="absolute left-2 -bottom-1 border-4 border-transparent border-t-[#121722]"></div>
                     </div>
@@ -1515,7 +1516,7 @@ export const CompanyIntelligenceStudio: React.FC<CompanyIntelligenceStudioProps>
                       <button type="button" className="text-[#a5a5a5] hover:text-blue-600 transition-colors cursor-help">
                         <Info size={14} />
                       </button>
-                      <div className="absolute left-0 bottom-full mb-2 w-72 p-2.5 bg-[#121722] text-white text-xs rounded-lg opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all z-10 shadow-xl pointer-events-none font-normal">
+                      <div className="absolute left-0 bottom-full mb-2 w-72 p-2.5 bg-[#121722] text-white text-xs rounded-lg opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-[opacity,visibility] duration-150 z-10 shadow-xl pointer-events-none font-normal">
                         {'Propose high-impact product bets and ask sharp reverse-interview questions.'}
                         <div className="absolute left-2 -bottom-1 border-4 border-transparent border-t-[#121722]"></div>
                       </div>
@@ -1659,19 +1660,21 @@ export const CompanyIntelligenceStudio: React.FC<CompanyIntelligenceStudioProps>
                       setCurrentTeardown(record.teardown);
                       setActiveTab('explorer');
                     }}
-                    className="bg-[#faf9f7] hover:bg-white border border-[#efefef] hover:border-blue-300 rounded-xl p-4 flex flex-col justify-between transition-all cursor-pointer shadow-2xs group"
+                    className="bg-[#faf9f7] hover:bg-white border border-[#efefef] hover:border-blue-300 rounded-xl p-4 flex flex-col justify-between transition-[background-color,border-color,box-shadow] duration-150 cursor-pointer shadow-2xs group"
                   >
                     <div>
                       <div className="flex items-start justify-between gap-2 mb-2">
-                        <div className="flex items-center gap-2.5">
-                          {record.teardown.logoUrl ? (
-                            <img src={record.teardown.logoUrl} alt={record.companyName} className="w-7 h-7 rounded-lg border border-[#efefef] bg-white p-0.5 object-contain shrink-0" />
-                          ) : (
-                            <div className="w-7 h-7 rounded-lg bg-blue-100 text-blue-800 font-bold text-xs flex items-center justify-center">
-                              {record.companyName.charAt(0)}
-                            </div>
-                          )}
-                          <div>
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <CompanyLogo
+                            src={record.teardown.logoUrl}
+                            alt={record.companyName}
+                            companyName={record.companyName}
+                            fallbackMode="initial"
+                            wrapperClassName="w-7 h-7 rounded-lg border border-[#efefef] bg-white p-0.5 shrink-0 overflow-hidden"
+                            imgClassName="w-full h-full object-contain"
+                            fallbackClassName="w-7 h-7 rounded-lg bg-blue-100 text-blue-800 font-bold text-xs flex items-center justify-center shrink-0"
+                          />
+                          <div className="min-w-0">
                             <h4 className="text-sm font-bold text-[#121722] group-hover:text-blue-600 transition-colors">
                               {record.companyName}
                             </h4>

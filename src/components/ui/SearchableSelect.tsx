@@ -145,7 +145,7 @@ export function SearchableSelect({
         disabled={disabled}
         onClick={() => !disabled && setIsOpen(prev => !prev)}
         onKeyDown={handleTriggerKeyDown}
-        className={`w-full h-[38px] flex items-center justify-between pl-3.5 pr-3 border border-[#efefef] rounded-lg bg-[#faf9f7] focus:border-[#0068f9] focus:ring-1 focus:ring-[#0068f9] outline-none transition-all text-[13px] text-[#121722] text-left ${
+        className={`w-full h-[38px] flex items-center justify-between pl-3.5 pr-3 border border-[#efefef] rounded-lg bg-[#faf9f7] focus:border-[#0068f9] focus:ring-1 focus:ring-[#0068f9] outline-none transition-[border-color,box-shadow,background-color] duration-150 text-[13px] text-[#121722] text-left ${
           disabled ? 'opacity-50 cursor-not-allowed bg-[#faf9f7]' : 'cursor-pointer hover:border-slate-300'
         } ${isOpen ? 'border-[#0068f9] ring-1 ring-[#0068f9]' : ''}`}
       >

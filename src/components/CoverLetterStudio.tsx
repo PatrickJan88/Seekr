@@ -7,6 +7,7 @@ import { CollapsibleTabsHeader, useWorkspaceTabsVisibility } from './ui/collapsi
 import { markdownOrTextToHtml, executeRichTextCommand, queryEditorState, paginateHtml, normalizeUrl } from '../lib/editor-utils';
 import { triggerDirectPdfExport } from '../lib/pdf-export';
 import { isGuestSession, getAccountScopeId } from '../lib/accountStorage';
+import { formatCoverLetterSpacing } from '../lib/coverLetterFormat';
 import { auth } from '../lib/firebase';
 
 interface CoverLetterStudioProps {
@@ -80,7 +81,7 @@ export function CoverLetterStudio({
         const saved = localStorage.getItem(effectiveStorageKey);
         if (saved && saved.trim() && saved.length > 10) fallbackText = saved;
       } catch (e) {}
-      const fallbackHtml = fallbackText.startsWith('<') ? fallbackText : markdownOrTextToHtml(fallbackText);
+      const fallbackHtml = fallbackText.startsWith('<') ? fallbackText : markdownOrTextToHtml(formatCoverLetterSpacing(fallbackText));
       return [fallbackHtml];
     }
     const result: string[] = [];
@@ -101,7 +102,7 @@ export function CoverLetterStudio({
         const saved = localStorage.getItem(effectiveStorageKey);
         if (saved && saved.trim() && saved.length > 10) fallbackText = saved;
       } catch (e) {}
-      const fallbackHtml = fallbackText.startsWith('<') ? fallbackText : markdownOrTextToHtml(fallbackText);
+      const fallbackHtml = fallbackText.startsWith('<') ? fallbackText : markdownOrTextToHtml(formatCoverLetterSpacing(fallbackText));
       return [fallbackHtml];
     }
     pageRefs.current.length = count;
@@ -339,7 +340,7 @@ export function CoverLetterStudio({
       return;
     }
 
-    const initialHtml = markdownOrTextToHtml(textToUse);
+    const initialHtml = textToUse.startsWith('<') ? textToUse : markdownOrTextToHtml(formatCoverLetterSpacing(textToUse));
     setPages([initialHtml]);
     pagesContentRef.current = [initialHtml];
     lastValidHtmlRef.current = [initialHtml];
@@ -563,7 +564,13 @@ export function CoverLetterStudio({
       if (rawHref) {
         const validUrl = normalizeUrl(rawHref);
         try {
-          window.open(validUrl, '_blank', 'noopener,noreferrer');
+          const link = document.createElement('a');
+          link.href = validUrl;
+          link.target = '_blank';
+          link.rel = 'noopener noreferrer';
+          document.body.appendChild(link);
+          link.click();
+          document.body.removeChild(link);
         } catch {}
       }
     }
@@ -943,7 +950,7 @@ export function CoverLetterStudio({
                 type="button"
                 onClick={handleManualSave}
                 title={isDemo ? "Saving is prohibited in Demo Mode" : "Auto-saves automatically. Click to save immediately."}
-                className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-[4px] text-[11px] font-medium transition-all select-none ${
+                className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-[4px] text-[11px] font-medium transition-colors select-none ${
                   isDemo
                     ? 'bg-zinc-100 text-zinc-400 border border-zinc-200 cursor-not-allowed'
                     : saveStatus === 'saving' 
@@ -995,7 +1002,7 @@ export function CoverLetterStudio({
           <button 
             type="button"
             onClick={handleCopy}
-            className="inline-flex items-center justify-center gap-1.5 h-[38px] px-4 bg-white border border-[#efefef] hover:bg-[#faf9f7] text-[#121722] text-[13px] font-semibold rounded-lg transition-all shadow-2xs cursor-pointer"
+            className="inline-flex items-center justify-center gap-1.5 h-[38px] px-4 bg-white border border-[#efefef] hover:bg-[#faf9f7] text-[#121722] text-[13px] font-semibold rounded-lg transition-colors shadow-2xs cursor-pointer"
           >
             {copied ? <Check size={14} className="text-emerald-600" /> : <Copy size={14} />}
             <span>{copied ? 'Copied' : 'Copy'}</span>
@@ -1004,7 +1011,7 @@ export function CoverLetterStudio({
           <button 
             type="button"
             onClick={handlePrint}
-            className={`inline-flex items-center justify-center gap-2 h-[38px] px-4 text-[13px] font-semibold rounded-lg transition-all shadow-2xs ${
+            className={`inline-flex items-center justify-center gap-2 h-[38px] px-4 text-[13px] font-semibold rounded-lg transition-colors shadow-2xs ${
               isDemo
                 ? 'bg-zinc-100 text-zinc-400 border border-zinc-200 hover:bg-zinc-100 cursor-not-allowed'
                 : 'bg-[#0068f9] text-white hover:bg-[#024bb1] cursor-pointer'
@@ -1046,7 +1053,7 @@ export function CoverLetterStudio({
             onClick={() => setActivePageIndex(idx)}
             className={`w-full max-w-[794px] h-[1123px] max-h-[1123px] min-h-[1123px] bg-white shadow-md border ${
               activePageIndex === idx ? 'border-blue-400 ring-2 ring-blue-500/15' : 'border-[#e2e8f0]'
-            } p-6 sm:px-12 sm:pt-6 sm:pb-5 relative rounded-xs flex flex-col justify-between overflow-hidden transition-all`}
+            } p-6 sm:px-12 sm:pt-6 sm:pb-5 relative rounded-xs flex flex-col justify-between overflow-hidden transition-[background-color,border-color,box-shadow]`}
           >
             {/* Top Sheet Header */}
             <div className="shrink-0 flex items-center justify-between text-[11px] text-slate-400 font-medium pb-2 mb-2 border-b border-slate-100 select-none">
@@ -1161,7 +1168,7 @@ export function CoverLetterStudio({
   }
 
   return (
-    <div className="fixed inset-0 bg-[#121722]/50 backdrop-blur-xs z-[300] flex items-center justify-center p-3 sm:p-6 transition-all duration-300 animate-in fade-in duration-200">
+    <div className="fixed inset-0 bg-[#121722]/50 backdrop-blur-xs z-[300] flex items-center justify-center p-3 sm:p-6 animate-in fade-in duration-150">
       {studioBody}
     </div>
   );

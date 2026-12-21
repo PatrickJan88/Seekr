@@ -111,7 +111,7 @@ const FileItemCard: React.FC<FileItemCardProps> = ({
   return (
     <div className="relative group">
       <Card 
-        className="relative bg-[#faf9f7] p-3.5 border-[#efefef] rounded-xl hover:border-[#0068f9]/30 hover:bg-white transition-all shadow-2xs"
+        className="relative bg-[#faf9f7] p-3.5 border-[#efefef] rounded-xl hover:border-[#0068f9]/30 hover:bg-white transition-[background-color,border-color,box-shadow] shadow-2xs"
       >
         <div className="flex items-center justify-between gap-3">
           <div 
@@ -152,7 +152,7 @@ const FileItemCard: React.FC<FileItemCardProps> = ({
                 onPreview();
               }}
               title="Preview file"
-              className="p-1.5 rounded-lg text-[#777c86] hover:text-[#0068f9] hover:bg-[#eef5ff] transition-all cursor-pointer"
+              className="p-1.5 rounded-lg text-[#777c86] hover:text-[#0068f9] hover:bg-[#eef5ff] transition-colors cursor-pointer"
             >
               <Eye className="h-4 w-4" />
             </button>
@@ -164,7 +164,7 @@ const FileItemCard: React.FC<FileItemCardProps> = ({
                 onDownload();
               }}
               title="Download file"
-              className="p-1.5 rounded-lg text-[#777c86] hover:text-[#0068f9] hover:bg-[#eef5ff] transition-all cursor-pointer"
+              className="p-1.5 rounded-lg text-[#777c86] hover:text-[#0068f9] hover:bg-[#eef5ff] transition-colors cursor-pointer"
             >
               <Download className="h-4 w-4" />
             </button>
@@ -177,7 +177,7 @@ const FileItemCard: React.FC<FileItemCardProps> = ({
                   onRemove();
                 }}
                 title="Remove attachment"
-                className="p-1.5 rounded-lg text-[#777c86] hover:text-rose-600 hover:bg-rose-50 transition-all cursor-pointer"
+                className="p-1.5 rounded-lg text-[#777c86] hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
               >
                 <Trash2 className="h-4 w-4" />
               </button>
@@ -441,7 +441,7 @@ export function FileUpload({
                 <button
                   type="button"
                   onClick={() => handleDownload(previewFile)}
-                  className="inline-flex items-center gap-1 text-xs font-medium text-[#121722] hover:text-[#0068f9] bg-white hover:bg-[#eef5ff] px-3 py-1.5 rounded-lg border border-[#efefef] transition-all cursor-pointer shadow-2xs"
+                  className="inline-flex items-center gap-1 text-xs font-medium text-[#121722] hover:text-[#0068f9] bg-white hover:bg-[#eef5ff] px-3 py-1.5 rounded-lg border border-[#efefef] transition-colors cursor-pointer shadow-2xs"
                 >
                   <Download className="h-3.5 w-3.5" />
                   Download
@@ -481,7 +481,7 @@ export function FileUpload({
                   <button
                     type="button"
                     onClick={() => handleDownload(previewFile)}
-                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-white bg-[#0068f9] hover:bg-[#024bb1] px-5 py-2 rounded-lg transition-all shadow-xs cursor-pointer"
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-white bg-[#0068f9] hover:bg-[#024bb1] px-5 py-2 rounded-lg transition-colors shadow-xs cursor-pointer"
                   >
                     <Download className="h-4 w-4" />
                     Download File

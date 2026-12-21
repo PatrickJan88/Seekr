@@ -76,16 +76,16 @@ function StatusDropdown({ status, onChange, trackingSystem = 'industry', onOpenC
           }
           setOpen(!open);
         }}
-        className={`flex items-center gap-1 px-3 py-1 rounded-lg text-xs font-bold whitespace-nowrap transition-all border cursor-pointer ${
+        className={`flex items-center gap-1 px-3 py-1 rounded-lg text-xs font-bold whitespace-nowrap transition-[border-color,box-shadow] duration-150 active:scale-[0.97] border cursor-pointer ${
           open ? 'border-[#0068f9] ring-1 ring-[#0068f9]' : 'border-transparent hover:border-slate-300'
         } ${STATUS_COLORS[status]}`}
       >
         {getStatusLabel(status, trackingSystem)}
-        <ChevronDown size={12} className={`ml-1 opacity-70 transition-transform ${open ? 'rotate-180' : ''}`} />
+        <ChevronDown size={12} className={`ml-1 opacity-70 transition-transform duration-150 ${open ? 'rotate-180' : ''}`} />
       </button>
       
       {open && (
-        <div className={`absolute top-full ${menuAlign === 'end' ? 'right-0' : 'left-0'} mt-1.5 min-w-[180px] w-max bg-white border border-[#efefef] rounded-2xl shadow-xl z-50 p-1.5 space-y-0.5 animate-in fade-in-50 zoom-in-95 duration-150`}>
+        <div className={`absolute top-full ${menuAlign === 'end' ? 'right-0 origin-top-right' : 'left-0 origin-top-left'} mt-1.5 min-w-[180px] w-max bg-white border border-[#efefef] rounded-2xl shadow-xl z-50 p-1.5 space-y-0.5 animate-in fade-in-50 zoom-in-95 duration-150`}>
           {STATUSES.map(s => (
             <button
               key={s}
@@ -121,7 +121,7 @@ function TruncatedNotes({ text }: { text: string }) {
       </div>
 
       {showFull && (
-        <div className="fixed top-0 bottom-0 right-0 left-0 md:left-[var(--sidebar-offset,0px)] bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center p-4 transition-all duration-300" onClick={(e) => { e.stopPropagation(); setShowFull(false); }}>
+        <div className="fixed top-0 bottom-0 right-0 left-0 md:left-[var(--sidebar-offset,0px)] bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center p-4 transition-opacity duration-150" onClick={(e) => { e.stopPropagation(); setShowFull(false); }}>
           <div className="bg-white rounded-2xl border border-[#efefef] shadow-2xl w-full max-w-lg overflow-hidden flex flex-col max-h-[80vh]" onClick={e => e.stopPropagation()}>
             <div className="flex items-center justify-between p-4 border-b border-slate-200">
               <h3 className="font-bold text-lg">Application Notes</h3>
@@ -209,12 +209,12 @@ function ApplicationLinksViewer({ app }: { app: JobApplication }) {
         title="View all saved links"
       >
         <Link2 size={11} className="shrink-0" />
-        <span>{links.length} Links</span>
+        <span className="tabular-nums">{links.length === 1 ? '1 Link' : `${links.length} Links`}</span>
         <ChevronDown size={10} className="shrink-0 opacity-70" />
       </button>
 
       {open && (
-        <div className={`absolute top-full ${menuAlign === 'end' ? 'right-0' : 'left-0'} mt-1 w-56 bg-white border border-slate-200 rounded-2xl shadow-xl z-30 p-1.5 space-y-0.5 overflow-hidden`}>
+        <div className={`absolute top-full ${menuAlign === 'end' ? 'right-0 origin-top-right' : 'left-0 origin-top-left'} mt-1 w-56 bg-white border border-slate-200 rounded-2xl shadow-xl z-30 p-1.5 space-y-0.5 overflow-hidden`}>
           <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400 border-b border-slate-100 mb-1">
             Saved Hyperlinks
           </div>
@@ -281,7 +281,7 @@ function ActionDropdown({ onEdit, onDelete, onOpenChange }: { onEdit: () => void
       </button>
       
       {open && (
-        <div className={`absolute ${menuAlign === 'end' ? 'right-0' : 'left-0'} top-full mt-1.5 w-max bg-white border border-[#efefef] rounded-2xl shadow-xl z-50 p-1.5 space-y-0.5 overflow-hidden animate-in fade-in-50 zoom-in-95 duration-150`}>
+        <div className={`absolute ${menuAlign === 'end' ? 'right-0 origin-top-right' : 'left-0 origin-top-left'} top-full mt-1.5 w-max bg-white border border-[#efefef] rounded-2xl shadow-xl z-50 p-1.5 space-y-0.5 overflow-hidden animate-in fade-in-50 zoom-in-95 duration-150`}>
           <button
             onClick={(e) => { e.stopPropagation(); setOpen(false); onEdit(); }}
             className="w-full flex items-center px-3 py-1.5 rounded-[10px] text-[13px] font-medium text-[#121722] hover:bg-[#faf9f7] transition-colors cursor-pointer text-left whitespace-nowrap"

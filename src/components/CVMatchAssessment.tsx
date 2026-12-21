@@ -1029,7 +1029,7 @@ ${app.notes || 'No extra description provided.'}`;
                   setCurrentStep(1);
                   setActiveEvaluationId(null);
                 }}
-                className="h-[38px] px-4 rounded-lg border border-[#efefef] bg-white text-[#121722] hover:bg-[#faf9f7] text-[13px] font-medium transition-all flex items-center gap-1.5 cursor-pointer shadow-2xs"
+                className="h-[38px] px-4 rounded-lg border border-[#efefef] bg-white text-[#121722] hover:bg-[#faf9f7] text-[13px] font-medium transition-colors flex items-center gap-1.5 cursor-pointer shadow-2xs"
               >
                 <ArrowRight size={14} className="rotate-180" />
                 <span>Re-Evaluate</span>
@@ -1045,7 +1045,7 @@ ${app.notes || 'No extra description provided.'}`;
                       notes: `Added from CV Evaluation. Score: ${result.score}%`,
                     });
                   }}
-                  className="h-[38px] px-4 rounded-lg border border-[#0068f9]/20 bg-[#e8f1ff] text-[#0068f9] hover:bg-[#d1e4ff] text-[13px] font-semibold transition-all flex items-center justify-center cursor-pointer shadow-2xs"
+                  className="h-[38px] px-4 rounded-lg border border-[#0068f9]/20 bg-[#e8f1ff] text-[#0068f9] hover:bg-[#d1e4ff] text-[13px] font-semibold transition-colors flex items-center justify-center cursor-pointer shadow-2xs"
                 >
                   <span>Add to Wishlist</span>
                 </button>
@@ -1099,7 +1099,7 @@ ${app.notes || 'No extra description provided.'}`;
                         strokeDashoffset={strokeDashoffset}
                         strokeLinecap="round"
                         fill="transparent"
-                        className="transition-all duration-1000 ease-out"
+                        className="transition-[stroke-dashoffset] duration-500 ease-[cubic-bezier(0.23,1,0.32,1)]"
                       />
                     </svg>
                     <div className="absolute flex flex-col items-center justify-center">
@@ -1135,7 +1135,7 @@ ${app.notes || 'No extra description provided.'}`;
           {/* Quick Action Tools Hub (Cover Letter, Interview Prep, Resume Templates & PDF Export) */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             {/* One-Click Cover Letter Generator */}
-            <div className="bg-[#faf9f7] border border-[#efefef] hover:border-[#0068f9]/50 rounded-xl p-4.5 transition-all flex flex-col justify-between space-y-3">
+            <div className="bg-[#faf9f7] border border-[#efefef] hover:border-[#0068f9]/50 rounded-xl p-4.5 transition-colors flex flex-col justify-between space-y-3">
               <div>
                 <h4 className="text-xs font-bold text-[#121722]">Cover Letter Generator</h4>
                 <p className="text-xs text-[#777c86]">One-click tailored to JD & CV</p>
@@ -1143,7 +1143,7 @@ ${app.notes || 'No extra description provided.'}`;
               <button
                 onClick={handleGenerateCoverLetter}
                 disabled={isGeneratingCoverLetter}
-                className="w-full h-[38px] px-3 bg-[#0068f9] hover:bg-[#024bb1] text-white text-[13px] font-semibold rounded-lg transition-all flex items-center justify-center gap-1.5 shadow-2xs cursor-pointer disabled:opacity-70"
+                className="w-full h-[38px] px-3 bg-[#0068f9] hover:bg-[#024bb1] text-white text-[13px] font-semibold rounded-lg transition-[background-color,transform] duration-150 active:scale-[0.97] flex items-center justify-center gap-1.5 shadow-2xs cursor-pointer disabled:opacity-70"
               >
                 {isGeneratingCoverLetter && <Loader2 size={13} className="animate-spin" />}
                 <span>{coverLetterText ? 'Open Cover Letter Studio' : 'Generate Cover Letter'}</span>
@@ -1151,7 +1151,7 @@ ${app.notes || 'No extra description provided.'}`;
             </div>
 
             {/* Interview Preparation Guide */}
-            <div className="bg-[#faf9f7] border border-[#efefef] hover:border-[#0068f9]/50 rounded-xl p-4.5 transition-all flex flex-col justify-between space-y-3">
+            <div className="bg-[#faf9f7] border border-[#efefef] hover:border-[#0068f9]/50 rounded-xl p-4.5 transition-colors flex flex-col justify-between space-y-3">
               <div>
                 <h4 className="text-xs font-bold text-[#121722]">Interview Preparation</h4>
                 <p className="text-xs text-[#777c86]">Resume-grounded STAR strategies</p>
@@ -1159,7 +1159,7 @@ ${app.notes || 'No extra description provided.'}`;
               <button
                 onClick={() => handleGenerateInterviewGuide(true)}
                 disabled={isGeneratingInterviewGuide}
-                className="w-full h-[38px] px-3 bg-[#0068f9] hover:bg-[#024bb1] text-white text-[13px] font-semibold rounded-lg transition-all flex items-center justify-center gap-1.5 shadow-2xs cursor-pointer disabled:opacity-70"
+                className="w-full h-[38px] px-3 bg-[#0068f9] hover:bg-[#024bb1] text-white text-[13px] font-semibold rounded-lg transition-[background-color,transform] duration-150 active:scale-[0.97] flex items-center justify-center gap-1.5 shadow-2xs cursor-pointer disabled:opacity-70"
               >
                 {isGeneratingInterviewGuide && <Loader2 size={13} className="animate-spin" />}
                 <span>{interviewGuideText ? 'Open Prep Studio' : 'Generate Prep Guide'}</span>
@@ -1167,7 +1167,7 @@ ${app.notes || 'No extra description provided.'}`;
             </div>
 
             {/* Tailored Resume & 4 Templates with PDF Export */}
-            <div className="bg-[#faf9f7] border border-[#efefef] hover:border-[#0068f9]/50 rounded-xl p-4.5 transition-all flex flex-col justify-between space-y-3">
+            <div className="bg-[#faf9f7] border border-[#efefef] hover:border-[#0068f9]/50 rounded-xl p-4.5 transition-colors flex flex-col justify-between space-y-3">
               <div>
                 <h4 className="text-xs font-bold text-[#121722]">4 Resume Templates</h4>
                 <p className="text-xs text-[#777c86]">Single / Two Column & PDF Export</p>
@@ -1175,7 +1175,7 @@ ${app.notes || 'No extra description provided.'}`;
               <button
                 onClick={handleTailorResume}
                 disabled={isTailoringResume}
-                className="w-full h-[38px] px-3 bg-[#0068f9] hover:bg-[#024bb1] text-white text-[13px] font-semibold rounded-lg transition-all flex items-center justify-center gap-1.5 shadow-2xs cursor-pointer disabled:opacity-70"
+                className="w-full h-[38px] px-3 bg-[#0068f9] hover:bg-[#024bb1] text-white text-[13px] font-semibold rounded-lg transition-[background-color,transform] duration-150 active:scale-[0.97] flex items-center justify-center gap-1.5 shadow-2xs cursor-pointer disabled:opacity-70"
               >
                 {isTailoringResume && <Loader2 size={13} className="animate-spin" />}
                 <span>{tailoredResume ? 'Open Resume Studio' : 'Tailor & Export Resume'}</span>
@@ -1243,7 +1243,7 @@ ${app.notes || 'No extra description provided.'}`;
 
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 {result.interview_questions.map((q, idx) => (
-                  <div key={idx} className="bg-[#faf9f7] border border-[#efefef] rounded-lg p-4 space-y-2 hover:border-[#0068f9]/40 transition-all">
+                  <div key={idx} className="bg-[#faf9f7] border border-[#efefef] rounded-lg p-4 space-y-2 hover:border-[#0068f9]/40 transition-colors">
                     <span className="w-6 h-6 rounded-full bg-[#0068f9]/10 text-[#0068f9] font-bold flex items-center justify-center text-xs">
                       {idx + 1}
                     </span>
@@ -1280,7 +1280,7 @@ ${app.notes || 'No extra description provided.'}`;
               {steps.map((step, index) => (
                 <React.Fragment key={index}>
                   <StepperItem step={index + 1} className="relative flex items-center w-full z-10">
-                    <StepperTrigger className="flex items-center gap-3 text-left w-full p-2.5 rounded-lg hover:bg-[#faf9f7] transition-all cursor-pointer group border border-transparent data-[state=active]:bg-[#faf9f7] data-[state=active]:border-[#efefef]">
+                    <StepperTrigger className="flex items-center gap-3 text-left w-full p-2.5 rounded-lg hover:bg-[#faf9f7] transition-colors cursor-pointer group border border-transparent data-[state=active]:bg-[#faf9f7] data-[state=active]:border-[#efefef]">
                       <StepperIndicator className="size-7 text-xs font-bold border border-[#e5e7eb] bg-[#f3f4f6] text-[#6b7280] data-[state=active]:bg-[#121722] data-[state=active]:text-white data-[state=active]:border-[#121722] data-[state=completed]:bg-[#121722] data-[state=completed]:text-white data-[state=completed]:border-[#121722] transition-colors shrink-0 rounded-full shadow-2xs">
                         {index + 1}
                       </StepperIndicator>
@@ -1384,7 +1384,7 @@ ${app.notes || 'No extra description provided.'}`;
                       <div
                         onDragOver={handleDragOver}
                         onDrop={handleDrop}
-                        className={`border-2 border-dashed rounded-xl p-6 text-center transition-all cursor-pointer flex-1 flex flex-col items-center justify-center min-h-[220px] ${
+                        className={`border-2 border-dashed rounded-xl p-6 text-center transition-[background-color,border-color] cursor-pointer flex-1 flex flex-col items-center justify-center min-h-[220px] ${
                           cvFile || storedResume ? 'border-[#0068f9] bg-[#e8f1ff]/20' : 'border-[#efefef] hover:border-[#0068f9] bg-[#faf9f7]'
                         }`}
                       >
@@ -1492,7 +1492,7 @@ ${app.notes || 'No extra description provided.'}`;
                   <button
                     type="button"
                     onClick={() => setCurrentStep(1)}
-                    className="h-[38px] w-[100px] px-4 rounded-lg border border-[#efefef] bg-white hover:bg-[#faf9f7] text-[#121722] font-medium text-[13px] transition-all flex items-center justify-center cursor-pointer shrink-0"
+                    className="h-[38px] w-[100px] px-4 rounded-lg border border-[#efefef] bg-white hover:bg-[#faf9f7] text-[#121722] font-medium text-[13px] transition-colors flex items-center justify-center cursor-pointer shrink-0"
                   >
                     Back
                   </button>
@@ -1509,7 +1509,7 @@ ${app.notes || 'No extra description provided.'}`;
                       }
                     }}
                     disabled={!validateStep(2)}
-                    className={`h-[38px] ${awaitingCvTransfer ? 'min-w-[140px] px-5' : 'w-[120px] px-4'} rounded-lg bg-[#0068f9] hover:bg-[#024bb1] text-white font-medium text-[13px] shadow-2xs transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 shrink-0`}
+                    className={`h-[38px] ${awaitingCvTransfer ? 'min-w-[140px] px-5' : 'w-[120px] px-4'} rounded-lg bg-[#0068f9] hover:bg-[#024bb1] text-white font-medium text-[13px] shadow-2xs transition-[background-color,transform] duration-150 active:scale-[0.97] flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 shrink-0`}
                   >
                     <span className="truncate">{awaitingCvTransfer ? 'Begin Evaluation' : 'Next'}</span>
                   </button>
@@ -1564,7 +1564,7 @@ ${app.notes || 'No extra description provided.'}`;
                   <button
                     type="button"
                     onClick={() => setCurrentStep(2)}
-                    className="h-[38px] w-[100px] px-4 rounded-lg border border-[#efefef] bg-white hover:bg-[#faf9f7] text-[#121722] font-medium text-[13px] transition-all flex items-center justify-center cursor-pointer shrink-0"
+                    className="h-[38px] w-[100px] px-4 rounded-lg border border-[#efefef] bg-white hover:bg-[#faf9f7] text-[#121722] font-medium text-[13px] transition-colors flex items-center justify-center cursor-pointer shrink-0"
                   >
                     Back
                   </button>
@@ -1573,7 +1573,7 @@ ${app.notes || 'No extra description provided.'}`;
                     type="button"
                     onClick={handleAnalyzeMatch}
                     disabled={isLoading || isExtractingPdf || !validateStep(3)}
-                    className="h-[38px] min-w-[120px] px-5 rounded-lg bg-[#0068f9] hover:bg-[#024bb1] text-white font-medium text-[13px] shadow-2xs transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 shrink-0"
+                    className="h-[38px] min-w-[120px] px-5 rounded-lg bg-[#0068f9] hover:bg-[#024bb1] text-white font-medium text-[13px] shadow-2xs transition-[background-color,transform] duration-150 active:scale-[0.97] flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 shrink-0"
                   >
                     {isLoading ? (
                       <>

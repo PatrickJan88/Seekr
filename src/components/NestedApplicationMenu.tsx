@@ -55,7 +55,7 @@ export function NestedApplicationMenu({
       }}
     >
       <DropdownMenu.Trigger asChild>
-        <button ref={triggerRef} className="flex items-center w-full h-[38px] bg-[#faf9f7] border border-[#efefef] rounded-lg text-[13px] px-4 focus:outline-none focus:ring-1 focus:ring-[#0068f9] shadow-2xs hover:bg-[#f3f2ef] transition-all cursor-pointer font-medium">
+        <button ref={triggerRef} className="flex items-center w-full h-[38px] bg-[#faf9f7] border border-[#efefef] rounded-lg text-[13px] px-4 focus:outline-none focus:ring-1 focus:ring-[#0068f9] shadow-2xs hover:bg-[#f3f2ef] transition-colors cursor-pointer font-medium">
           <Briefcase className="text-[#a5a5a5] mr-2 shrink-0" size={14} />
           <span className="text-[#121722] truncate flex-1 text-left">
             {selectedApp
@@ -72,7 +72,7 @@ export function NestedApplicationMenu({
         <DropdownMenu.Content
           align={menuAlign}
           collisionPadding={16}
-          className="z-[100] min-w-[280px] w-[var(--radix-dropdown-menu-trigger-width)] max-h-[50vh] overflow-y-auto bg-white rounded-2xl border border-[#efefef] shadow-xl p-1.5 space-y-0.5 animate-in fade-in-80 zoom-in-95 custom-scrollbar"
+          className="z-[100] min-w-[280px] w-[var(--radix-dropdown-menu-trigger-width)] max-h-[50vh] overflow-y-auto bg-white rounded-2xl border border-[#efefef] shadow-xl p-1.5 space-y-0.5 origin-[var(--radix-dropdown-menu-content-transform-origin)] animate-in fade-in-80 zoom-in-95 duration-150 custom-scrollbar"
           sideOffset={8}
         >
           <div className="pb-1.5 mb-1 border-b border-[#f1f3f5] sticky top-0 bg-white z-10">
@@ -84,7 +84,7 @@ export function NestedApplicationMenu({
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 onKeyDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()} // Prevent spacebar from closing menu
-                className="w-full pl-8 pr-3 py-1.5 text-[13px] bg-[#faf9f7] border border-[#efefef] rounded-[10px] focus:outline-none focus:ring-1 focus:ring-[#0068f9] transition-all text-[#121722] placeholder:text-[#a5a5a5]"
+                className="w-full pl-8 pr-3 py-1.5 text-[13px] bg-[#faf9f7] border border-[#efefef] rounded-[10px] focus:outline-none focus:ring-1 focus:ring-[#0068f9] transition-[border-color,box-shadow] text-[#121722] placeholder:text-[#a5a5a5]"
               />
             </div>
           </div>
@@ -131,7 +131,7 @@ export function NestedApplicationMenu({
 
                   <DropdownMenu.Portal>
                     <DropdownMenu.SubContent
-                      className="z-[100] min-w-[260px] max-w-[320px] max-h-[50vh] overflow-y-auto bg-white rounded-2xl border border-[#efefef] shadow-lg p-1.5 space-y-0.5 animate-in fade-in-80 zoom-in-95 custom-scrollbar"
+                      className="z-[100] min-w-[260px] max-w-[320px] max-h-[50vh] overflow-y-auto bg-white rounded-2xl border border-[#efefef] shadow-lg p-1.5 space-y-0.5 origin-[var(--radix-dropdown-menu-content-transform-origin)] animate-in fade-in-80 zoom-in-95 duration-150 custom-scrollbar"
                       sideOffset={4}
                     >
                       {apps.map((app) => (

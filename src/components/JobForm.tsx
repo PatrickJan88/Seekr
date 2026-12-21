@@ -717,7 +717,7 @@ export function JobForm({ initialData, onSave, onCancel, onDelete, isDemo = fals
   };
 
   return (
-    <div className="fixed top-0 bottom-0 right-0 left-0 md:left-[var(--sidebar-offset,0px)] bg-[#121722]/50 backdrop-blur-sm flex items-center justify-center p-4 z-50 transition-all duration-300">
+    <div className="fixed top-0 bottom-0 right-0 left-0 md:left-[var(--sidebar-offset,0px)] bg-[#121722]/50 backdrop-blur-sm flex items-center justify-center p-4 z-50 animate-in fade-in duration-150">
       <div className="bg-white rounded-2xl shadow-2xl max-w-2xl w-full max-h-[90vh] flex flex-col overflow-hidden border border-[#efefef]">
         <div className="flex items-center justify-between p-6 border-b border-[#efefef] shrink-0">
           <div className="flex items-center gap-3">
@@ -729,7 +729,7 @@ export function JobForm({ initialData, onSave, onCancel, onDelete, isDemo = fals
           <div className="flex items-center gap-2">
             <button
               onClick={onCancel}
-              className="inline-flex items-center justify-center rounded-lg text-sm font-medium transition-all hover:bg-[#faf9f7] h-9 w-9 p-0 text-[#777c86] hover:text-[#121722] cursor-pointer"
+              className="inline-flex items-center justify-center rounded-lg text-sm font-medium transition-colors hover:bg-[#faf9f7] h-9 w-9 p-0 text-[#777c86] hover:text-[#121722] cursor-pointer"
             >
               <X size={20} />
             </button>
@@ -758,14 +758,14 @@ export function JobForm({ initialData, onSave, onCancel, onDelete, isDemo = fals
                 onChange={e => setPasteText(e.target.value)} 
                 rows={3} 
                 placeholder="Paste job description..."
-                className="w-full px-3.5 py-2.5 border border-[#efefef] rounded-lg bg-white focus:border-[#0068f9] focus:ring-1 focus:ring-[#0068f9] outline-none transition-all text-xs text-[#121722] resize-y"
+                className="w-full px-3.5 py-2.5 border border-[#efefef] rounded-lg bg-white focus:border-[#0068f9] focus:ring-1 focus:ring-[#0068f9] outline-none transition-[border-color,box-shadow] text-xs text-[#121722] resize-y"
               />
               {extractError && <div className="text-red-500 text-xs font-medium">{extractError}</div>}
               <button 
                 type="button" 
                 onClick={handleExtract}
                 disabled={isExtracting || !pasteText.trim()}
-                className={`self-start gap-2 inline-flex items-center justify-center rounded-lg text-[13px] font-medium transition-all border border-[#efefef] bg-white text-[#121722] shadow-2xs hover:bg-[#faf9f7] h-[38px] px-4 cursor-pointer ${(isExtracting || !pasteText.trim()) ? "opacity-50 cursor-not-allowed" : ""}`}
+                className={`self-start gap-2 inline-flex items-center justify-center rounded-lg text-[13px] font-medium transition-colors border border-[#efefef] bg-white text-[#121722] shadow-2xs hover:bg-[#faf9f7] h-[38px] px-4 cursor-pointer ${(isExtracting || !pasteText.trim()) ? "opacity-50 cursor-not-allowed" : ""}`}
               >
                 {isExtracting ? <Loader2 size={16} className="animate-spin text-[#0068f9]" /> : <Wand2 size={16} className="text-[#0068f9]" />}
                 {isExtracting ? 'Extracting...' : 'Auto-fill fields'}
@@ -777,11 +777,11 @@ export function JobForm({ initialData, onSave, onCancel, onDelete, isDemo = fals
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="min-w-0">
               <label className="block text-xs font-semibold text-[#121722] mb-1.5">{trackingSystem === 'academic' ? 'Institution / University' : 'Company'} *</label>
-              <input type="text" name="company" value={formData.company || ''} onChange={handleChange} className="w-full h-[38px] px-3.5 border border-[#efefef] rounded-lg bg-[#faf9f7] focus:border-[#0068f9] focus:ring-1 focus:ring-[#0068f9] outline-none transition-all text-[13px] text-[#121722]" />
+              <input type="text" name="company" value={formData.company || ''} onChange={handleChange} className="w-full h-[38px] px-3.5 border border-[#efefef] rounded-lg bg-[#faf9f7] focus:border-[#0068f9] focus:ring-1 focus:ring-[#0068f9] outline-none transition-[border-color,box-shadow] text-[13px] text-[#121722]" />
             </div>
             <div className="min-w-0">
               <label className="block text-xs font-semibold text-[#121722] mb-1.5">{trackingSystem === 'academic' ? 'Academic Title / Position' : 'Position'} *</label>
-              <input type="text" name="position" value={formData.position || ''} onChange={handleChange} className="w-full h-[38px] px-3.5 border border-[#efefef] rounded-lg bg-[#faf9f7] focus:border-[#0068f9] focus:ring-1 focus:ring-[#0068f9] outline-none transition-all text-[13px] text-[#121722]" />
+              <input type="text" name="position" value={formData.position || ''} onChange={handleChange} className="w-full h-[38px] px-3.5 border border-[#efefef] rounded-lg bg-[#faf9f7] focus:border-[#0068f9] focus:ring-1 focus:ring-[#0068f9] outline-none transition-[border-color,box-shadow] text-[13px] text-[#121722]" />
             </div>
             {/* 2-Level Location Selection */}
             <div className="sm:col-span-2 min-w-0 space-y-1">
@@ -815,7 +815,7 @@ export function JobForm({ initialData, onSave, onCancel, onDelete, isDemo = fals
                     value={customCityText}
                     onChange={e => handleCustomCityChange(e.target.value)}
                     placeholder="Enter custom city or province details"
-                    className="w-full h-[38px] px-3.5 border border-[#efefef] rounded-lg bg-[#faf9f7] focus:border-[#0068f9] focus:ring-1 focus:ring-[#0068f9] outline-none transition-all text-[13px] text-[#121722]"
+                    className="w-full h-[38px] px-3.5 border border-[#efefef] rounded-lg bg-[#faf9f7] focus:border-[#0068f9] focus:ring-1 focus:ring-[#0068f9] outline-none transition-[border-color,box-shadow] text-[13px] text-[#121722]"
                   />
                 </div>
               )}
@@ -853,7 +853,7 @@ export function JobForm({ initialData, onSave, onCancel, onDelete, isDemo = fals
                 name="appliedDate"
                 value={formData.appliedDate?.split('T')[0] || ''}
                 onChange={handleChange}
-                className="seekr-date-input w-full min-w-0 max-w-full h-[38px] px-3.5 border border-[#efefef] rounded-lg bg-[#faf9f7] outline-none focus:outline-none focus-visible:outline-none focus:ring-0 transition-all text-[13px] text-[#121722] [color-scheme:light]"
+                className="seekr-date-input w-full min-w-0 max-w-full h-[38px] px-3.5 border border-[#efefef] rounded-lg bg-[#faf9f7] outline-none focus:outline-none focus-visible:outline-none focus:ring-0 transition-colors text-[13px] text-[#121722] [color-scheme:light]"
               />
             </div>
             <div className="min-w-0 overflow-hidden">
@@ -864,7 +864,7 @@ export function JobForm({ initialData, onSave, onCancel, onDelete, isDemo = fals
                   name="nextInterviewDate"
                   value={formData.nextInterviewDate?.slice(0, 16) || ''}
                   onChange={handleChange}
-                  className={`seekr-date-input w-full min-w-0 max-w-full h-[38px] pl-3.5 ${formData.nextInterviewDate ? 'pr-[54px]' : 'pr-3.5'} border rounded-lg bg-[#faf9f7] outline-none focus:outline-none focus-visible:outline-none focus:ring-0 transition-all text-[13px] text-[#121722] [color-scheme:light] ${
+                  className={`seekr-date-input w-full min-w-0 max-w-full h-[38px] pl-3.5 ${formData.nextInterviewDate ? 'pr-[54px]' : 'pr-3.5'} border rounded-lg bg-[#faf9f7] outline-none focus:outline-none focus-visible:outline-none focus:ring-0 transition-colors text-[13px] text-[#121722] [color-scheme:light] ${
                     isPastInterview
                       ? 'border-amber-400'
                       : 'border-[#efefef]'
@@ -913,16 +913,16 @@ export function JobForm({ initialData, onSave, onCancel, onDelete, isDemo = fals
               />
               {formData.reminder === 'custom' && (
                 <div className="mt-2 flex items-center gap-2 min-w-0">
-                  <input type="date" name="customReminderDate" value={formData.customReminderDate?.split('T')[0] || ''} onChange={handleChange} className="seekr-date-input flex-1 min-w-0 max-w-full h-[38px] px-3.5 border border-[#efefef] rounded-lg bg-[#faf9f7] focus:border-[#0068f9] focus:ring-1 focus:ring-[#0068f9] outline-none transition-all text-[13px] text-[#121722] [color-scheme:light]" placeholder="Start Date" />
+                  <input type="date" name="customReminderDate" value={formData.customReminderDate?.split('T')[0] || ''} onChange={handleChange} className="seekr-date-input flex-1 min-w-0 max-w-full h-[38px] px-3.5 border border-[#efefef] rounded-lg bg-[#faf9f7] focus:border-[#0068f9] focus:ring-1 focus:ring-[#0068f9] outline-none transition-[border-color,box-shadow] text-[13px] text-[#121722] [color-scheme:light]" placeholder="Start Date" />
                   <span className="text-[#777c86] text-[13px] shrink-0">to</span>
-                  <input type="date" name="customReminderEndDate" value={formData.customReminderEndDate?.split('T')[0] || ''} onChange={handleChange} className="seekr-date-input flex-1 min-w-0 max-w-full h-[38px] px-3.5 border border-[#efefef] rounded-lg bg-[#faf9f7] focus:border-[#0068f9] focus:ring-1 focus:ring-[#0068f9] outline-none transition-all text-[13px] text-[#121722] [color-scheme:light]" placeholder="End Date" />
+                  <input type="date" name="customReminderEndDate" value={formData.customReminderEndDate?.split('T')[0] || ''} onChange={handleChange} className="seekr-date-input flex-1 min-w-0 max-w-full h-[38px] px-3.5 border border-[#efefef] rounded-lg bg-[#faf9f7] focus:border-[#0068f9] focus:ring-1 focus:ring-[#0068f9] outline-none transition-[border-color,box-shadow] text-[13px] text-[#121722] [color-scheme:light]" placeholder="End Date" />
                 </div>
               )}
             </div>
 
             <div className="min-w-0">
               <label className="block text-xs font-semibold text-[#121722] mb-1.5">Contact Email</label>
-              <input type="email" name="contactEmail" value={formData.contactEmail || ''} onChange={handleChange} className="w-full h-[38px] px-3.5 border border-[#efefef] rounded-lg bg-[#faf9f7] focus:border-[#0068f9] focus:ring-1 focus:ring-[#0068f9] outline-none transition-all text-[13px] text-[#121722]" />
+              <input type="email" name="contactEmail" value={formData.contactEmail || ''} onChange={handleChange} className="w-full h-[38px] px-3.5 border border-[#efefef] rounded-lg bg-[#faf9f7] focus:border-[#0068f9] focus:ring-1 focus:ring-[#0068f9] outline-none transition-[border-color,box-shadow] text-[13px] text-[#121722]" />
             </div>
           </div>
 
@@ -935,7 +935,7 @@ export function JobForm({ initialData, onSave, onCancel, onDelete, isDemo = fals
               onChange={handleChange}
               rows={5}
               placeholder="Add key thoughts, interview preparation notes, or follow-up milestones..."
-              className="w-full px-3.5 py-2.5 border border-[#efefef] rounded-lg bg-[#faf9f7] focus:bg-white focus:border-[#0068f9] focus:ring-1 focus:ring-[#0068f9] outline-none transition-all text-xs text-[#121722] leading-relaxed resize-y min-h-[110px]"
+              className="w-full px-3.5 py-2.5 border border-[#efefef] rounded-lg bg-[#faf9f7] focus:bg-white focus:border-[#0068f9] focus:ring-1 focus:ring-[#0068f9] outline-none transition-[background-color,border-color,box-shadow] text-xs text-[#121722] leading-relaxed resize-y min-h-[110px]"
             ></textarea>
           </div>
 
@@ -975,7 +975,7 @@ export function JobForm({ initialData, onSave, onCancel, onDelete, isDemo = fals
                           href={formattedUrl}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="p-1.5 rounded-lg text-[#777c86] hover:text-[#0068f9] hover:bg-[#eef5ff] transition-all flex items-center justify-center cursor-pointer"
+                          className="p-1.5 rounded-lg text-[#777c86] hover:text-[#0068f9] hover:bg-[#eef5ff] transition-colors flex items-center justify-center cursor-pointer"
                           title="Open link in new tab"
                         >
                           <ExternalLink className="h-4 w-4" />
@@ -984,7 +984,7 @@ export function JobForm({ initialData, onSave, onCancel, onDelete, isDemo = fals
                       <button
                         type="button"
                         onClick={() => handleRemoveLink(index)}
-                        className="p-1.5 rounded-lg text-[#777c86] hover:text-rose-600 hover:bg-rose-50 transition-all flex items-center justify-center cursor-pointer"
+                        className="p-1.5 rounded-lg text-[#777c86] hover:text-rose-600 hover:bg-rose-50 transition-colors flex items-center justify-center cursor-pointer"
                         title="Remove link"
                       >
                         <Trash2 className="h-4 w-4" />
@@ -996,7 +996,7 @@ export function JobForm({ initialData, onSave, onCancel, onDelete, isDemo = fals
               <button
                 type="button"
                 onClick={() => handleAddLink()}
-                className="w-full h-[38px] flex items-center justify-center gap-1 text-[13px] font-medium text-[#777c86] hover:text-[#0068f9] bg-[#faf9f7] hover:bg-[#eef5ff] px-3 rounded-lg border border-dashed border-[#d5d7da] hover:border-[#0068f9]/30 transition-all cursor-pointer"
+                className="w-full h-[38px] flex items-center justify-center gap-1 text-[13px] font-medium text-[#777c86] hover:text-[#0068f9] bg-[#faf9f7] hover:bg-[#eef5ff] px-3 rounded-lg border border-dashed border-[#d5d7da] hover:border-[#0068f9]/30 transition-colors cursor-pointer"
               >
                 <Plus size={14} />
                 Add Link
@@ -1040,14 +1040,14 @@ export function JobForm({ initialData, onSave, onCancel, onDelete, isDemo = fals
           ) : <div></div>}
           
           <div className="flex gap-3">
-            <button type="button" onClick={onCancel} className="inline-flex items-center justify-center rounded-lg text-[13px] font-medium transition-all border border-[#efefef] bg-white text-[#121722] hover:bg-[#faf9f7] h-[38px] px-5 shadow-2xs cursor-pointer">
+            <button type="button" onClick={onCancel} className="inline-flex items-center justify-center rounded-lg text-[13px] font-medium transition-colors border border-[#efefef] bg-white text-[#121722] hover:bg-[#faf9f7] h-[38px] px-5 shadow-2xs cursor-pointer">
               Cancel
             </button>
             <button 
               type="submit" 
               form="job-form" 
               disabled={isSaving} 
-              className="inline-flex items-center justify-center rounded-lg text-[13px] font-medium transition-all bg-[#0068f9] hover:bg-[#024bb1] text-white shadow-2xs h-[38px] px-5 cursor-pointer"
+              className="inline-flex items-center justify-center rounded-lg text-[13px] font-medium transition-[background-color,transform] duration-150 active:scale-[0.97] bg-[#0068f9] hover:bg-[#024bb1] text-white shadow-2xs h-[38px] px-5 cursor-pointer"
             >
               {isDemo ? 'Read-Only (Demo)' : isSaving ? 'Saving...' : 'Save Application'}
             </button>
