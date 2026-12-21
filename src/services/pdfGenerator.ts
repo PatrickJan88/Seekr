@@ -98,7 +98,7 @@ export async function generatePdfFromHtml(html: string, options: GeneratePdfOpti
       // For Resume Studio: 0.5in (36pt) margins for balanced, uncompressed 1-page presentation
       // For Studio A4 documents: 22mm (62.4pt)
       const docMargins = isResumeStudio
-        ? { top: 36, bottom: 36, left: 36, right: 36 }
+        ? { top: 36, bottom: 44, left: 36, right: 36 }
         : (isStudioA4 ? { top: 62, bottom: 56, left: 62.4, right: 62.4 } : { top: 36, bottom: 45, left: 36, right: 36 });
 
       // Create PDFKit document (Letter size for Resume Studio, A4 for European / general studios)
@@ -1096,7 +1096,7 @@ export async function generatePdfFromHtml(html: string, options: GeneratePdfOpti
 
         // Page descriptor on bottom right
         doc.text(
-          isResumeStudio ? 'Resume' : `Page ${i + 1} of ${totalPages}`,
+          `Page ${i + 1} of ${totalPages}`,
           doc.page.width - doc.page.margins.right - 100,
           footerY,
           {

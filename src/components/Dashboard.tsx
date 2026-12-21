@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useLayoutEffect, useRef, useMemo, Suspense } from 'react';
+import { createPortal } from 'react-dom';
 import { JobApplication, JobStatus, UserResume, toCanonicalStatus, AppNotification } from '../types';
 import { getApplications, addApplication, updateApplication, deleteApplication, addApplicationsBatch, deleteAllApplications } from '../db/applications';
 import { Kanban } from './Kanban';
@@ -866,7 +867,10 @@ export function Dashboard({ isDemo = false }: DashboardProps) {
     }
   };
 
-  const handleSave = async (appData: Partial<JobApplication>) => {
+  const handleSave = async (
+    appData: Partial<JobApplication>,
+    options?: { toastMessage?: string; silentToast?: boolean }
+  ) => {
     if (isDemo) {
       toast.info('Demo Mode: Adding and editing applications is restricted in this portfolio preview.');
       setIsFormOpen(false);
@@ -889,7 +893,9 @@ export function Dashboard({ isDemo = false }: DashboardProps) {
         };
         await updateApplication(editingApp.id, payload);
         setApplications(apps => apps.map(a => a.id === editingApp.id ? { ...a, ...payload } as JobApplication : a));
-        toast.success('Application updated successfully');
+        if (!options?.silentToast) {
+          toast.success(options?.toastMessage || 'Application updated successfully');
+        }
       } else {
         const appliedTime = appData.appliedDate ? (parseDateToMs(appData.appliedDate) || now) : now;
         const newApp = await addApplication({ 
@@ -898,7 +904,9 @@ export function Dashboard({ isDemo = false }: DashboardProps) {
           lastManualUpdate: appliedTime 
         } as any);
         setApplications(apps => [newApp, ...apps]);
-        toast.success('Application saved successfully');
+        if (!options?.silentToast) {
+          toast.success(options?.toastMessage || 'Application saved successfully');
+        }
       }
       setIsFormOpen(false);
       setEditingApp(null);
@@ -1386,8 +1394,8 @@ export function Dashboard({ isDemo = false }: DashboardProps) {
       )}
       
       
-      {showImportModal && (
-        <div className="fixed top-0 bottom-0 right-0 left-0 md:left-[var(--sidebar-offset,0px)] bg-[#121722]/40 backdrop-blur-xs z-[100] flex items-center justify-center p-4 transition-opacity duration-150">
+      {showImportModal && typeof document !== 'undefined' && createPortal(
+        <div className="fixed inset-0 bg-[#121722]/40 backdrop-blur-xs z-[150] flex items-center justify-center p-4 transition-opacity duration-150">
           <div className="bg-white rounded-2xl border border-[#efefef] shadow-lg w-full max-w-md overflow-hidden flex flex-col p-6">
             <div className="flex justify-between items-center mb-6">
               <h2 className="text-xl font-bold text-[#121722]">Import Data</h2>
@@ -1422,11 +1430,12 @@ export function Dashboard({ isDemo = false }: DashboardProps) {
                </div>
             )}
           </div>
-        </div>
+        </div>,
+        document.body
       )}
       
-      {deleteConfirmId && (
-        <div className="fixed top-0 bottom-0 right-0 left-0 md:left-[var(--sidebar-offset,0px)] bg-[#121722]/40 backdrop-blur-xs z-[100] flex items-center justify-center p-4 transition-opacity duration-150">
+      {deleteConfirmId && typeof document !== 'undefined' && createPortal(
+        <div className="fixed inset-0 bg-[#121722]/40 backdrop-blur-xs z-[150] flex items-center justify-center p-4 transition-opacity duration-150">
           <div className="bg-white rounded-2xl border border-[#efefef] shadow-lg w-full max-w-md overflow-hidden">
             <div className="p-6">
               <h2 className="text-xl font-bold text-[#121722] mb-2">Delete Application?</h2>
@@ -1452,11 +1461,12 @@ export function Dashboard({ isDemo = false }: DashboardProps) {
               </div>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
-      {showClearConfirm && (
-        <div className="fixed top-0 bottom-0 right-0 left-0 md:left-[var(--sidebar-offset,0px)] bg-[#121722]/40 backdrop-blur-xs z-[100] flex items-center justify-center p-4 transition-opacity duration-150">
+      {showClearConfirm && typeof document !== 'undefined' && createPortal(
+        <div className="fixed inset-0 bg-[#121722]/40 backdrop-blur-xs z-[150] flex items-center justify-center p-4 transition-opacity duration-150">
           <div className="bg-white rounded-2xl border border-[#efefef] shadow-lg w-full max-w-md overflow-hidden">
             <div className="p-6">
               <h2 className="text-xl font-bold text-[#121722] mb-2">Clear All Data?</h2>
@@ -1482,7 +1492,8 @@ export function Dashboard({ isDemo = false }: DashboardProps) {
               </div>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* New User Onboarding Stepper Modal */}

@@ -1,6 +1,9 @@
 import { TailoredResumeData } from '../types';
 import { formatCoverLetterSpacing } from './coverLetterFormat';
 
+const SEEKR_FOOTER_URL = 'https://seekr-v5am.onrender.com/';
+const A4_WIDTH_PT = 595.28;
+
 function slugifyFilename(value: string, fallback: string): string {
   const cleaned = String(value || '')
     .trim()
@@ -8,6 +11,52 @@ function slugifyFilename(value: string, fallback: string): string {
     .replace(/^_+|_+$/g, '')
     .slice(0, 40);
   return cleaned || fallback;
+}
+
+function buildApplicationStudioFooter(horizontalMargin: number, pageWidth = A4_WIDTH_PT) {
+  const contentWidth = pageWidth - horizontalMargin * 2;
+  return (currentPage: number, pageCount: number) => ({
+    margin: [horizontalMargin, 10, horizontalMargin, 0],
+    stack: [
+      {
+        canvas: [
+          {
+            type: 'line',
+            x1: 0,
+            y1: 0,
+            x2: contentWidth,
+            y2: 0,
+            lineWidth: 0.6,
+            lineColor: '#E2E8F0',
+          },
+        ],
+        margin: [0, 0, 0, 5],
+      },
+      {
+        columns: [
+          {
+            text: [
+              { text: 'Powered by Seekr ', color: '#64748B' },
+              {
+                text: SEEKR_FOOTER_URL,
+                link: SEEKR_FOOTER_URL,
+                color: '#64748B',
+              },
+            ],
+            fontSize: 8,
+            width: '*',
+          },
+          {
+            text: `Page ${currentPage} of ${pageCount}`,
+            alignment: 'right',
+            fontSize: 8,
+            color: '#64748B',
+            width: 'auto',
+          },
+        ],
+      },
+    ],
+  });
 }
 
 let cachedPdfMakePromise: Promise<any> | null = null;
@@ -106,7 +155,7 @@ function buildSectionHeader(label: string) {
             type: 'line',
             x1: 0,
             y1: 0,
-            x2: 515,
+            x2: 515.28,
             y2: 0,
             lineWidth: 0.6,
             lineColor: '#E2E8F0',
@@ -291,10 +340,11 @@ export async function downloadTailoredCvPdf(
 
   const docDefinition = {
     pageSize: 'A4',
-    pageMargins: [40, 38, 40, 38],
+    pageMargins: [40, 38, 40, 50],
     defaultStyle: {
       font: 'Roboto',
     },
+    footer: buildApplicationStudioFooter(40),
     content,
   };
 
@@ -356,7 +406,7 @@ export async function downloadCoverLetterPdf(
           type: 'line',
           x1: 0,
           y1: 0,
-          x2: 515,
+          x2: 499.28,
           y2: 0,
           lineWidth: 0.75,
           lineColor: '#E2E8F0',
@@ -388,10 +438,11 @@ export async function downloadCoverLetterPdf(
 
   const docDefinition = {
     pageSize: 'A4',
-    pageMargins: [48, 46, 48, 46],
+    pageMargins: [48, 46, 48, 54],
     defaultStyle: {
       font: 'Roboto',
     },
+    footer: buildApplicationStudioFooter(48),
     content,
   };
 

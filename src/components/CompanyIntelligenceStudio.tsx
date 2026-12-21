@@ -167,7 +167,7 @@ const DEMO_COMPANY_TEARDOWN: CompanyTeardownData = {
 
 interface CompanyIntelligenceStudioProps {
   applications?: JobApplication[];
-  onAddToWishlist?: (app: Partial<JobApplication>) => void;
+  onAddToWishlist?: (app: Partial<JobApplication>, options?: { toastMessage?: string; silentToast?: boolean }) => void | Promise<void>;
   onViewWishlist?: (app?: JobApplication) => void;
   initialCompanyName?: string;
   initialWebsiteUrl?: string;
@@ -1106,14 +1106,18 @@ export const CompanyIntelligenceStudio: React.FC<CompanyIntelligenceStudioProps>
                               toast.info('Demo Mode: Adding applications to Wishlist is prohibited in this view-only portfolio showcase.');
                               return;
                             }
-                            onAddToWishlist({
-                              company: currentTeardown.companyName,
-                              companyUrl: currentTeardown.websiteUrl,
-                              status: 'Wishlist',
-                              role: 'Product / Engineering',
-                              notes: `Auto-linked from Company Intelligence Studio:\n${currentTeardown.tagline}`
-                            });
-                            toast.success(`Added ${currentTeardown.companyName} to your Wishlist!`);
+                            void Promise.resolve(
+                              onAddToWishlist(
+                                {
+                                  company: currentTeardown.companyName,
+                                  companyUrl: currentTeardown.websiteUrl,
+                                  status: 'Wishlist',
+                                  role: 'Product / Engineering',
+                                  notes: `Auto-linked from Company Intelligence Studio:\n${currentTeardown.tagline}`
+                                },
+                                { toastMessage: `Added ${currentTeardown.companyName} to your Wishlist!` }
+                              )
+                            ).catch(() => {});
                           }}
                           className={`flex items-center gap-1.5 px-4 py-1.5 text-xs font-semibold rounded-lg transition-colors shadow-2xs ${
                             isDemo

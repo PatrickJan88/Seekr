@@ -43,6 +43,7 @@ interface ApplyKitDrawerProps {
   status: 'idle' | 'generating' | 'ready' | 'error';
   errorMessage?: string;
   hasUploadedCv: boolean;
+  isMarkedApplied?: boolean;
   isCvOutdated?: boolean;
   savedToCloud?: boolean;
   isDemo: boolean;
@@ -72,6 +73,7 @@ export function ApplyKitDrawer({
   status,
   errorMessage,
   hasUploadedCv,
+  isMarkedApplied = false,
   isCvOutdated = false,
   savedToCloud = false,
   isDemo,
@@ -282,7 +284,7 @@ export function ApplyKitDrawer({
   const effectiveKit = hasUploadedCv ? kit : null;
   const isGenerating = status === 'generating';
   const hasTailoredResults = Boolean(hasUploadedCv && effectiveKit && !isGenerating);
-  const isApplied = Boolean(effectiveKit?.appliedAt);
+  const isApplied = Boolean(isMarkedApplied || effectiveKit?.appliedAt);
   const qaCount = hasTailoredResults ? draftQa.length : 0;
   const replyRate = effectiveKit?.employerReplyRate || job.employer_reply_rate;
   const replySpeed = effectiveKit?.employerReplySpeed || job.employer_reply_speed;
@@ -409,7 +411,7 @@ export function ApplyKitDrawer({
               {job.candidate_required_location && (
                 <>
                   <span aria-hidden="true" className="text-[#c4c8d0]">·</span>
-                  <span className="truncate max-w-[200px]">{job.candidate_required_location}</span>
+                  <span>{job.candidate_required_location}</span>
                 </>
               )}
               {replyRate && (

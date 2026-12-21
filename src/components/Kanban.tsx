@@ -1,6 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { JobApplication, JobStatus, getWorkTypeBadgeStyle, getStatusLabel, toCanonicalStatus, isStatusMatching } from '../types';
-import { Calendar, Building, MoreVertical, LayoutDashboard, List, MapPin, X, Info, Link2, ExternalLink, Sparkles, Building2 } from 'lucide-react';
+import { Calendar, Building, LayoutDashboard, List, MapPin, X, Info, Link2, ExternalLink, Sparkles, Building2 } from 'lucide-react';
 import { ListView } from './ListView';
 import { matchLocation } from './ApplicationMap';
 import { Dropdown } from './ui/Dropdown';
@@ -387,9 +387,6 @@ export function Kanban({
               >
                 <div className="flex justify-between items-start gap-2 mb-2 min-w-0">
                   <h4 className="font-bold text-sm text-[#121722] truncate min-w-0 flex-1">{app.position}</h4>
-                  <button type="button" className="text-[#777c86] opacity-0 group-hover:opacity-100 transition-opacity hover:text-[#121722] shrink-0">
-                    <MoreVertical size={16} />
-                  </button>
                 </div>
                 <div className="flex items-center gap-1.5 text-xs text-[#777c86] mb-3 flex-wrap min-w-0 max-w-full">
                   <span className="truncate max-w-full" title={app.company}>{app.company}</span>

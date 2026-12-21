@@ -124,7 +124,10 @@ interface GlobalMarketProps {
   trackingSystem?: 'industry' | 'academic';
   selectedRole?: string;
   isDemo: boolean;
-  onAddToWishlist?: (app: any) => void;
+  onAddToWishlist?: (
+    app: any,
+    options?: { toastMessage?: string; silentToast?: boolean }
+  ) => void | Promise<void>;
   onSendToEvaluator?: (payload: {
     jobDescription: string;
     targetRole: string;
@@ -307,7 +310,7 @@ export function GlobalMarket({
   const [showMarketSettings, setShowMarketSettings] = useState(false);
   const [marketSettingsInitialStep, setMarketSettingsInitialStep] = useState<MarketPreferenceStep>(1);
   const [activeMarketTab, setActiveMarketTab] = useState<'market' | 'for-you'>(() =>
-    initialSharedTarget ? 'market' : requestedTab?.tab || 'market'
+    initialSharedTarget ? 'market' : requestedTab?.tab || 'for-you'
   );
   const [tailoredDigest, setTailoredDigest] = useState<TailoredMarketDigest | null>(() =>
     isDemo ? DEMO_FOR_YOU_DIGEST : loadCachedDigest(accountScope, trackingSystem)
@@ -1495,6 +1498,32 @@ export function GlobalMarket({
   const kitsByJobIdRef = useRef(kitsByJobId);
   kitsByJobIdRef.current = kitsByJobId;
 
+  const appliedJobsStorageKey = `seekr_applied_jobs_${accountScope}`;
+  const [appliedAtByJobId, setAppliedAtByJobId] = useState<Record<string, number>>(() => {
+    if (isDemo) return {};
+    try {
+      const raw = localStorage.getItem(`seekr_applied_jobs_${accountScope}`);
+      const parsed = raw ? JSON.parse(raw) : {};
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch {
+      return {};
+    }
+  });
+
+  useEffect(() => {
+    if (isDemo) {
+      setAppliedAtByJobId({});
+      return;
+    }
+    try {
+      const raw = localStorage.getItem(appliedJobsStorageKey);
+      const parsed = raw ? JSON.parse(raw) : {};
+      setAppliedAtByJobId(parsed && typeof parsed === 'object' ? parsed : {});
+    } catch {
+      setAppliedAtByJobId({});
+    }
+  }, [appliedJobsStorageKey, isDemo]);
+
   const currentCvFingerprint = React.useMemo(
     () =>
       isDemo
@@ -1762,6 +1791,27 @@ export function GlobalMarket({
     setKitsSyncedToCloud((prev) => prev || savedToCloud);
   };
 
+  const markJobIdApplied = React.useCallback(
+    async (jobIdStr: string, kit?: PreparedApplicationKit | null, appliedAt = Date.now()) => {
+      setAppliedAtByJobId((prev) => {
+        const next = { ...prev, [jobIdStr]: appliedAt };
+        try {
+          localStorage.setItem(appliedJobsStorageKey, JSON.stringify(next));
+        } catch {}
+        return next;
+      });
+
+      if (kit) {
+        const { kit: updatedKit, savedToCloud } = await patchApplicationKit(accountScope, kit, {
+          appliedAt,
+        });
+        setKitsByJobId((prev) => ({ ...prev, [jobIdStr]: updatedKit }));
+        setKitsSyncedToCloud((prev) => prev || savedToCloud);
+      }
+    },
+    [accountScope, appliedJobsStorageKey]
+  );
+
   const handleMarkKitApplied = async (kit: PreparedApplicationKit | null, jobCtx: ApplyKitJobContext) => {
     if (isDemo) {
       toast.info('Demo Mode: Creating new applications is restricted in this preview.');
@@ -1772,27 +1822,32 @@ export function GlobalMarket({
     const sourceJob = matchingCard?.job;
     const fallbackLocation = jobCtx.candidate_required_location || 'Remote';
     const predictedWorkType = sourceJob ? predictWorkType(sourceJob) : undefined;
+    const statusToast = `Marked ${jobCtx.company_name} as Applied`;
 
-    onAddToWishlist?.({
-      company: jobCtx.company_name,
-      position: jobCtx.title,
-      location: fallbackLocation,
-      ...(predictedWorkType ? { workType: predictedWorkType } : {}),
-      status: 'Applied',
-      appliedDate: new Date().toISOString().split('T')[0],
-      notes: `${
-        typeof jobCtx.fitScore === 'number' ? `Jobs for You (${jobCtx.fitScore}% fit)` : 'Jobs for You'
-      }${kit ? ' · Apply Kit prepared' : ''}\nJob Link: ${jobCtx.url}`,
-    });
-
-    if (kit) {
-      const { kit: updatedKit, savedToCloud } = await patchApplicationKit(accountScope, kit, {
-        appliedAt: Date.now(),
-      });
-      setKitsByJobId((prev) => ({ ...prev, [jobIdStr]: updatedKit }));
-      setKitsSyncedToCloud((prev) => prev || savedToCloud);
+    try {
+      await onAddToWishlist?.(
+        {
+          company: jobCtx.company_name,
+          position: jobCtx.title,
+          location: fallbackLocation,
+          ...(predictedWorkType ? { workType: predictedWorkType } : {}),
+          status: 'Applied',
+          appliedDate: new Date().toISOString().split('T')[0],
+          notes: `${
+            typeof jobCtx.fitScore === 'number' ? `Jobs for You (${jobCtx.fitScore}% fit)` : 'Jobs for You'
+          }${kit ? ' · Apply Kit prepared' : ''}\nJob Link: ${jobCtx.url}`,
+        },
+        { toastMessage: statusToast }
+      );
+    } catch {
+      return;
     }
-    toast.success(`Marked ${jobCtx.company_name} as Applied`);
+
+    await markJobIdApplied(jobIdStr, kit);
+
+    if (!onAddToWishlist) {
+      toast.success(statusToast);
+    }
   };
 
   const retryFailedTopKits = () => {
@@ -2004,7 +2059,6 @@ export function GlobalMarket({
               className="shrink-0"
               tabClassName="px-3 @[860px]:px-4"
               items={[
-                { id: 'market', label: 'Job Market' },
                 {
                   id: 'for-you',
                   label: 'Jobs for You',
@@ -2015,6 +2069,7 @@ export function GlobalMarket({
                       </span>
                     ) : undefined,
                 },
+                { id: 'market', label: 'All Jobs' },
               ]}
             />
 
@@ -2365,7 +2420,7 @@ export function GlobalMarket({
                       : 'idle';
                     const isKitReady = Boolean(kit);
                     const isKitGenerating = kitState === 'generating';
-                    const isKitApplied = Boolean(kit?.appliedAt);
+                    const isKitApplied = Boolean(kit?.appliedAt || appliedAtByJobId[jobKey]);
 
                     return (
                       <div
@@ -2443,118 +2498,6 @@ export function GlobalMarket({
                                   }}
                                   className="absolute right-0 top-full mt-1.5 w-max bg-white border border-[#efefef] rounded-2xl shadow-xl z-50 p-1.5 space-y-0.5 overflow-hidden animate-in fade-in-50 zoom-in-95 duration-150"
                                 >
-                                  {onSendToEvaluator && (
-                                    <button
-                                      type="button"
-                                      role="menuitem"
-                                      onClick={(e) => {
-                                        e.preventDefault();
-                                        e.stopPropagation();
-                                        setOpenCardMenuId(null);
-                                        const cleanDescription = stripHtml(job.description, 12000);
-                                        const locationStr = job.candidate_required_location
-                                          ? job.candidate_required_location
-                                          : (job.parsed_location?.city ? `${job.parsed_location.city}, ${job.parsed_location.country}` : '');
-                                        const formattedJd = [
-                                          `Job Title: ${job.title}`,
-                                          `Company: ${job.company_name}`,
-                                          locationStr ? `Location: ${locationStr}` : '',
-                                          job.job_type ? `Job Type: ${job.job_type}` : '',
-                                          job.url ? `Job Link: ${job.url}` : '',
-                                          '',
-                                          'Job Description:',
-                                          cleanDescription,
-                                        ]
-                                          .filter((line, idx, arr) => !(line === '' && arr[idx - 1] === ''))
-                                          .join('\n');
-
-                                        const matchedRole = matchEvaluatorRole(
-                                          {
-                                            title: job.title,
-                                            category: job.category,
-                                            tags: job.tags,
-                                            description: cleanDescription,
-                                          },
-                                          trackingSystem
-                                        );
-
-                                        onSendToEvaluator({
-                                          jobDescription: formattedJd,
-                                          targetRole: matchedRole,
-                                          jobTitle: job.title,
-                                          companyName: job.company_name,
-                                          jobUrl: job.url,
-                                        });
-                                      }}
-                                      className="seekr-evaluate-match-item w-full flex items-center px-3 py-2 rounded-[10px] text-[13px] font-medium text-[#121722] hover:bg-[#faf9f7] transition-colors cursor-pointer text-left whitespace-nowrap"
-                                    >
-                                      <span className="seekr-evaluate-match-text">Evaluate Match</span>
-                                    </button>
-                                  )}
-
-                                  <button
-                                    type="button"
-                                    role="menuitem"
-                                    onClick={(e) => {
-                                      e.preventDefault();
-                                      e.stopPropagation();
-                                      setOpenCardMenuId(null);
-                                      if (isDemo) {
-                                        toast.info('Demo Mode: Creating new applications is restricted in this preview.');
-                                        return;
-                                      }
-                                      const predictedWorkType = predictWorkType(job);
-                                      const fallbackLocation = job.candidate_required_location
-                                        ? job.candidate_required_location
-                                        : (job.parsed_location?.city ? `${job.parsed_location.city}, ${job.parsed_location.country}` : 'Remote');
-
-                                      onAddToWishlist?.({
-                                        company: job.company_name,
-                                        position: job.title,
-                                        location: fallbackLocation,
-                                        ...(predictedWorkType ? { workType: predictedWorkType } : {}),
-                                        ...(displaySalary ? { salary: displaySalary } : {}),
-                                        status: 'Applied',
-                                        appliedDate: new Date().toISOString().split('T')[0],
-                                        notes: `${hasUploadedCv ? `Jobs for You (${insight.fitScore}% fit)` : 'Jobs for You'}${insight.tailoredReason ? `\nWhy match: ${insight.tailoredReason}` : ''}\nJob Link: ${job.url}\n\nDescription:\n${stripHtml(job.description)}`
-                                      });
-                                    }}
-                                    className="w-full flex items-center px-3 py-2 rounded-[10px] text-[13px] font-medium text-[#121722] hover:bg-[#faf9f7] transition-colors cursor-pointer text-left whitespace-nowrap"
-                                  >
-                                    <span>Add to Applied</span>
-                                  </button>
-
-                                  <button
-                                    type="button"
-                                    role="menuitem"
-                                    onClick={(e) => {
-                                      e.preventDefault();
-                                      e.stopPropagation();
-                                      setOpenCardMenuId(null);
-                                      if (isDemo) {
-                                        toast.info('Demo Mode: Creating new applications is restricted in this preview.');
-                                        return;
-                                      }
-                                      const predictedWorkType = predictWorkType(job);
-                                      const fallbackLocation = job.candidate_required_location
-                                        ? job.candidate_required_location
-                                        : (job.parsed_location?.city ? `${job.parsed_location.city}, ${job.parsed_location.country}` : 'Remote');
-
-                                      onAddToWishlist?.({
-                                        company: job.company_name,
-                                        position: job.title,
-                                        location: fallbackLocation,
-                                        ...(predictedWorkType ? { workType: predictedWorkType } : {}),
-                                        ...(displaySalary ? { salary: displaySalary } : {}),
-                                        status: 'Wishlist',
-                                        notes: `${hasUploadedCv ? `Jobs for You (${insight.fitScore}% fit)` : 'Jobs for You'}${insight.tailoredReason ? `\nWhy match: ${insight.tailoredReason}` : ''}\nJob Link: ${job.url}\n\nDescription:\n${stripHtml(job.description)}`
-                                      });
-                                    }}
-                                    className="w-full flex items-center px-3 py-2 rounded-[10px] text-[13px] font-medium text-[#121722] hover:bg-[#faf9f7] transition-colors cursor-pointer text-left whitespace-nowrap"
-                                  >
-                                    <span>Add to Wishlist</span>
-                                  </button>
-
                                   <button
                                     type="button"
                                     role="menuitem"
@@ -2725,11 +2668,18 @@ export function GlobalMarket({
                     const fallbackMenuId = `for-you-fallback-${job.id}`;
                     const isCardMenuOpen = openCardMenuId === fallbackMenuId;
                     const isSharedHighlight = highlightedSharedJobId === job.id;
+                    const fallbackKey = String(job.id);
+                    const fallbackKit = hasUploadedCv ? kitsByJobId[fallbackKey] : undefined;
+                    const fallbackKitState = hasUploadedCv
+                      ? kitStatusByJobId[fallbackKey] || (fallbackKit ? 'ready' : 'idle')
+                      : 'idle';
+                    const isFallbackGenerating = fallbackKitState === 'generating';
+                    const isFallbackApplied = Boolean(fallbackKit?.appliedAt || appliedAtByJobId[fallbackKey]);
 
                     return (
                       <div
                         key={fallbackMenuId}
-                        onClick={() => openApplyKitForJob(job, undefined, !kitsByJobId[String(job.id)] && hasUploadedCv)}
+                        onClick={() => openApplyKitForJob(job, undefined, !fallbackKit && hasUploadedCv)}
                         className={`bg-[#faf9f7] rounded-xl p-5 hover:border-[#0068f9]/30 hover:shadow-md transition-[border-color,box-shadow] duration-150 flex flex-col h-full group relative w-full border cursor-pointer ${
                           isCardMenuOpen ? 'z-40' : 'hover:z-30 focus-within:z-30'
                         } ${
@@ -2790,118 +2740,6 @@ export function GlobalMarket({
                                   }}
                                   className="absolute right-0 top-full mt-1.5 w-max bg-white border border-[#efefef] rounded-2xl shadow-xl z-50 p-1.5 space-y-0.5 overflow-hidden animate-in fade-in-50 zoom-in-95 duration-150"
                                 >
-                                  {onSendToEvaluator && (
-                                    <button
-                                      type="button"
-                                      role="menuitem"
-                                      onClick={(e) => {
-                                        e.preventDefault();
-                                        e.stopPropagation();
-                                        setOpenCardMenuId(null);
-                                        const cleanDescription = stripHtml(job.description, 12000);
-                                        const locationStr = job.candidate_required_location
-                                          ? job.candidate_required_location
-                                          : (job.parsed_location?.city ? `${job.parsed_location.city}, ${job.parsed_location.country}` : '');
-                                        const formattedJd = [
-                                          `Job Title: ${job.title}`,
-                                          `Company: ${job.company_name}`,
-                                          locationStr ? `Location: ${locationStr}` : '',
-                                          job.job_type ? `Job Type: ${job.job_type}` : '',
-                                          job.url ? `Job Link: ${job.url}` : '',
-                                          '',
-                                          'Job Description:',
-                                          cleanDescription,
-                                        ]
-                                          .filter((line, idx, arr) => !(line === '' && arr[idx - 1] === ''))
-                                          .join('\n');
-
-                                        const matchedRole = matchEvaluatorRole(
-                                          {
-                                            title: job.title,
-                                            category: job.category,
-                                            tags: job.tags,
-                                            description: cleanDescription,
-                                          },
-                                          trackingSystem
-                                        );
-
-                                        onSendToEvaluator({
-                                          jobDescription: formattedJd,
-                                          targetRole: matchedRole,
-                                          jobTitle: job.title,
-                                          companyName: job.company_name,
-                                          jobUrl: job.url,
-                                        });
-                                      }}
-                                      className="seekr-evaluate-match-item w-full flex items-center px-3 py-2 rounded-[10px] text-[13px] font-medium text-[#121722] hover:bg-[#faf9f7] transition-colors cursor-pointer text-left whitespace-nowrap"
-                                    >
-                                      <span className="seekr-evaluate-match-text">Evaluate Match</span>
-                                    </button>
-                                  )}
-
-                                  <button
-                                    type="button"
-                                    role="menuitem"
-                                    onClick={(e) => {
-                                      e.preventDefault();
-                                      e.stopPropagation();
-                                      setOpenCardMenuId(null);
-                                      if (isDemo) {
-                                        toast.info('Demo Mode: Creating new applications is restricted in this preview.');
-                                        return;
-                                      }
-                                      const predictedWorkType = predictWorkType(job);
-                                      const fallbackLocation = job.candidate_required_location
-                                        ? job.candidate_required_location
-                                        : (job.parsed_location?.city ? `${job.parsed_location.city}, ${job.parsed_location.country}` : 'Remote');
-
-                                      onAddToWishlist?.({
-                                        company: job.company_name,
-                                        position: job.title,
-                                        location: fallbackLocation,
-                                        ...(predictedWorkType ? { workType: predictedWorkType } : {}),
-                                        ...(job.salary ? { salary: job.salary } : {}),
-                                        status: 'Applied',
-                                        appliedDate: new Date().toISOString().split('T')[0],
-                                        notes: `Jobs for You\nJob Link: ${job.url}\n\nDescription:\n${stripHtml(job.description)}`
-                                      });
-                                    }}
-                                    className="w-full flex items-center px-3 py-2 rounded-[10px] text-[13px] font-medium text-[#121722] hover:bg-[#faf9f7] transition-colors cursor-pointer text-left whitespace-nowrap"
-                                  >
-                                    <span>Add to Applied</span>
-                                  </button>
-
-                                  <button
-                                    type="button"
-                                    role="menuitem"
-                                    onClick={(e) => {
-                                      e.preventDefault();
-                                      e.stopPropagation();
-                                      setOpenCardMenuId(null);
-                                      if (isDemo) {
-                                        toast.info('Demo Mode: Creating new applications is restricted in this preview.');
-                                        return;
-                                      }
-                                      const predictedWorkType = predictWorkType(job);
-                                      const fallbackLocation = job.candidate_required_location
-                                        ? job.candidate_required_location
-                                        : (job.parsed_location?.city ? `${job.parsed_location.city}, ${job.parsed_location.country}` : 'Remote');
-
-                                      onAddToWishlist?.({
-                                        company: job.company_name,
-                                        position: job.title,
-                                        location: fallbackLocation,
-                                        ...(predictedWorkType ? { workType: predictedWorkType } : {}),
-                                        ...(job.salary ? { salary: job.salary } : {}),
-                                        status: 'Wishlist',
-                                        notes: `Jobs for You\nJob Link: ${job.url}\n\nDescription:\n${stripHtml(job.description)}`
-                                      });
-                                    }}
-                                    className="w-full flex items-center px-3 py-2 rounded-[10px] text-[13px] font-medium text-[#121722] hover:bg-[#faf9f7] transition-colors cursor-pointer text-left whitespace-nowrap"
-                                  >
-                                    <span>Add to Wishlist</span>
-                                  </button>
-
                                   <button
                                     type="button"
                                     role="menuitem"
@@ -3009,7 +2847,7 @@ export function GlobalMarket({
                               ? kitStatusByJobId[fallbackKey] || (fallbackKit ? 'ready' : 'idle')
                               : 'idle';
                             const isFallbackGenerating = fallbackKitState === 'generating';
-                            const isFallbackApplied = Boolean(fallbackKit?.appliedAt);
+                            const isFallbackApplied = Boolean(fallbackKit?.appliedAt || appliedAtByJobId[fallbackKey]);
                             return (
                               <div className="pt-2.5 border-t border-[#efefef] flex items-center justify-between gap-2 relative z-20">
                                 <div className="min-w-0 text-[11px] tabular-nums truncate">
@@ -3203,59 +3041,69 @@ export function GlobalMarket({
                             </button>
                           )}
 
-                          <button
-                            type="button"
-                            role="menuitem"
-                            onClick={(e) => {
-                              e.preventDefault();
-                              e.stopPropagation();
-                              setOpenCardMenuId(null);
-                              const predictedWorkType = predictWorkType(job);
-                              const fallbackLocation = job.candidate_required_location
-                                ? job.candidate_required_location
-                                : (job.parsed_location?.city ? `${job.parsed_location.city}, ${job.parsed_location.country}` : '');
+                          {!(appliedAtByJobId[String(job.id)] || (hasUploadedCv && kitsByJobId[String(job.id)]?.appliedAt)) && (
+                            <>
+                              <button
+                                type="button"
+                                role="menuitem"
+                                onClick={async (e) => {
+                                  e.preventDefault();
+                                  e.stopPropagation();
+                                  setOpenCardMenuId(null);
+                                  const predictedWorkType = predictWorkType(job);
+                                  const fallbackLocation = job.candidate_required_location
+                                    ? job.candidate_required_location
+                                    : (job.parsed_location?.city ? `${job.parsed_location.city}, ${job.parsed_location.country}` : '');
 
-                              onAddToWishlist?.({
-                                company: job.company_name,
-                                position: job.title,
-                                location: fallbackLocation,
-                                ...(predictedWorkType ? { workType: predictedWorkType } : {}),
-                                ...(job.salary ? { salary: job.salary } : {}),
-                                status: 'Applied',
-                                appliedDate: new Date().toISOString().split('T')[0],
-                                notes: `Added from Job Market.\nJob Link: ${job.url}\n\nDescription:\n${stripHtml(job.description)}`
-                              });
-                            }}
-                            className="w-full flex items-center px-3 py-2 rounded-[10px] text-[13px] font-medium text-[#121722] hover:bg-[#faf9f7] transition-colors cursor-pointer text-left whitespace-nowrap"
-                          >
-                            <span>Add to Applied</span>
-                          </button>
+                                  try {
+                                    await onAddToWishlist?.({
+                                      company: job.company_name,
+                                      position: job.title,
+                                      location: fallbackLocation,
+                                      ...(predictedWorkType ? { workType: predictedWorkType } : {}),
+                                      ...(job.salary ? { salary: job.salary } : {}),
+                                      status: 'Applied',
+                                      appliedDate: new Date().toISOString().split('T')[0],
+                                      notes: `Added from Job Market.\nJob Link: ${job.url}\n\nDescription:\n${stripHtml(job.description)}`
+                                    });
+                                    await markJobIdApplied(
+                                      String(job.id),
+                                      hasUploadedCv ? kitsByJobId[String(job.id)] : undefined
+                                    );
+                                  } catch {}
+                                }}
+                                className="w-full flex items-center px-3 py-2 rounded-[10px] text-[13px] font-medium text-[#121722] hover:bg-[#faf9f7] transition-colors cursor-pointer text-left whitespace-nowrap"
+                              >
+                                <span>Add to Applied</span>
+                              </button>
 
-                          <button
-                            type="button"
-                            role="menuitem"
-                            onClick={(e) => {
-                              e.preventDefault();
-                              e.stopPropagation();
-                              setOpenCardMenuId(null);
-                              const predictedWorkType = predictWorkType(job);
-                              const fallbackLocation = job.candidate_required_location
-                                ? job.candidate_required_location
-                                : (job.parsed_location?.city ? `${job.parsed_location.city}, ${job.parsed_location.country}` : '');
+                              <button
+                                type="button"
+                                role="menuitem"
+                                onClick={(e) => {
+                                  e.preventDefault();
+                                  e.stopPropagation();
+                                  setOpenCardMenuId(null);
+                                  const predictedWorkType = predictWorkType(job);
+                                  const fallbackLocation = job.candidate_required_location
+                                    ? job.candidate_required_location
+                                    : (job.parsed_location?.city ? `${job.parsed_location.city}, ${job.parsed_location.country}` : '');
 
-                              onAddToWishlist?.({
-                                company: job.company_name,
-                                position: job.title,
-                                location: fallbackLocation,
-                                ...(predictedWorkType ? { workType: predictedWorkType } : {}),
-                                status: 'Wishlist',
-                                notes: `Added from Job Market.\nJob Link: ${job.url}\n\nDescription:\n${stripHtml(job.description)}`
-                              });
-                            }}
-                            className="w-full flex items-center px-3 py-2 rounded-[10px] text-[13px] font-medium text-[#121722] hover:bg-[#faf9f7] transition-colors cursor-pointer text-left whitespace-nowrap"
-                          >
-                            <span>Add to Wishlist</span>
-                          </button>
+                                  onAddToWishlist?.({
+                                    company: job.company_name,
+                                    position: job.title,
+                                    location: fallbackLocation,
+                                    ...(predictedWorkType ? { workType: predictedWorkType } : {}),
+                                    status: 'Wishlist',
+                                    notes: `Added from Job Market.\nJob Link: ${job.url}\n\nDescription:\n${stripHtml(job.description)}`
+                                  });
+                                }}
+                                className="w-full flex items-center px-3 py-2 rounded-[10px] text-[13px] font-medium text-[#121722] hover:bg-[#faf9f7] transition-colors cursor-pointer text-left whitespace-nowrap"
+                              >
+                                <span>Add to Wishlist</span>
+                              </button>
+                            </>
+                          )}
 
                           <button
                             type="button"
@@ -3438,9 +3286,9 @@ export function GlobalMarket({
       )}
 
       {/* Unified Share Modal */}
-      {shareModal && (
+      {shareModal && typeof document !== 'undefined' && createPortal(
         <div
-          className="fixed inset-0 z-[120] bg-[#121722]/40 backdrop-blur-[2px] flex items-center justify-center p-4 animate-in fade-in duration-150"
+          className="fixed inset-0 z-[150] bg-[#121722]/40 backdrop-blur-[2px] flex items-center justify-center p-4 animate-in fade-in duration-150"
           onMouseDown={(e) => {
             shareBackdropMouseDownRef.current = e.target === e.currentTarget;
           }}
@@ -3558,7 +3406,8 @@ export function GlobalMarket({
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
       {showMarketSettings && (
         <MarketPreferencesModal
@@ -3600,6 +3449,11 @@ export function GlobalMarket({
         }
         errorMessage={activeDrawerJob && hasUploadedCv ? kitErrorByJobId[String(activeDrawerJob.id)] : undefined}
         hasUploadedCv={hasUploadedCv}
+        isMarkedApplied={Boolean(
+          activeDrawerJob &&
+            (appliedAtByJobId[String(activeDrawerJob.id)] ||
+              (hasUploadedCv && kitsByJobId[String(activeDrawerJob.id)]?.appliedAt))
+        )}
         isCvOutdated={Boolean(
           activeDrawerJob &&
             hasUploadedCv &&
