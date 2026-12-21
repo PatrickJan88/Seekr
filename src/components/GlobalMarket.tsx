@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { createPortal } from 'react-dom';
-import { Loader2, ExternalLink, MapPin, Briefcase, Clock, Sparkles, X, Share2, Check, Copy, Link2, MoreVertical, Zap, FileText } from 'lucide-react';
+import { Loader2, ExternalLink, MapPin, Briefcase, Clock, Sparkles, X, Share2, Check, Copy, Link2, MoreVertical, Zap, FileText, RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
 import locationsData from '../data/locations.json';
 import { UserResume, PreparedApplicationKit, predictWorkType } from '../types';
@@ -12,6 +12,7 @@ import {
   saveApplicationKit,
   patchApplicationKit,
   readLocalApplicationKits,
+  clearAllApplicationKits,
 } from '../db/applicationKits';
 import { auth } from '../lib/firebase';
 import { getAccountScopeId } from '../lib/accountStorage';
@@ -203,17 +204,20 @@ function JobCardNameWithTooltip({
         href={href}
         target="_blank"
         rel="noopener noreferrer"
-        onClick={onClick}
+        onClick={(e) => {
+          e.stopPropagation();
+          onClick?.();
+        }}
         onMouseEnter={showTooltip}
         onMouseLeave={hideTooltip}
         onFocus={showTooltip}
         onBlur={hideTooltip}
-        className="block min-w-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0068f9] rounded-md"
+        className="group/joblink inline-block max-w-full min-w-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0068f9] rounded-md"
       >
-        <h3 className="font-bold text-[#121722] text-[15px] truncate group-hover:text-[#0068f9] transition-colors">
+        <h3 className="font-bold text-[#121722] text-[15px] truncate group-hover/joblink:text-[#0068f9] group-hover/joblink:underline underline-offset-2 transition-colors">
           {title}
         </h3>
-        <p className="text-sm text-[#777c86] font-medium truncate">
+        <p className="text-sm text-[#777c86] font-medium truncate group-hover/joblink:text-[#0068f9] group-hover/joblink:underline underline-offset-2 transition-colors">
           {companyName}
         </p>
       </a>
@@ -442,43 +446,64 @@ export function GlobalMarket({
   const [storedResume, setStoredResume] = useState<UserResume | null>(() =>
     isDemo ? DEMO_PRODUCT_DESIGNER_RESUME : getStoredLocalResume(auth.currentUser?.uid)
   );
+  const [resumeChecked, setResumeChecked] = useState<boolean>(isDemo);
   const [isMatchedUpActive, setIsMatchedUpActive] = useState<boolean>(false);
   const [isUploadingCv, setIsUploadingCv] = useState<boolean>(false);
 
   useEffect(() => {
     if (isDemo) {
       setStoredResume(DEMO_PRODUCT_DESIGNER_RESUME);
+      setResumeChecked(true);
       return;
     }
+
+    let cancelled = false;
+    setResumeChecked(false);
 
     const fetchResume = async () => {
       const uid = auth.currentUser?.uid;
       if (!uid) {
-        setStoredResume(null);
+        if (!cancelled) {
+          setStoredResume(null);
+          setResumeChecked(true);
+        }
         return;
       }
       const resume = await getUserResume(uid);
+      if (cancelled) return;
       if (resume) {
         setStoredResume(resume);
       } else {
         setStoredResume(null);
       }
+      setResumeChecked(true);
     };
     fetchResume();
 
     const handleResumeUpdated = (e: any) => {
       const updated = e.detail as UserResume | null;
       setStoredResume(updated);
-      if (!updated?.cvText?.trim()) {
+      setResumeChecked(true);
+      if (!updated?.cvText?.trim() && !updated?.fileName) {
         setIsMatchedUpActive(false);
+        setKitsByJobId({});
+        setKitStatusByJobId({});
+        setKitErrorByJobId({});
+        setKitsSyncedToCloud(false);
+        autoPrepAttemptedKeysRef.current.clear();
+        clearAllApplicationKits(accountScope, auth.currentUser?.uid);
+        saveCachedDigest(accountScope, 'industry', null);
+        saveCachedDigest(accountScope, 'academic', null);
+        setTailoredDigest(null);
       }
     };
 
     window.addEventListener(RESUME_UPDATED_EVENT, handleResumeUpdated);
     return () => {
+      cancelled = true;
       window.removeEventListener(RESUME_UPDATED_EVENT, handleResumeUpdated);
     };
-  }, [auth.currentUser?.uid, isDemo]);
+  }, [auth.currentUser?.uid, accountScope, isDemo]);
 
   // Determine effective CV profile from uploaded CV only (no default UI/UX designer fallback)
   const effectiveProfile = React.useMemo<CVProfile | null>(() => {
@@ -1370,11 +1395,33 @@ export function GlobalMarket({
   // Auto-run AI tailoring when schedule window is open (or user clicked Preview Now)
   useEffect(() => {
     if (isDemo) return;
+    if (!resumeChecked) return;
     if (loadedSystemKey !== `${accountScope}:${trackingSystem}`) return;
     if (!marketPrefs.enabled) return;
     if (loading && trackingSystem !== 'academic') return;
     const baseJobs = trackingSystem === 'academic' ? academicJobs : jobs;
     if (baseJobs.length === 0) return;
+
+    // If the cached digest was generated using a CV that has since been deleted, purge it and refresh
+    const digestHasStaleCvHash = (() => {
+      if (!tailoredDigest?.prefsSignature || hasUploadedCv) return false;
+      try {
+        const parsed = JSON.parse(tailoredDigest.prefsSignature);
+        return Boolean(parsed && typeof parsed.cvHash === 'string' && parsed.cvHash.trim().length > 0);
+      } catch {
+        return false;
+      }
+    })();
+
+    if (digestHasStaleCvHash) {
+      saveCachedDigest(accountScope, trackingSystem, null);
+      setTailoredDigest(null);
+      setForcePreviewDigest(true);
+      if (!isTailoringDigest) {
+        runMarketTailoring(marketPrefs, { isAutoScheduled: scheduleEval.isWindowOpen, forceRefresh: true });
+      }
+      return;
+    }
 
     const shouldDisplayDigest = scheduleEval.isWindowOpen || forcePreviewDigest;
     if (!shouldDisplayDigest) return;
@@ -1399,6 +1446,9 @@ export function GlobalMarket({
     scheduleEval.windowKey,
     forcePreviewDigest,
     prefsSignature,
+    resumeChecked,
+    hasUploadedCv,
+    tailoredDigest,
   ]);
 
   const tailoredJobCards = React.useMemo(() => {
@@ -1422,7 +1472,11 @@ export function GlobalMarket({
   // --- Application Kits State (Auto-prepared for Top 3 Jobs for You matches) ---
   const AUTO_PREP_TOP_COUNT = 3;
   const [kitsByJobId, setKitsByJobId] = useState<Record<string, PreparedApplicationKit>>(() =>
-    isDemo ? DEMO_APPLICATION_KITS : readLocalApplicationKits(accountScope)
+    isDemo
+      ? DEMO_APPLICATION_KITS
+      : getStoredLocalResume(auth.currentUser?.uid)
+        ? readLocalApplicationKits(accountScope)
+        : {}
   );
   const [kitStatusByJobId, setKitStatusByJobId] = useState<
     Record<string, 'idle' | 'generating' | 'ready' | 'error'>
@@ -1449,7 +1503,7 @@ export function GlobalMarket({
     [isDemo, storedResume?.cvText, storedResume?.updatedAt]
   );
 
-  // Hydrate saved application kits from Firestore (for signed-in users) + local cache
+  // Hydrate saved application kits from Firestore (for signed-in users) + local cache ONLY when a CV exists
   useEffect(() => {
     if (isDemo) {
       setKitsByJobId(DEMO_APPLICATION_KITS);
@@ -1460,8 +1514,20 @@ export function GlobalMarket({
       return;
     }
 
-    let cancelled = false;
+    if (!resumeChecked) return;
+
     const uid = auth.currentUser?.uid;
+    if (!hasUploadedCv) {
+      setKitsByJobId({});
+      setKitStatusByJobId({});
+      setKitErrorByJobId({});
+      setKitsSyncedToCloud(false);
+      autoPrepAttemptedKeysRef.current.clear();
+      clearAllApplicationKits(accountScope, uid);
+      return;
+    }
+
+    let cancelled = false;
     setKitsByJobId(readLocalApplicationKits(accountScope));
     loadApplicationKits(accountScope, uid).then(({ kitsByJobId: loaded, syncedToCloud }) => {
       if (cancelled) return;
@@ -1480,7 +1546,7 @@ export function GlobalMarket({
     return () => {
       cancelled = true;
     };
-  }, [accountScope, isDemo, auth.currentUser?.uid]);
+  }, [accountScope, isDemo, auth.currentUser?.uid, resumeChecked, hasUploadedCv]);
 
   const generateKitForJob = React.useCallback(
     async (job: MarketJob, fitScore?: number, options?: { silent?: boolean }) => {
@@ -1737,6 +1803,21 @@ export function GlobalMarket({
         generateKitForJob(job, insight.fitScore, { silent: false });
       }
     }
+  };
+
+  const handleRefreshForYou = () => {
+    if (isDemo || isTailoringDigest) return;
+    if (!hasUploadedCv) {
+      setKitsByJobId({});
+      setKitStatusByJobId({});
+      setKitErrorByJobId({});
+      setKitsSyncedToCloud(false);
+      autoPrepAttemptedKeysRef.current.clear();
+      clearAllApplicationKits(accountScope, auth.currentUser?.uid);
+    }
+    saveCachedDigest(accountScope, trackingSystem, null);
+    setForcePreviewDigest(true);
+    runMarketTailoring(marketPrefs, { isAutoScheduled: scheduleEval.isWindowOpen, forceRefresh: true });
   };
 
   const drawerCvInputRef = useRef<HTMLInputElement>(null);
@@ -2209,27 +2290,40 @@ export function GlobalMarket({
                         ? 'Demo preview · Product Designer persona'
                         : `Job Alert scheduled for ${scheduleEval.scheduleSummary}`}
                     </span>
-                    {!isTailoringDigest && topKitsProgress.total > 0 && hasUploadedCv && (
-                      <div className="flex items-center gap-2 text-[11px] tabular-nums whitespace-nowrap shrink-0">
-                        {topKitsProgress.generating > 0 ? (
-                          <span className="inline-flex items-center gap-1.5 text-[#0068f9] font-medium">
-                            <Loader2 size={11} className="animate-spin" />
-                            <span>
-                              Preparing {topKitsProgress.ready + 1} of {topKitsProgress.total} top kits…
+                    <div className="flex items-center gap-2.5 text-[11px] tabular-nums whitespace-nowrap shrink-0">
+                      {!isTailoringDigest && topKitsProgress.total > 0 && hasUploadedCv && (
+                        <>
+                          {topKitsProgress.generating > 0 ? (
+                            <span className="inline-flex items-center gap-1.5 text-[#0068f9] font-medium">
+                              <Loader2 size={11} className="animate-spin" />
+                              <span>
+                                Preparing {topKitsProgress.ready + 1} of {topKitsProgress.total} top kits…
+                              </span>
                             </span>
-                          </span>
-                        ) : null}
-                        {topKitsProgress.failed > 0 && topKitsProgress.generating === 0 && (
-                          <button
-                            type="button"
-                            onClick={retryFailedTopKits}
-                            className="font-semibold text-rose-700 hover:underline cursor-pointer"
-                          >
-                            Retry {topKitsProgress.failed} failed
-                          </button>
-                        )}
-                      </div>
-                    )}
+                          ) : null}
+                          {topKitsProgress.failed > 0 && topKitsProgress.generating === 0 && (
+                            <button
+                              type="button"
+                              onClick={retryFailedTopKits}
+                              className="font-semibold text-rose-700 hover:underline cursor-pointer"
+                            >
+                              Retry {topKitsProgress.failed} failed
+                            </button>
+                          )}
+                        </>
+                      )}
+                      {!isDemo && (
+                        <button
+                          type="button"
+                          disabled={isTailoringDigest}
+                          onClick={handleRefreshForYou}
+                          className="h-7 px-2.5 rounded-md border border-[#0068f9]/25 bg-white hover:bg-[#e8f1ff] text-[#0068f9] text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer transition-colors disabled:opacity-50"
+                        >
+                          <RefreshCw size={11} className={isTailoringDigest ? 'animate-spin' : ''} />
+                          <span>Refresh</span>
+                        </button>
+                      )}
+                    </div>
                   </div>
                   {digestError && (
                     <div className="pt-1.5 border-t border-[#0068f9]/15 flex flex-wrap items-center justify-between gap-2 text-rose-700">
@@ -2264,28 +2358,25 @@ export function GlobalMarket({
                         ? insight.extractedCompensation
                         : '');
 
+                    const jobKey = String(job.id);
+                    const kit = hasUploadedCv ? kitsByJobId[jobKey] : undefined;
+                    const kitState = hasUploadedCv
+                      ? kitStatusByJobId[jobKey] || (kit ? 'ready' : 'idle')
+                      : 'idle';
+                    const isKitReady = Boolean(kit);
+                    const isKitGenerating = kitState === 'generating';
+                    const isKitApplied = Boolean(kit?.appliedAt);
+
                     return (
                       <div
                         key={tailoredMenuId}
-                        className={`bg-[#faf9f7] rounded-xl p-5 hover:border-[#0068f9]/30 hover:shadow-md transition-[border-color,box-shadow] duration-150 flex flex-col h-full group relative w-full border ${
+                        onClick={() => openApplyKitForJob(job, hasUploadedCv ? insight.fitScore : undefined, !isKitReady && hasUploadedCv)}
+                        className={`bg-[#faf9f7] rounded-xl p-5 hover:border-[#0068f9]/30 hover:shadow-md transition-[border-color,box-shadow] duration-150 flex flex-col h-full group relative w-full border cursor-pointer ${
                           isCardMenuOpen ? 'z-40' : 'hover:z-30 focus-within:z-30'
                         } ${
                           isSharedHighlight ? 'border-[#0068f9]/50 ring-1 ring-[#0068f9]/25 bg-[#f5f9ff]/40' : 'border-[#efefef]'
                         }`}
                       >
-                        <a
-                          href={job.url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          onClick={() => {
-                            if (trackingSystem === 'academic' && searchTerm.trim()) {
-                              recordAcademicSearch(searchTerm, 1);
-                            }
-                          }}
-                          className="absolute inset-0 z-10 rounded-xl"
-                          aria-label={`View ${job.title} job at ${job.company_name}`}
-                        />
-
                         <div className="flex items-start justify-between w-full mb-3 gap-3">
                           <div className="flex items-center gap-3 min-w-0 flex-1">
                             <CompanyLogo
@@ -2317,7 +2408,7 @@ export function GlobalMarket({
                             {hasUploadedCv && (
                               <div className={`px-2.5 py-1 rounded-[4px] text-xs font-bold border flex items-center gap-1 shadow-2xs shrink-0 ${
                                 insight.fitScore >= 85
-                                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                  ? 'bg-[#e8f1ff] text-[#0068f9] border-[#0068f9]/25'
                                   : insight.fitScore >= 70
                                   ? 'bg-blue-50 text-[#0068f9] border-blue-200'
                                   : 'bg-neutral-50 text-[#777c86] border-[#efefef]'
@@ -2517,7 +2608,7 @@ export function GlobalMarket({
                               </span>
                             )}
                             {job.tags.some(t => t.includes('offers sponsorship')) && (
-                              <span className="text-[10px] font-semibold bg-[#e3fcef] text-[#006644] px-2 py-0.5 rounded-[4px] border border-[#abf5d1]">
+                              <span className="text-[10px] font-semibold bg-[#e8f1ff] text-[#0068f9] px-2 py-0.5 rounded-[4px] border border-[#0068f9]/20">
                                 Sponsorship Available
                               </span>
                             )}
@@ -2548,7 +2639,7 @@ export function GlobalMarket({
                               })()}</span>
                             </div>
                             {displaySalary && (
-                              <span className="text-xs font-semibold text-green-600 bg-green-50 px-2 py-0.5 rounded-[4px] break-words">
+                              <span className="text-xs font-semibold text-[#0068f9] bg-[#e8f1ff] px-2 py-0.5 rounded-[4px] break-words">
                                 {displaySalary}
                               </span>
                             )}
@@ -2558,7 +2649,7 @@ export function GlobalMarket({
                               {(job.employer_reply_rate || job.employer_reply_speed) ? (
                                 <div className="flex items-center gap-1.5 min-w-0 text-[#525866] font-medium tabular-nums truncate">
                                   {job.employer_reply_rate && (
-                                    <span className="text-[#006644] font-semibold">
+                                    <span className="text-[#0068f9] font-semibold">
                                       {job.employer_reply_rate} reply
                                     </span>
                                   )}
@@ -2590,64 +2681,39 @@ export function GlobalMarket({
                           )}
 
                           {/* Application Kit Readiness & Drawer Trigger */}
-                          {(() => {
-                            const jobKey = String(job.id);
-                            const kit = kitsByJobId[jobKey];
-                            const kitState = kitStatusByJobId[jobKey] || (kit ? 'ready' : 'idle');
-                            const isKitReady = Boolean(kit);
-                            const isKitGenerating = kitState === 'generating';
-                            const isKitApplied = Boolean(kit?.appliedAt);
+                          <div className="pt-2.5 border-t border-[#efefef] flex items-center justify-between gap-2 relative z-20">
+                            <div className="min-w-0 text-[11px] tabular-nums truncate">
+                              {isKitGenerating ? (
+                                <span className="inline-flex items-center gap-1 text-[#0068f9] font-medium">
+                                  <Loader2 size={11} className="animate-spin shrink-0" />
+                                  <span>Preparing...</span>
+                                </span>
+                              ) : isKitApplied ? (
+                                <span className="text-[#0068f9] font-semibold">
+                                  Applied
+                                </span>
+                              ) : kitState === 'error' ? (
+                                <span className="text-rose-700 font-medium">Failed</span>
+                              ) : (
+                                <span className="text-[#121722] font-semibold">
+                                  Ready for Review
+                                </span>
+                              )}
+                            </div>
 
-                            return (
-                              <div className="pt-2.5 border-t border-[#efefef] flex items-center justify-between gap-2 relative z-20">
-                                <div className="min-w-0 text-[11px] tabular-nums truncate">
-                                  {isKitGenerating ? (
-                                    <span className="inline-flex items-center gap-1 text-[#0068f9] font-medium">
-                                      <Loader2 size={11} className="animate-spin shrink-0" />
-                                      <span>Preparing...</span>
-                                    </span>
-                                  ) : isKitApplied ? (
-                                    <span className="text-[#0068f9] font-semibold">
-                                      Applied
-                                    </span>
-                                  ) : isKitReady ? (
-                                    <span className="text-[#121722] font-semibold">
-                                      Ready for Review
-                                    </span>
-                                  ) : kitState === 'error' ? (
-                                    <span className="text-rose-700 font-medium">Failed</span>
-                                  ) : !hasUploadedCv ? null : (
-                                    <span className="text-[#777c86]">Ready to tailor</span>
-                                  )}
-                                </div>
-
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.preventDefault();
-                                    e.stopPropagation();
-                                    openApplyKitForJob(job, hasUploadedCv ? insight.fitScore : undefined, !isKitReady && hasUploadedCv);
-                                  }}
-                                  className={`h-7 px-2.5 rounded-md text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer transition-[background-color,border-color,color,transform] duration-150 active:scale-[0.97] ${
-                                    isKitApplied
-                                      ? 'bg-[#0068f9] hover:bg-[#024bb1] text-white'
-                                      : 'bg-white border border-[#e2e5ea] hover:border-[#0068f9]/40 hover:text-[#0068f9] text-[#121722]'
-                                  }`}
-                                >
-                                  <FileText size={11} className="shrink-0" />
-                                  <span>
-                                    {isKitReady
-                                      ? 'View CV & Letter'
-                                      : isKitGenerating
-                                      ? 'View Progress'
-                                      : kitState === 'error'
-                                      ? 'Retry'
-                                      : 'Tailor CV & Letter'}
-                                  </span>
-                                </button>
-                              </div>
-                            );
-                          })()}
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                openApplyKitForJob(job, hasUploadedCv ? insight.fitScore : undefined, !isKitReady && hasUploadedCv);
+                              }}
+                              className="h-7 px-2.5 rounded-md text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer transition-[background-color,transform] duration-150 active:scale-[0.97] bg-[#0068f9] hover:bg-[#024bb1] text-white"
+                            >
+                              <FileText size={11} className="shrink-0" />
+                              <span>View CV & Letter</span>
+                            </button>
+                          </div>
                         </div>
                       </div>
                     );
@@ -2663,24 +2729,13 @@ export function GlobalMarket({
                     return (
                       <div
                         key={fallbackMenuId}
-                        className={`bg-[#faf9f7] rounded-xl p-5 hover:border-[#0068f9]/30 hover:shadow-md transition-[border-color,box-shadow] duration-150 flex flex-col h-full group relative w-full border ${
+                        onClick={() => openApplyKitForJob(job, undefined, !kitsByJobId[String(job.id)] && hasUploadedCv)}
+                        className={`bg-[#faf9f7] rounded-xl p-5 hover:border-[#0068f9]/30 hover:shadow-md transition-[border-color,box-shadow] duration-150 flex flex-col h-full group relative w-full border cursor-pointer ${
                           isCardMenuOpen ? 'z-40' : 'hover:z-30 focus-within:z-30'
                         } ${
                           isSharedHighlight ? 'border-[#0068f9]/50 ring-1 ring-[#0068f9]/25 bg-[#f5f9ff]/40' : 'border-[#efefef]'
                         }`}
                       >
-                        <a
-                          href={job.url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          onClick={() => {
-                            if (trackingSystem === 'academic' && searchTerm.trim()) {
-                              recordAcademicSearch(searchTerm, 1);
-                            }
-                          }}
-                          className="absolute inset-0 z-10 rounded-xl"
-                          aria-label={`View ${job.title} job at ${job.company_name}`}
-                        />
 
                         <div className="flex items-start justify-between w-full mb-3 gap-3">
                           <div className="flex items-center gap-3 min-w-0 flex-1">
@@ -2874,7 +2929,7 @@ export function GlobalMarket({
                               </span>
                             )}
                             {job.tags.some(t => t.includes('offers sponsorship')) && (
-                              <span className="text-[10px] font-semibold bg-[#e3fcef] text-[#006644] px-2 py-0.5 rounded-[4px] border border-[#abf5d1]">
+                              <span className="text-[10px] font-semibold bg-[#e8f1ff] text-[#0068f9] px-2 py-0.5 rounded-[4px] border border-[#0068f9]/20">
                                 Sponsorship Available
                               </span>
                             )}
@@ -2905,7 +2960,7 @@ export function GlobalMarket({
                               })()}</span>
                             </div>
                             {job.salary && (
-                              <span className="text-xs font-semibold text-green-600 bg-green-50 px-2 py-0.5 rounded-[4px] break-words">
+                              <span className="text-xs font-semibold text-[#0068f9] bg-[#e8f1ff] px-2 py-0.5 rounded-[4px] break-words">
                                 {job.salary}
                               </span>
                             )}
@@ -2915,7 +2970,7 @@ export function GlobalMarket({
                               {(job.employer_reply_rate || job.employer_reply_speed) ? (
                                 <div className="flex items-center gap-1.5 min-w-0 text-[#525866] font-medium tabular-nums truncate">
                                   {job.employer_reply_rate && (
-                                    <span className="text-[#006644] font-semibold">
+                                    <span className="text-[#0068f9] font-semibold">
                                       {job.employer_reply_rate} reply
                                     </span>
                                   )}
@@ -2945,6 +3000,52 @@ export function GlobalMarket({
                               )}
                             </div>
                           )}
+
+                          {/* Consistent Application Kit Footer on fallback cards */}
+                          {(() => {
+                            const fallbackKey = String(job.id);
+                            const fallbackKit = hasUploadedCv ? kitsByJobId[fallbackKey] : undefined;
+                            const fallbackKitState = hasUploadedCv
+                              ? kitStatusByJobId[fallbackKey] || (fallbackKit ? 'ready' : 'idle')
+                              : 'idle';
+                            const isFallbackGenerating = fallbackKitState === 'generating';
+                            const isFallbackApplied = Boolean(fallbackKit?.appliedAt);
+                            return (
+                              <div className="pt-2.5 border-t border-[#efefef] flex items-center justify-between gap-2 relative z-20">
+                                <div className="min-w-0 text-[11px] tabular-nums truncate">
+                                  {isFallbackGenerating ? (
+                                    <span className="inline-flex items-center gap-1 text-[#0068f9] font-medium">
+                                      <Loader2 size={11} className="animate-spin shrink-0" />
+                                      <span>Preparing...</span>
+                                    </span>
+                                  ) : isFallbackApplied ? (
+                                    <span className="text-[#0068f9] font-semibold">
+                                      Applied
+                                    </span>
+                                  ) : fallbackKitState === 'error' ? (
+                                    <span className="text-rose-700 font-medium">Failed</span>
+                                  ) : (
+                                    <span className="text-[#121722] font-semibold">
+                                      Ready for Review
+                                    </span>
+                                  )}
+                                </div>
+
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.preventDefault();
+                                    e.stopPropagation();
+                                    openApplyKitForJob(job, undefined, !fallbackKit && hasUploadedCv);
+                                  }}
+                                  className="h-7 px-2.5 rounded-md text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer transition-[background-color,transform] duration-150 active:scale-[0.97] bg-[#0068f9] hover:bg-[#024bb1] text-white"
+                                >
+                                  <FileText size={11} className="shrink-0" />
+                                  <span>View CV & Letter</span>
+                                </button>
+                              </div>
+                            );
+                          })()}
                         </div>
                       </div>
                     );
@@ -3019,7 +3120,7 @@ export function GlobalMarket({
                     {hasUploadedCv && isMatchedUpActive && matchScore && (
                       <div className={`px-2.5 py-1 rounded-[4px] text-xs font-bold border flex items-center gap-1 shadow-2xs shrink-0 ${
                         matchScore.totalScore >= 85
-                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                          ? 'bg-[#e8f1ff] text-[#0068f9] border-[#0068f9]/25'
                           : matchScore.totalScore >= 70
                           ? 'bg-blue-50 text-[#0068f9] border-blue-200'
                           : 'bg-neutral-50 text-[#777c86] border-[#efefef]'
@@ -3199,7 +3300,7 @@ export function GlobalMarket({
                       </span>
                     )}
                     {job.tags.some(t => t.includes('offers sponsorship')) && (
-                      <span className="text-[10px] font-semibold bg-[#e3fcef] text-[#006644] px-2 py-0.5 rounded-[4px] border border-[#abf5d1]">
+                      <span className="text-[10px] font-semibold bg-[#e8f1ff] text-[#0068f9] px-2 py-0.5 rounded-[4px] border border-[#0068f9]/20">
                         Sponsorship Available
                       </span>
                     )}
@@ -3230,7 +3331,7 @@ export function GlobalMarket({
                       })()}</span>
                     </div>
                     {job.salary && (
-                      <span className="text-xs font-semibold text-green-600 bg-green-50 px-2 py-0.5 rounded-[4px] break-words">
+                      <span className="text-xs font-semibold text-[#0068f9] bg-[#e8f1ff] px-2 py-0.5 rounded-[4px] break-words">
                         {job.salary}
                       </span>
                     )}
@@ -3240,7 +3341,7 @@ export function GlobalMarket({
                       {(job.employer_reply_rate || job.employer_reply_speed) ? (
                         <div className="flex items-center gap-1.5 min-w-0 text-[#525866] font-medium tabular-nums truncate">
                           {job.employer_reply_rate && (
-                            <span className="text-[#006644] font-semibold">
+                            <span className="text-[#0068f9] font-semibold">
                               {job.employer_reply_rate} reply
                             </span>
                           )}
@@ -3405,8 +3506,8 @@ export function GlobalMarket({
                   >
                     {copiedField === 'link' ? (
                       <>
-                        <Check size={13} className="text-emerald-600" />
-                        <span>Copied</span>
+                        <Check size={13} className="text-[#0068f9]" />
+                        <span className="text-[#0068f9]">Copied</span>
                       </>
                     ) : (
                       <>
@@ -3490,17 +3591,18 @@ export function GlobalMarket({
       <ApplyKitDrawer
         isOpen={Boolean(activeDrawerJob)}
         job={activeDrawerJob}
-        kit={activeDrawerJob ? kitsByJobId[String(activeDrawerJob.id)] || null : null}
+        kit={activeDrawerJob && hasUploadedCv ? kitsByJobId[String(activeDrawerJob.id)] || null : null}
         status={
-          activeDrawerJob
+          activeDrawerJob && hasUploadedCv
             ? kitStatusByJobId[String(activeDrawerJob.id)] ||
               (kitsByJobId[String(activeDrawerJob.id)] ? 'ready' : 'idle')
             : 'idle'
         }
-        errorMessage={activeDrawerJob ? kitErrorByJobId[String(activeDrawerJob.id)] : undefined}
+        errorMessage={activeDrawerJob && hasUploadedCv ? kitErrorByJobId[String(activeDrawerJob.id)] : undefined}
         hasUploadedCv={hasUploadedCv}
         isCvOutdated={Boolean(
           activeDrawerJob &&
+            hasUploadedCv &&
             kitsByJobId[String(activeDrawerJob.id)] &&
             kitsByJobId[String(activeDrawerJob.id)].cvFingerprint !== currentCvFingerprint
         )}
@@ -3509,11 +3611,14 @@ export function GlobalMarket({
         onClose={() => setActiveDrawerJob(null)}
         onGenerate={() => {
           if (!activeDrawerJob) return;
-          const matchedCard = tailoredJobCards.find(
-            (c) => String(c.job.id) === String(activeDrawerJob.id)
-          );
-          if (matchedCard) {
-            generateKitForJob(matchedCard.job, activeDrawerJob.fitScore, { silent: false });
+          const targetId = String(activeDrawerJob.id);
+          const matchedCard = tailoredJobCards.find((c) => String(c.job.id) === targetId);
+          const sourceJob =
+            matchedCard?.job ||
+            fallbackAlertJobs.find((j) => String(j.id) === targetId) ||
+            (trackingSystem === 'academic' ? academicJobs : jobs).find((j) => String(j.id) === targetId);
+          if (sourceJob) {
+            generateKitForJob(sourceJob, activeDrawerJob.fitScore, { silent: false });
           }
         }}
         onUpdateKit={handleUpdateActiveKit}

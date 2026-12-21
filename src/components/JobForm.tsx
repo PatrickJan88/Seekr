@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { JobApplication, JobStatus, ApplicationLink, getStatusLabel } from '../types';
 import { Wand2, Loader2, X, ChevronDown, MapPin, Globe, Link2, ExternalLink, Plus, Trash2, Bookmark, Sparkles, Building2, Calendar } from 'lucide-react';
 import { FileUpload, UploadedFile } from './FileUpload';
@@ -16,6 +17,7 @@ export const normalizeUrl = (url?: string): string => {
 const STATUSES: JobStatus[] = ['Wishlist', 'Applied', 'Screening', 'Technical', 'Final', 'Offer', 'Rejected', 'Ghosted'];
 
 interface JobFormProps {
+  isOpen?: boolean;
   trackingSystem?: 'industry' | 'academic';
   initialData?: JobApplication;
   onSave: (data: Partial<JobApplication>) => Promise<void>;
@@ -61,7 +63,15 @@ const getInitialFormData = (
   return { ...initialData };
 };
 
-export function JobForm({ initialData, onSave, onCancel, onDelete, isDemo = false, trackingSystem = 'industry' }: JobFormProps) {
+export function JobForm({ isOpen = true, initialData, onSave, onCancel, onDelete, isDemo = false, trackingSystem = 'industry' }: JobFormProps) {
+  const [cachedInitialData, setCachedInitialData] = useState<JobApplication | undefined>(initialData);
+  const effectiveInitialData = isOpen ? initialData : (initialData ?? cachedInitialData);
+  const [rendered, setRendered] = useState(isOpen);
+  const [visible, setVisible] = useState(false);
+  const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
+  const [openSessionKey, setOpenSessionKey] = useState(0);
+  const exitTimerRef = useRef<number | null>(null);
+
   const [formData, setFormData] = useState<Partial<JobApplication>>(() =>
     getInitialFormData(initialData, trackingSystem)
   );
@@ -99,13 +109,92 @@ export function JobForm({ initialData, onSave, onCancel, onDelete, isDemo = fals
   };
 
   useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    setPrefersReducedMotion(mq.matches);
+    const onChange = (e: MediaQueryListEvent) => setPrefersReducedMotion(e.matches);
+    mq.addEventListener?.('change', onChange);
+    return () => mq.removeEventListener?.('change', onChange);
+  }, []);
+
+  useEffect(() => {
+    if (isOpen) {
+      setCachedInitialData(initialData);
+    }
+  }, [isOpen, initialData]);
+
+  // Interruptible mount/unmount with guaranteed initial offscreen paint before sliding in
+  useEffect(() => {
+    if (exitTimerRef.current) {
+      window.clearTimeout(exitTimerRef.current);
+      exitTimerRef.current = null;
+    }
+    if (isOpen) {
+      setRendered(true);
+      return;
+    }
+    setVisible(false);
+    exitTimerRef.current = window.setTimeout(
+      () => {
+        setRendered(false);
+        setCachedInitialData(undefined);
+      },
+      prefersReducedMotion ? 160 : 280
+    );
+    return () => {
+      if (exitTimerRef.current) {
+        window.clearTimeout(exitTimerRef.current);
+        exitTimerRef.current = null;
+      }
+    };
+  }, [isOpen, prefersReducedMotion]);
+
+  // Double-rAF triggers CSS transition only after translateX(100%) has painted
+  useEffect(() => {
+    if (!rendered || !isOpen) return;
+    let raf1 = 0;
+    let raf2 = 0;
+    raf1 = window.requestAnimationFrame(() => {
+      raf2 = window.requestAnimationFrame(() => {
+        setVisible(true);
+      });
+    });
+    return () => {
+      window.cancelAnimationFrame(raf1);
+      window.cancelAnimationFrame(raf2);
+    };
+  }, [rendered, isOpen]);
+
+  // Escape key close handler
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onCancel();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, onCancel]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    setOpenSessionKey((k) => k + 1);
     setFormData(getInitialFormData(initialData, trackingSystem));
+    if (initialData?.links && Array.isArray(initialData.links) && initialData.links.length > 0) {
+      setLinks(initialData.links);
+    } else if (initialData?.linkUrl && initialData.linkUrl.trim()) {
+      setLinks([{ title: 'Company / Portal', url: initialData.linkUrl }]);
+    } else {
+      setLinks([{ title: '', url: '' }]);
+    }
+    setPasteText('');
+    setExtractError(null);
+    setSaveError(null);
     if (initialData?.location) {
       syncLocationState(initialData.location);
     } else {
       syncLocationState('');
     }
-  }, [initialData?.id]);
+  }, [isOpen, initialData?.id, trackingSystem]);
 
   const currentCountryGroup = React.useMemo(() => {
     return LOCATION_DATA.find(g => g.country === selectedCountry);
@@ -716,47 +805,87 @@ export function JobForm({ initialData, onSave, onCancel, onDelete, isDemo = fals
     }
   };
 
-  return (
-    <div className="fixed top-0 bottom-0 right-0 left-0 md:left-[var(--sidebar-offset,0px)] bg-[#121722]/50 backdrop-blur-sm flex items-center justify-center p-4 z-50 animate-in fade-in duration-150">
-      <div className="bg-white rounded-2xl shadow-2xl max-w-2xl w-full max-h-[90vh] flex flex-col overflow-hidden border border-[#efefef]">
-        <div className="flex items-center justify-between p-6 border-b border-[#efefef] shrink-0">
-          <div className="flex items-center gap-3">
-            <h2 className="text-xl font-extrabold text-[#121722] m-0">
-              {initialData ? 'Edit Application' : 'New Application'}
-            </h2>
-          </div>
+  if (!rendered || typeof document === 'undefined') return null;
 
-          <div className="flex items-center gap-2">
-            <button
-              onClick={onCancel}
-              className="inline-flex items-center justify-center rounded-lg text-sm font-medium transition-colors hover:bg-[#faf9f7] h-9 w-9 p-0 text-[#777c86] hover:text-[#121722] cursor-pointer"
-            >
-              <X size={20} />
-            </button>
-          </div>
+  return createPortal(
+    <div
+      className={`fixed inset-0 z-[90] flex justify-end ${
+        visible ? 'pointer-events-auto' : 'pointer-events-none'
+      }`}
+      role="dialog"
+      aria-modal="true"
+      aria-label={effectiveInitialData ? 'Edit Application' : 'New Application'}
+    >
+      {/* Backdrop */}
+      <button
+        type="button"
+        aria-label="Close Application Form"
+        onClick={onCancel}
+        style={{
+          opacity: visible ? 1 : 0,
+          transition: visible
+            ? 'opacity 280ms cubic-bezier(0.22, 1, 0.36, 1)'
+            : 'opacity 220ms cubic-bezier(0.32, 0.72, 0, 1)',
+        }}
+        className="absolute inset-0 bg-[#121722]/30 cursor-pointer"
+      />
+
+      {/* Drawer Panel */}
+      <aside
+        style={{
+          willChange: 'transform, opacity',
+          opacity: prefersReducedMotion ? (visible ? 1 : 0) : 1,
+          transform: prefersReducedMotion
+            ? 'translateX(0)'
+            : visible
+            ? 'translateX(0)'
+            : 'translateX(100%)',
+          transition: prefersReducedMotion
+            ? 'opacity 160ms ease-out'
+            : visible
+            ? 'transform 320ms cubic-bezier(0.22, 1, 0.36, 1)'
+            : 'transform 240ms cubic-bezier(0.32, 0.72, 0, 1)',
+        }}
+        className="relative z-10 w-full max-w-[640px] h-full bg-white border-l border-[#efefef] shadow-2xl flex flex-col"
+      >
+        {/* Header */}
+        <div className="px-5 py-4 border-b border-[#efefef] flex items-center justify-between gap-4 shrink-0">
+          <h2 className="text-[16px] font-semibold text-[#121722] truncate m-0">
+            {effectiveInitialData ? 'Edit Application' : 'New Application'}
+          </h2>
+
+          <button
+            type="button"
+            onClick={onCancel}
+            aria-label="Close drawer"
+            className="p-1.5 rounded-lg text-[#777c86] hover:text-[#121722] hover:bg-[#faf9f7] transition-colors cursor-pointer shrink-0"
+          >
+            <X size={18} />
+          </button>
         </div>
 
         {isDemo && (
-          <div className="bg-amber-50 border-b border-amber-200 text-amber-900 px-6 py-2.5 text-xs font-semibold flex items-center justify-between shrink-0">
+          <div className="bg-amber-50 border-b border-amber-200 text-amber-900 px-5 py-2.5 text-xs font-semibold flex items-center justify-between shrink-0">
             <span className="flex items-center gap-1.5">
               <span className="font-semibold bg-amber-200/80 text-amber-900 px-2 py-0.5 rounded-[4px] text-[10px]">read-only</span>
               Portfolio Demo Mode — Application details are in read-only preview
             </span>
           </div>
         )}
-        
-        <div className="p-6 overflow-y-auto flex-grow">
+
+        {/* Scrollable Content */}
+        <div className="flex-1 overflow-y-auto px-5 py-5">
           {saveError && <div className="mb-4 p-3 bg-red-50 text-red-700 rounded-lg border border-red-100 text-sm">{saveError}</div>}
-          
-          {!initialData && (
+
+          {!effectiveInitialData && (
           <div className="mb-6 p-4 bg-[#faf9f7] rounded-xl border border-[#efefef]">
             <label className="block text-xs font-semibold text-[#0068f9] mb-1">Smart Paste</label>
             <p className="text-xs text-[#777c86] mb-3">Paste a job description here to automatically fill out the {trackingSystem === 'academic' ? 'institution, title' : 'company, position'}, and notes.</p>
             <div className="flex flex-col gap-2">
-              <textarea 
-                value={pasteText} 
-                onChange={e => setPasteText(e.target.value)} 
-                rows={3} 
+              <textarea
+                value={pasteText}
+                onChange={e => setPasteText(e.target.value)}
+                rows={3}
                 placeholder="Paste job description..."
                 className="w-full px-3.5 py-2.5 border border-[#efefef] rounded-lg bg-white focus:border-[#0068f9] focus:ring-1 focus:ring-[#0068f9] outline-none transition-[border-color,box-shadow] text-xs text-[#121722] resize-y"
               />
@@ -1004,56 +1133,64 @@ export function JobForm({ initialData, onSave, onCancel, onDelete, isDemo = fals
             </div>
           </div>
 
-          <div>
-            <FileUpload 
-              label="Attachments" 
+          <div key={`${effectiveInitialData?.id || 'new'}-${openSessionKey}`}>
+            <FileUpload
+              label="Attachments"
               accept=".pdf,.doc,.docx,.xls,.xlsx,image/*,.csv"
-              description="Accepted: .pdf,.doc,.docx,excel,image,CSV. Max: 5MB." 
+              description="Accepted: .pdf,.doc,.docx,excel,image,CSV. Max: 5MB."
               maxSizeMB={5}
               maxFiles={5}
               initialFiles={initialFiles}
-              onFilesChange={handleAttachmentsChange} 
+              onFilesChange={handleAttachmentsChange}
               isDemo={isDemo}
             />
           </div>
 
           </form>
         </div>
-        
-        <div className="p-6 border-t border-[#efefef] bg-[#faf9f7] shrink-0 flex justify-between items-center">
-          {initialData && onDelete ? (
-              <button 
-                type="button" 
-                onClick={(e) => { 
-                  e.preventDefault(); 
-                  if (isDemo) {
-                    toast.info('Demo Mode: Deleting applications is restricted in this portfolio preview.');
-                    return;
-                  }
-                  onDelete(initialData.id); 
-                }} 
-                className="inline-flex items-center gap-1.5 text-rose-500 hover:text-rose-600 font-medium text-xs cursor-pointer transition-colors"
-              >
-                <Trash2 size={14} />
-                Delete
-              </button>
-          ) : <div></div>}
-          
-          <div className="flex gap-3">
-            <button type="button" onClick={onCancel} className="inline-flex items-center justify-center rounded-lg text-[13px] font-medium transition-colors border border-[#efefef] bg-white text-[#121722] hover:bg-[#faf9f7] h-[38px] px-5 shadow-2xs cursor-pointer">
+
+        {/* Footer */}
+        <div className="px-5 py-3.5 border-t border-[#efefef] bg-[#faf9f7] shrink-0 flex justify-between items-center gap-3">
+          {effectiveInitialData && onDelete ? (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.preventDefault();
+                if (isDemo) {
+                  toast.info('Demo Mode: Deleting applications is restricted in this portfolio preview.');
+                  return;
+                }
+                onDelete(effectiveInitialData.id);
+              }}
+              className="inline-flex items-center gap-1.5 text-rose-500 hover:text-rose-600 font-medium text-xs cursor-pointer transition-colors"
+            >
+              <Trash2 size={14} />
+              Delete
+            </button>
+          ) : (
+            <div />
+          )}
+
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={onCancel}
+              className="h-9 px-4 rounded-lg border border-[#efefef] bg-white hover:bg-[#f4f4f2] text-xs font-semibold text-[#121722] inline-flex items-center justify-center whitespace-nowrap cursor-pointer transition-colors"
+            >
               Cancel
             </button>
-            <button 
-              type="submit" 
-              form="job-form" 
-              disabled={isSaving} 
-              className="inline-flex items-center justify-center rounded-lg text-[13px] font-medium transition-[background-color,transform] duration-150 active:scale-[0.97] bg-[#0068f9] hover:bg-[#024bb1] text-white shadow-2xs h-[38px] px-5 cursor-pointer"
+            <button
+              type="submit"
+              form="job-form"
+              disabled={isSaving}
+              className="h-9 px-4 rounded-lg bg-[#0068f9] hover:bg-[#024bb1] text-white text-xs font-semibold inline-flex items-center justify-center whitespace-nowrap cursor-pointer transition-[background-color,transform] duration-150 active:scale-[0.97]"
             >
               {isDemo ? 'Read-Only (Demo)' : isSaving ? 'Saving...' : 'Save Application'}
             </button>
           </div>
         </div>
-      </div>
-    </div>
+      </aside>
+    </div>,
+    document.body
   );
 }

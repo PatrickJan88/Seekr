@@ -1,6 +1,8 @@
 import { db, auth } from '../lib/firebase';
 import { collection, doc, setDoc, getDocs, query, where, deleteDoc } from 'firebase/firestore';
 import { UserResume } from '../types';
+import { clearAllApplicationKits } from './applicationKits';
+import { saveCachedDigest } from '../lib/marketPreferences';
 
 const COLLECTION_NAME = 'resumes';
 const LOCAL_STORAGE_KEY_PREFIX = 'seekr_stored_resume_';
@@ -177,14 +179,22 @@ export const saveUserResume = async (
   return resumeObj;
 };
 
-// Delete user's stored resume
+// Delete user's stored resume and purge dependent tailored application kits / digests
 export const deleteUserResume = async (userId: string, resumeId?: string): Promise<void> => {
   const effectiveUserId = userId || auth.currentUser?.uid;
   if (!effectiveUserId || effectiveUserId === 'guest' || effectiveUserId === 'default') return;
-  
-  // Clear user-scoped local storage
+
+  const accountScope = `usr_${effectiveUserId}`;
+
+  // Clear user-scoped local storage and stale CV-dependent market digests immediately
   setStoredLocalResume(effectiveUserId, null);
+  saveCachedDigest(accountScope, 'industry', null);
+  saveCachedDigest(accountScope, 'academic', null);
+  saveCachedDigest('guest', 'industry', null);
+  saveCachedDigest('guest', 'academic', null);
   notifyResumeUpdated(null);
+
+  await clearAllApplicationKits(accountScope, effectiveUserId);
 
   if (auth.currentUser && auth.currentUser.uid === effectiveUserId && !auth.currentUser.isAnonymous) {
     try {

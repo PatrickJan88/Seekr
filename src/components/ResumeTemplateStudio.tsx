@@ -1050,8 +1050,8 @@ ${education.map(ed => `${ed.degree} — ${ed.institution} (${ed.year})`).join('\
             onClick={handleCopyText}
             className="inline-flex items-center justify-center gap-1.5 h-[38px] px-4 bg-white border border-[#efefef] hover:bg-[#faf9f7] text-[#121722] text-[13px] font-semibold rounded-lg transition-colors shadow-2xs cursor-pointer"
           >
-            {copied ? <Check size={14} className="text-emerald-600" /> : <Copy size={14} />}
-            <span>{copied ? 'Copied' : 'Copy Text'}</span>
+            {copied ? <Check size={14} className="text-[#0068f9]" /> : <Copy size={14} />}
+            <span className={copied ? 'text-[#0068f9]' : ''}>{copied ? 'Copied' : 'Copy Text'}</span>
           </button>
 
           <button

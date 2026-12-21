@@ -3,15 +3,12 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect, Suspense, lazy } from 'react';
+import React, { useState, useEffect } from 'react';
 import { toast } from 'sonner';
 import { initAuth, googleSignIn, anonymousSignIn } from './lib/firebase';
 import { User } from 'firebase/auth';
 import { Footer } from './components/Footer';
-
-const Dashboard = lazy(() =>
-  import('./components/Dashboard').then((m) => ({ default: m.Dashboard }))
-);
+import { Dashboard } from './components/Dashboard';
 
 import { Github, Linkedin, Info } from 'lucide-react';
 
@@ -215,9 +212,5 @@ export default function App() {
     );
   }
 
-  return (
-    <Suspense fallback={<div className="min-h-screen flex items-center justify-center bg-[#faf9f7] font-sans text-[#121722]">Loading workspace...</div>}>
-      <Dashboard isDemo={isDemo} />
-    </Suspense>
-  );
+  return <Dashboard isDemo={isDemo} />;
 }

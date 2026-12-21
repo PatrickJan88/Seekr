@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useLayoutEffect, useRef, useMemo, Suspense, lazy } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef, useMemo, Suspense } from 'react';
 import { JobApplication, JobStatus, UserResume, toCanonicalStatus, AppNotification } from '../types';
 import { getApplications, addApplication, updateApplication, deleteApplication, addApplicationsBatch, deleteAllApplications } from '../db/applications';
 import { Kanban } from './Kanban';
@@ -15,19 +15,20 @@ import { addNotification } from '../lib/notifications';
 import { toast } from 'sonner';
 import { DEMO_APPLICATIONS } from '../data/seekrDemoData';
 import { TailoredResumeData } from '../types';
+import { lazyWithRetry } from '../lib/lazyWithRetry';
 
-const Analytics = lazy(() => import('./Analytics').then((m) => ({ default: m.Analytics })));
-const GlobalMarket = lazy(() => import('./GlobalMarket').then((m) => ({ default: m.GlobalMarket })));
-const SankeyChart = lazy(() => import('./SankeyChart').then((m) => ({ default: m.SankeyChart })));
-const JobForm = lazy(() => import('./JobForm').then((m) => ({ default: m.JobForm })));
-const NotificationsPage = lazy(() => import('./NotificationsPage').then((m) => ({ default: m.NotificationsPage })));
-const SettingsPage = lazy(() => import('./SettingsPage').then((m) => ({ default: m.SettingsPage })));
-const CVMatchAssessment = lazy(() => import('./CVMatchAssessment').then((m) => ({ default: m.CVMatchAssessment })));
-const EvaluateHistoryPage = lazy(() => import('./EvaluateHistoryPage').then((m) => ({ default: m.EvaluateHistoryPage })));
-const CompanyIntelligenceStudio = lazy(() => import('./CompanyIntelligenceStudio').then((m) => ({ default: m.CompanyIntelligenceStudio })));
-const CoverLetterStudio = lazy(() => import('./CoverLetterStudio').then((m) => ({ default: m.CoverLetterStudio })));
-const InterviewPrepStudio = lazy(() => import('./InterviewPrepStudio').then((m) => ({ default: m.InterviewPrepStudio })));
-const ResumeTemplateStudio = lazy(() => import('./ResumeTemplateStudio').then((m) => ({ default: m.ResumeTemplateStudio })));
+const Analytics = lazyWithRetry(() => import('./Analytics').then((m) => ({ default: m.Analytics })));
+const GlobalMarket = lazyWithRetry(() => import('./GlobalMarket').then((m) => ({ default: m.GlobalMarket })));
+const SankeyChart = lazyWithRetry(() => import('./SankeyChart').then((m) => ({ default: m.SankeyChart })));
+const JobForm = lazyWithRetry(() => import('./JobForm').then((m) => ({ default: m.JobForm })));
+const NotificationsPage = lazyWithRetry(() => import('./NotificationsPage').then((m) => ({ default: m.NotificationsPage })));
+const SettingsPage = lazyWithRetry(() => import('./SettingsPage').then((m) => ({ default: m.SettingsPage })));
+const CVMatchAssessment = lazyWithRetry(() => import('./CVMatchAssessment').then((m) => ({ default: m.CVMatchAssessment })));
+const EvaluateHistoryPage = lazyWithRetry(() => import('./EvaluateHistoryPage').then((m) => ({ default: m.EvaluateHistoryPage })));
+const CompanyIntelligenceStudio = lazyWithRetry(() => import('./CompanyIntelligenceStudio').then((m) => ({ default: m.CompanyIntelligenceStudio })));
+const CoverLetterStudio = lazyWithRetry(() => import('./CoverLetterStudio').then((m) => ({ default: m.CoverLetterStudio })));
+const InterviewPrepStudio = lazyWithRetry(() => import('./InterviewPrepStudio').then((m) => ({ default: m.InterviewPrepStudio })));
+const ResumeTemplateStudio = lazyWithRetry(() => import('./ResumeTemplateStudio').then((m) => ({ default: m.ResumeTemplateStudio })));
 import { SidebarNav } from './SidebarNav';
 import { PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { Sparkles } from 'lucide-react';
@@ -293,6 +294,11 @@ export function Dashboard({ isDemo = false }: DashboardProps) {
   }, [applications, trackingSystem, isDemo]);
   const [editingApp, setEditingApp] = useState<JobApplication | null>(null);
   const [isFormOpen, setIsFormOpen] = useState(false);
+  const [hasOpenedJobForm, setHasOpenedJobForm] = useState(false);
+
+  useEffect(() => {
+    if (isFormOpen) setHasOpenedJobForm(true);
+  }, [isFormOpen]);
   const [showClearConfirm, setShowClearConfirm] = useState(false);
   const [showImportModal, setShowImportModal] = useState(false);
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
@@ -1365,9 +1371,10 @@ export function Dashboard({ isDemo = false }: DashboardProps) {
          </WorkspaceTabsVisibilityContext.Provider>
       </div>
       
-      {isFormOpen && (
+      {(isFormOpen || hasOpenedJobForm) && (
         <Suspense fallback={null}>
         <JobForm
+          isOpen={isFormOpen}
           initialData={editingApp || undefined}
           trackingSystem={trackingSystem}
           onSave={handleSave}

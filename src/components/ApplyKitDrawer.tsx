@@ -67,7 +67,7 @@ function formatCompactSpeed(speed?: string): string {
 
 export function ApplyKitDrawer({
   isOpen,
-  job,
+  job: propJob,
   kit,
   status,
   errorMessage,
@@ -89,11 +89,20 @@ export function ApplyKitDrawer({
   const [isDownloadingCv, setIsDownloadingCv] = useState(false);
   const [isDownloadingLetter, setIsDownloadingLetter] = useState(false);
   const [saveIndicator, setSaveIndicator] = useState<'idle' | 'saving' | 'saved'>('idle');
+  const [cachedJob, setCachedJob] = useState<ApplyKitJobContext | null>(propJob);
   const [rendered, setRendered] = useState(isOpen);
   const [visible, setVisible] = useState(false);
   const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
   const saveTimerRef = useRef<number | null>(null);
   const exitTimerRef = useRef<number | null>(null);
+
+  const job = propJob || cachedJob;
+
+  useEffect(() => {
+    if (propJob) {
+      setCachedJob(propJob);
+    }
+  }, [propJob]);
 
   useEffect(() => {
     if (typeof window === 'undefined' || !window.matchMedia) return;
@@ -104,7 +113,7 @@ export function ApplyKitDrawer({
     return () => mq.removeEventListener?.('change', onChange);
   }, []);
 
-  // Interruptible mount/unmount with compositor-only slide transition
+  // Interruptible mount/unmount with guaranteed initial offscreen paint before sliding in
   useEffect(() => {
     if (exitTimerRef.current) {
       window.clearTimeout(exitTimerRef.current);
@@ -112,15 +121,15 @@ export function ApplyKitDrawer({
     }
     if (isOpen) {
       setRendered(true);
-      const raf = window.requestAnimationFrame(() => setVisible(true));
-      return () => window.cancelAnimationFrame(raf);
+      return;
     }
     setVisible(false);
     exitTimerRef.current = window.setTimeout(
       () => {
         setRendered(false);
+        setCachedJob(null);
       },
-      prefersReducedMotion ? 160 : 200
+      prefersReducedMotion ? 160 : 280
     );
     return () => {
       if (exitTimerRef.current) {
@@ -130,9 +139,25 @@ export function ApplyKitDrawer({
     };
   }, [isOpen, prefersReducedMotion]);
 
-  // Sync draft fields when active kit switches or finishes generating
+  // Double-rAF triggers CSS transition only after translateX(100%) has painted
   useEffect(() => {
-    if (kit) {
+    if (!rendered || !isOpen) return;
+    let raf1 = 0;
+    let raf2 = 0;
+    raf1 = window.requestAnimationFrame(() => {
+      raf2 = window.requestAnimationFrame(() => {
+        setVisible(true);
+      });
+    });
+    return () => {
+      window.cancelAnimationFrame(raf1);
+      window.cancelAnimationFrame(raf2);
+    };
+  }, [rendered, isOpen]);
+
+  // Sync draft fields when active kit switches or finishes generating; clear whenever no CV is uploaded
+  useEffect(() => {
+    if (hasUploadedCv && kit) {
       setDraftResume(kit.tailoredResume);
       setDraftLetter(formatCoverLetterSpacing(kit.coverLetter));
       setDraftQa(kit.qaItems || []);
@@ -141,8 +166,9 @@ export function ApplyKitDrawer({
       setDraftResume(null);
       setDraftLetter('');
       setDraftQa([]);
+      setSaveIndicator('idle');
     }
-  }, [kit?.id, kit?.modelUsed, kit?.cvFingerprint, status]);
+  }, [hasUploadedCv, kit?.id, kit?.modelUsed, kit?.cvFingerprint, status]);
 
   // Reset tab when opening a different job
   useEffect(() => {
@@ -150,7 +176,7 @@ export function ApplyKitDrawer({
       setActiveTab('cv');
       setCopiedId(null);
     }
-  }, [isOpen, job?.id]);
+  }, [isOpen, propJob?.id]);
 
   // Escape key close handler
   useEffect(() => {
@@ -253,12 +279,14 @@ export function ApplyKitDrawer({
     scheduleSave({ qaItems: nextQa });
   };
 
+  const effectiveKit = hasUploadedCv ? kit : null;
   const isGenerating = status === 'generating';
-  const isApplied = Boolean(kit?.appliedAt);
-  const qaCount = draftQa.length;
-  const replyRate = kit?.employerReplyRate || job.employer_reply_rate;
-  const replySpeed = kit?.employerReplySpeed || job.employer_reply_speed;
-  const autoApplyUrl = kit?.autoApplyUrl || (job.auto_apply ? job.auto_apply_url : undefined);
+  const hasTailoredResults = Boolean(hasUploadedCv && effectiveKit && !isGenerating);
+  const isApplied = Boolean(effectiveKit?.appliedAt);
+  const qaCount = hasTailoredResults ? draftQa.length : 0;
+  const replyRate = effectiveKit?.employerReplyRate || job.employer_reply_rate;
+  const replySpeed = effectiveKit?.employerReplySpeed || job.employer_reply_speed;
+  const autoApplyUrl = effectiveKit?.autoApplyUrl || (job.auto_apply ? job.auto_apply_url : undefined);
 
   const tabs: Array<{ id: DrawerTab; label: string; icon: React.ReactNode }> = [
     { id: 'cv', label: 'Tailored CV', icon: <FileText size={14} /> },
@@ -309,24 +337,27 @@ export function ApplyKitDrawer({
         style={{
           opacity: visible ? 1 : 0,
           transition: visible
-            ? 'opacity 240ms cubic-bezier(0.23, 1, 0.32, 1)'
-            : 'opacity 180ms cubic-bezier(0.23, 1, 0.32, 1)',
+            ? 'opacity 280ms cubic-bezier(0.22, 1, 0.36, 1)'
+            : 'opacity 220ms cubic-bezier(0.32, 0.72, 0, 1)',
         }}
-        className="absolute inset-0 bg-[#121722]/30 backdrop-blur-[1px] cursor-pointer"
+        className="absolute inset-0 bg-[#121722]/30 cursor-pointer"
       />
 
       {/* Drawer Panel */}
       <aside
         style={{
+          willChange: 'transform, opacity',
           opacity: prefersReducedMotion ? (visible ? 1 : 0) : 1,
           transform: prefersReducedMotion
             ? 'translateX(0)'
             : visible
             ? 'translateX(0)'
             : 'translateX(100%)',
-          transition: visible
-            ? 'transform 260ms cubic-bezier(0.32, 0.72, 0, 1), opacity 200ms cubic-bezier(0.23, 1, 0.32, 1)'
-            : 'transform 180ms cubic-bezier(0.32, 0.72, 0, 1), opacity 160ms cubic-bezier(0.23, 1, 0.32, 1)',
+          transition: prefersReducedMotion
+            ? 'opacity 160ms ease-out'
+            : visible
+            ? 'transform 320ms cubic-bezier(0.22, 1, 0.36, 1)'
+            : 'transform 240ms cubic-bezier(0.32, 0.72, 0, 1)',
         }}
         className="relative z-10 w-full max-w-[640px] h-full bg-white border-l border-[#efefef] shadow-2xl flex flex-col"
       >
@@ -348,11 +379,11 @@ export function ApplyKitDrawer({
                   job.title
                 )}
               </h2>
-              {typeof job.fitScore === 'number' && (
+              {hasUploadedCv && typeof job.fitScore === 'number' && (
                 <span
                   className={`text-xs font-semibold tabular-nums whitespace-nowrap shrink-0 ${
                     job.fitScore >= 85
-                      ? 'text-[#006644]'
+                      ? 'text-[#0068F9]'
                       : job.fitScore >= 70
                       ? 'text-[#0068F9]'
                       : 'text-[#525866]'
@@ -384,7 +415,7 @@ export function ApplyKitDrawer({
               {replyRate && (
                 <>
                   <span aria-hidden="true" className="text-[#c4c8d0]">·</span>
-                  <span className="text-[#006644] font-medium">{replyRate} reply</span>
+                  <span className="text-[#0068F9] font-medium">{replyRate} reply</span>
                 </>
               )}
               {replySpeed && (
@@ -709,8 +740,8 @@ export function ApplyKitDrawer({
                     >
                       {copiedId === 'cover-letter' ? (
                         <>
-                          <Check size={13} className="text-[#006644]" />
-                          <span className="text-[#006644]">Copied</span>
+                          <Check size={13} className="text-[#0068F9]" />
+                          <span className="text-[#0068F9]">Copied</span>
                         </>
                       ) : (
                         <>
@@ -772,8 +803,8 @@ export function ApplyKitDrawer({
                                 >
                                   {isCopied ? (
                                     <>
-                                      <Check size={12} className="text-[#006644]" />
-                                      <span className="text-[#006644]">Copied</span>
+                                      <Check size={12} className="text-[#0068F9]" />
+                                      <span className="text-[#0068F9]">Copied</span>
                                     </>
                                   ) : (
                                     <>
@@ -813,11 +844,13 @@ export function ApplyKitDrawer({
           <div className="text-xs text-[#64748b] truncate">
             {isDemo
               ? 'Demo preview · Read-only'
+              : !hasUploadedCv
+              ? ''
               : saveIndicator === 'saving'
               ? 'Saving changes…'
               : saveIndicator === 'saved'
               ? 'Changes saved'
-              : kit
+              : effectiveKit
               ? savedToCloud
                 ? 'Saved to your account'
                 : 'Saved locally'
@@ -825,7 +858,7 @@ export function ApplyKitDrawer({
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            {activeTab === 'cv' && draftResume && (
+            {hasTailoredResults && activeTab === 'cv' && draftResume && (
               <button
                 type="button"
                 disabled={isDownloadingCv}
@@ -840,7 +873,7 @@ export function ApplyKitDrawer({
                 <span>Download CV</span>
               </button>
             )}
-            {activeTab === 'letter' && (draftLetter || kit?.coverLetter) && (
+            {hasTailoredResults && activeTab === 'letter' && (draftLetter.trim() || effectiveKit?.coverLetter?.trim()) && (
               <button
                 type="button"
                 disabled={isDownloadingLetter}
@@ -858,7 +891,7 @@ export function ApplyKitDrawer({
             <button
               type="button"
               disabled={isApplied}
-              onClick={() => onMarkApplied(kit, job)}
+              onClick={() => onMarkApplied(effectiveKit, job)}
               className={`h-9 px-4 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 border transition-[background-color,border-color,color,transform] duration-150 ${
                 isApplied
                   ? 'bg-[#0068f9] border-[#0068f9] text-white cursor-default'

@@ -357,3 +357,39 @@ export async function deleteApplicationKit(
     handleFirestoreError(err, OperationType.DELETE, `${COLLECTION_NAME}/${kitId}`);
   }
 }
+
+export async function clearAllApplicationKits(
+  scopeKey: string,
+  userId?: string
+): Promise<void> {
+  if (typeof window !== 'undefined') {
+    const keys = new Set<string>();
+    if (scopeKey) keys.add(`${LOCAL_CACHE_PREFIX}${scopeKey}`);
+    if (userId) {
+      keys.add(`${LOCAL_CACHE_PREFIX}${userId}`);
+      keys.add(`${LOCAL_CACHE_PREFIX}usr_${userId}`);
+    }
+    keys.forEach((key) => {
+      try {
+        localStorage.removeItem(key);
+      } catch {}
+    });
+  }
+
+  if (!isSignedInPersistentUser(userId)) return;
+
+  try {
+    const q = query(
+      collection(db, COLLECTION_NAME),
+      where('userId', '==', userId),
+      limit(50)
+    );
+    const snapshot = await getDocs(q);
+    if (!snapshot.empty) {
+      await Promise.all(snapshot.docs.map((d) => deleteDoc(d.ref)));
+    }
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, COLLECTION_NAME);
+  }
+}
+
