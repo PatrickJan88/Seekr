@@ -3,7 +3,8 @@ import { createPortal } from 'react-dom';
 import { Loader2, ExternalLink, MapPin, Briefcase, Clock, Sparkles, X, Share2, Check, Copy, Link2, MoreVertical, Zap, RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
 import locationsData from '../data/locations.json';
-import { UserResume, PreparedApplicationKit, predictWorkType } from '../types';
+import { UserResume, PreparedApplicationKit, JobApplication, JobStatus, predictWorkType, toCanonicalStatus, getStatusLabel } from '../types';
+import { findMatchingApplication } from '../lib/applicationMatch';
 import { getUserResume, getStoredLocalResume, saveUserResume, RESUME_UPDATED_EVENT } from '../db/resumes';
 import {
   buildApplicationKitId,
@@ -124,10 +125,11 @@ interface GlobalMarketProps {
   trackingSystem?: 'industry' | 'academic';
   selectedRole?: string;
   isDemo: boolean;
+  applications?: JobApplication[];
   onAddToWishlist?: (
     app: any,
     options?: { toastMessage?: string; silentToast?: boolean }
-  ) => void | Promise<void>;
+  ) => void | Promise<{ duplicate?: boolean; updatedExisting?: boolean; existingStatus?: JobStatus } | void>;
   onSendToEvaluator?: (payload: {
     jobDescription: string;
     targetRole: string;
@@ -261,6 +263,7 @@ function JobCardNameWithTooltip({
 
 export function GlobalMarket({
   isDemo,
+  applications = [],
   onAddToWishlist,
   onSendToEvaluator,
   trackingSystem = 'industry',
@@ -1004,6 +1007,8 @@ export function GlobalMarket({
       .filter((k) => k.length > 1);
 
     const filtered = baseJobs.filter((job) => {
+      if (!isDemo && isJobAlreadyTrackedOrApplied(job)) return false;
+
       const { continent, country, city } = job.parsed_location || {
         continent: 'Other',
         country: 'Other',
@@ -1454,24 +1459,6 @@ export function GlobalMarket({
     tailoredDigest,
   ]);
 
-  const tailoredJobCards = React.useMemo(() => {
-    if (!tailoredDigest?.tailoredJobs?.length) return [];
-    const baseJobs = trackingSystem === 'academic' ? academicJobs : jobs;
-    const byId = new Map(baseJobs.map((j) => [String(j.id), j]));
-    const snapshots = tailoredDigest.jobSnapshots || {};
-    return tailoredDigest.tailoredJobs
-      .map((insight) => {
-        const job = byId.get(String(insight.jobId)) || snapshots[String(insight.jobId)];
-        return job ? { job, insight } : null;
-      })
-      .filter((entry): entry is { job: MarketJob; insight: TailoredMarketDigest['tailoredJobs'][number] } => Boolean(entry));
-  }, [tailoredDigest, academicJobs, jobs, trackingSystem]);
-
-  const fallbackAlertJobs = React.useMemo(() => {
-    if (!marketPrefs.enabled || !digestError || tailoredJobCards.length > 0) return [];
-    return selectCandidateJobsForPrefs(marketPrefs).slice(0, 6);
-  }, [marketPrefs, digestError, tailoredJobCards.length, trackingSystem, academicJobs, jobs, effectiveProfile]);
-
   // --- Application Kits State (Auto-prepared for Top 3 Jobs for You matches) ---
   const AUTO_PREP_TOP_COUNT = 3;
   const [kitsByJobId, setKitsByJobId] = useState<Record<string, PreparedApplicationKit>>(() =>
@@ -1494,6 +1481,7 @@ export function GlobalMarket({
   const activeDrawerJobRef = useRef<ApplyKitJobContext | null>(null);
   activeDrawerJobRef.current = activeDrawerJob;
   const kitGenerationInFlightRef = useRef<Set<string>>(new Set());
+  const markingAppliedIdsRef = useRef<Set<string>>(new Set());
   const autoPrepAttemptedKeysRef = useRef<Set<string>>(new Set());
   const kitsByJobIdRef = useRef(kitsByJobId);
   kitsByJobIdRef.current = kitsByJobId;
@@ -1523,6 +1511,50 @@ export function GlobalMarket({
       setAppliedAtByJobId({});
     }
   }, [appliedJobsStorageKey, isDemo]);
+
+  const findExistingAppForJob = React.useCallback(
+    (job: { id?: string | number; company_name?: string; title?: string; url?: string }) =>
+      isDemo
+        ? null
+        : findMatchingApplication(applications, {
+            company: job.company_name,
+            position: job.title,
+            url: job.url,
+          }),
+    [applications, isDemo]
+  );
+
+  const isJobAlreadyTrackedOrApplied = React.useCallback(
+    (job: { id?: string | number; company_name?: string; title?: string; url?: string }) => {
+      const jobKey = job.id != null ? String(job.id) : '';
+      if (jobKey && appliedAtByJobId[jobKey]) return true;
+      if (jobKey && hasUploadedCv && kitsByJobId[jobKey]?.appliedAt) return true;
+      if (!isDemo && findExistingAppForJob(job)) return true;
+      return false;
+    },
+    [appliedAtByJobId, hasUploadedCv, kitsByJobId, isDemo, findExistingAppForJob]
+  );
+
+  const tailoredJobCards = React.useMemo(() => {
+    if (!tailoredDigest?.tailoredJobs?.length) return [];
+    const baseJobs = trackingSystem === 'academic' ? academicJobs : jobs;
+    const byId = new Map(baseJobs.map((j) => [String(j.id), j]));
+    const snapshots = tailoredDigest.jobSnapshots || {};
+    return tailoredDigest.tailoredJobs
+      .map((insight) => {
+        const job = byId.get(String(insight.jobId)) || snapshots[String(insight.jobId)];
+        return job ? { job, insight } : null;
+      })
+      .filter(
+        (entry): entry is { job: MarketJob; insight: TailoredMarketDigest['tailoredJobs'][number] } =>
+          Boolean(entry) && (isDemo || !isJobAlreadyTrackedOrApplied(entry.job))
+      );
+  }, [tailoredDigest, academicJobs, jobs, trackingSystem, isDemo, isJobAlreadyTrackedOrApplied]);
+
+  const fallbackAlertJobs = React.useMemo(() => {
+    if (!marketPrefs.enabled || !digestError || tailoredJobCards.length > 0) return [];
+    return selectCandidateJobsForPrefs(marketPrefs).slice(0, 6);
+  }, [marketPrefs, digestError, tailoredJobCards.length, trackingSystem, academicJobs, jobs, effectiveProfile, isJobAlreadyTrackedOrApplied]);
 
   const currentCvFingerprint = React.useMemo(
     () =>
@@ -1818,18 +1850,36 @@ export function GlobalMarket({
       return;
     }
     const jobIdStr = String(jobCtx.id);
-    const matchingCard = tailoredJobCards.find((c) => String(c.job.id) === jobIdStr);
-    const sourceJob = matchingCard?.job;
-    const fallbackLocation = jobCtx.candidate_required_location || 'Remote';
-    const predictedWorkType = sourceJob ? predictWorkType(sourceJob) : undefined;
-    const statusToast = `Marked ${jobCtx.company_name} as Applied`;
+    if (markingAppliedIdsRef.current.has(jobIdStr)) return;
+    markingAppliedIdsRef.current.add(jobIdStr);
 
     try {
+      const existingApp = findExistingAppForJob(jobCtx);
+      const existingCanon = existingApp ? toCanonicalStatus(existingApp.status) : null;
+
+      if (existingApp && existingCanon && existingCanon !== 'Wishlist') {
+        const statusLabel = getStatusLabel(existingCanon, trackingSystem);
+        await markJobIdApplied(jobIdStr, kit);
+        setActiveDrawerJob((prev) => (prev && String(prev.id) === jobIdStr ? null : prev));
+        toast.info(`Already in My Applications (${statusLabel}). Removed from Jobs for You.`);
+        return;
+      }
+
+      const matchingCard = tailoredJobCards.find((c) => String(c.job.id) === jobIdStr);
+      const sourceJob = matchingCard?.job;
+      const fallbackLocation = jobCtx.candidate_required_location || 'Remote';
+      const predictedWorkType = sourceJob ? predictWorkType(sourceJob) : undefined;
+      const statusToast =
+        existingCanon === 'Wishlist'
+          ? `Moved ${jobCtx.company_name} to Applied`
+          : `Marked ${jobCtx.company_name} as Applied`;
+
       await onAddToWishlist?.(
         {
           company: jobCtx.company_name,
           position: jobCtx.title,
           location: fallbackLocation,
+          linkUrl: jobCtx.url,
           ...(predictedWorkType ? { workType: predictedWorkType } : {}),
           status: 'Applied',
           appliedDate: new Date().toISOString().split('T')[0],
@@ -1839,14 +1889,17 @@ export function GlobalMarket({
         },
         { toastMessage: statusToast }
       );
+
+      await markJobIdApplied(jobIdStr, kit);
+      setActiveDrawerJob((prev) => (prev && String(prev.id) === jobIdStr ? null : prev));
+
+      if (!onAddToWishlist) {
+        toast.success(statusToast);
+      }
     } catch {
       return;
-    }
-
-    await markJobIdApplied(jobIdStr, kit);
-
-    if (!onAddToWishlist) {
-      toast.success(statusToast);
+    } finally {
+      markingAppliedIdsRef.current.delete(jobIdStr);
     }
   };
 
@@ -2796,7 +2849,14 @@ export function GlobalMarket({
                 </div>
               ) : (tailoredDigest || digestError) && (scheduleEval.isWindowOpen || forcePreviewDigest) ? (
                 <div className="h-full min-h-[240px] flex flex-col items-center justify-center text-center gap-2 py-8">
-                  <NoDataState icon="/icons/crunch.svg" title="No openings matched your Job Alert filters" />
+                  <NoDataState
+                    icon="/icons/crunch.svg"
+                    title={
+                      tailoredDigest?.tailoredJobs?.length
+                        ? 'All matched openings have been added to My Applications'
+                        : 'No openings matched your Job Alert filters'
+                    }
+                  />
                 </div>
               ) : null}
               </>
@@ -2946,69 +3006,84 @@ export function GlobalMarket({
                             </button>
                           )}
 
-                          {!(appliedAtByJobId[String(job.id)] || (hasUploadedCv && kitsByJobId[String(job.id)]?.appliedAt)) && (
-                            <>
-                              <button
-                                type="button"
-                                role="menuitem"
-                                onClick={async (e) => {
-                                  e.preventDefault();
-                                  e.stopPropagation();
-                                  setOpenCardMenuId(null);
-                                  const predictedWorkType = predictWorkType(job);
-                                  const fallbackLocation = job.candidate_required_location
-                                    ? job.candidate_required_location
-                                    : (job.parsed_location?.city ? `${job.parsed_location.city}, ${job.parsed_location.country}` : '');
+                          {(() => {
+                            const existingApp = findExistingAppForJob(job);
+                            const existingCanon = existingApp ? toCanonicalStatus(existingApp.status) : null;
+                            const isMarkedApplied = Boolean(
+                              appliedAtByJobId[String(job.id)] ||
+                                (hasUploadedCv && kitsByJobId[String(job.id)]?.appliedAt) ||
+                                (existingCanon && existingCanon !== 'Wishlist')
+                            );
+                            if (isMarkedApplied) return null;
 
-                                  try {
-                                    await onAddToWishlist?.({
-                                      company: job.company_name,
-                                      position: job.title,
-                                      location: fallbackLocation,
-                                      ...(predictedWorkType ? { workType: predictedWorkType } : {}),
-                                      ...(job.salary ? { salary: job.salary } : {}),
-                                      status: 'Applied',
-                                      appliedDate: new Date().toISOString().split('T')[0],
-                                      notes: `Added from Job Market.\nJob Link: ${job.url}\n\nDescription:\n${stripHtml(job.description)}`
-                                    });
-                                    await markJobIdApplied(
-                                      String(job.id),
-                                      hasUploadedCv ? kitsByJobId[String(job.id)] : undefined
-                                    );
-                                  } catch {}
-                                }}
-                                className="w-full flex items-center px-3 py-2 rounded-[10px] text-[13px] font-medium text-[#121722] hover:bg-[#faf9f7] transition-colors cursor-pointer text-left whitespace-nowrap"
-                              >
-                                <span>Add to Applied</span>
-                              </button>
+                            return (
+                              <>
+                                <button
+                                  type="button"
+                                  role="menuitem"
+                                  onClick={async (e) => {
+                                    e.preventDefault();
+                                    e.stopPropagation();
+                                    setOpenCardMenuId(null);
+                                    const predictedWorkType = predictWorkType(job);
+                                    const fallbackLocation = job.candidate_required_location
+                                      ? job.candidate_required_location
+                                      : (job.parsed_location?.city ? `${job.parsed_location.city}, ${job.parsed_location.country}` : '');
 
-                              <button
-                                type="button"
-                                role="menuitem"
-                                onClick={(e) => {
-                                  e.preventDefault();
-                                  e.stopPropagation();
-                                  setOpenCardMenuId(null);
-                                  const predictedWorkType = predictWorkType(job);
-                                  const fallbackLocation = job.candidate_required_location
-                                    ? job.candidate_required_location
-                                    : (job.parsed_location?.city ? `${job.parsed_location.city}, ${job.parsed_location.country}` : '');
+                                    try {
+                                      await onAddToWishlist?.({
+                                        company: job.company_name,
+                                        position: job.title,
+                                        location: fallbackLocation,
+                                        linkUrl: job.url,
+                                        ...(predictedWorkType ? { workType: predictedWorkType } : {}),
+                                        ...(job.salary ? { salary: job.salary } : {}),
+                                        status: 'Applied',
+                                        appliedDate: new Date().toISOString().split('T')[0],
+                                        notes: `Added from Job Market.\nJob Link: ${job.url}\n\nDescription:\n${stripHtml(job.description)}`
+                                      });
+                                      await markJobIdApplied(
+                                        String(job.id),
+                                        hasUploadedCv ? kitsByJobId[String(job.id)] : undefined
+                                      );
+                                    } catch {}
+                                  }}
+                                  className="w-full flex items-center px-3 py-2 rounded-[10px] text-[13px] font-medium text-[#121722] hover:bg-[#faf9f7] transition-colors cursor-pointer text-left whitespace-nowrap"
+                                >
+                                  <span>Add to Applied</span>
+                                </button>
 
-                                  onAddToWishlist?.({
-                                    company: job.company_name,
-                                    position: job.title,
-                                    location: fallbackLocation,
-                                    ...(predictedWorkType ? { workType: predictedWorkType } : {}),
-                                    status: 'Wishlist',
-                                    notes: `Added from Job Market.\nJob Link: ${job.url}\n\nDescription:\n${stripHtml(job.description)}`
-                                  });
-                                }}
-                                className="w-full flex items-center px-3 py-2 rounded-[10px] text-[13px] font-medium text-[#121722] hover:bg-[#faf9f7] transition-colors cursor-pointer text-left whitespace-nowrap"
-                              >
-                                <span>Add to Wishlist</span>
-                              </button>
-                            </>
-                          )}
+                                {existingCanon !== 'Wishlist' && (
+                                  <button
+                                    type="button"
+                                    role="menuitem"
+                                    onClick={(e) => {
+                                      e.preventDefault();
+                                      e.stopPropagation();
+                                      setOpenCardMenuId(null);
+                                      const predictedWorkType = predictWorkType(job);
+                                      const fallbackLocation = job.candidate_required_location
+                                        ? job.candidate_required_location
+                                        : (job.parsed_location?.city ? `${job.parsed_location.city}, ${job.parsed_location.country}` : '');
+
+                                      onAddToWishlist?.({
+                                        company: job.company_name,
+                                        position: job.title,
+                                        location: fallbackLocation,
+                                        linkUrl: job.url,
+                                        ...(predictedWorkType ? { workType: predictedWorkType } : {}),
+                                        status: 'Wishlist',
+                                        notes: `Added from Job Market.\nJob Link: ${job.url}\n\nDescription:\n${stripHtml(job.description)}`
+                                      });
+                                    }}
+                                    className="w-full flex items-center px-3 py-2 rounded-[10px] text-[13px] font-medium text-[#121722] hover:bg-[#faf9f7] transition-colors cursor-pointer text-left whitespace-nowrap"
+                                  >
+                                    <span>Add to Wishlist</span>
+                                  </button>
+                                )}
+                              </>
+                            );
+                          })()}
 
                           <button
                             type="button"
@@ -3355,9 +3430,7 @@ export function GlobalMarket({
         errorMessage={activeDrawerJob && hasUploadedCv ? kitErrorByJobId[String(activeDrawerJob.id)] : undefined}
         hasUploadedCv={hasUploadedCv}
         isMarkedApplied={Boolean(
-          activeDrawerJob &&
-            (appliedAtByJobId[String(activeDrawerJob.id)] ||
-              (hasUploadedCv && kitsByJobId[String(activeDrawerJob.id)]?.appliedAt))
+          activeDrawerJob && isJobAlreadyTrackedOrApplied(activeDrawerJob)
         )}
         isCvOutdated={Boolean(
           activeDrawerJob &&

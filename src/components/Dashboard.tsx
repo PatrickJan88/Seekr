@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useLayoutEffect, useRef, useMemo, Suspense } from 'react';
 import { createPortal } from 'react-dom';
-import { JobApplication, JobStatus, UserResume, toCanonicalStatus, AppNotification } from '../types';
+import { JobApplication, JobStatus, UserResume, toCanonicalStatus, getStatusLabel, AppNotification } from '../types';
 import { getApplications, addApplication, updateApplication, deleteApplication, addApplicationsBatch, deleteAllApplications } from '../db/applications';
 import { Kanban } from './Kanban';
 import type { OverviewIndustryRoleFilter, OverviewSankeyTab } from './SankeyChart';
@@ -43,6 +43,7 @@ import { WorkspaceTabsVisibilityContext } from './ui/collapsible-tabs-header';
 import { PendingEvaluatorTransfer } from '../lib/evaluatorRoleMatcher';
 import { parseSharedMarketFromUrl, clearPendingSharedMarket, SharedMarketRoute } from '../lib/marketShare';
 import { resolveJobAlertTargetSystem, hydrateJobAlertFromNotification } from '../lib/marketPreferences';
+import { findMatchingApplication, extractJobLinkFromNotes } from '../lib/applicationMatch';
 
 interface DashboardProps {
   isDemo?: boolean;
@@ -857,6 +858,19 @@ export function Dashboard({ isDemo = false }: DashboardProps) {
     }
     if (!auth.currentUser) return;
     try {
+      const targetSystem = appData.trackingSystem || trackingSystem;
+      const scopedApps = applications.filter((a) => (a.trackingSystem || 'industry') === targetSystem);
+      const existingApp = findMatchingApplication(scopedApps, {
+        company: appData.company,
+        position: appData.position,
+        url: appData.linkUrl || extractJobLinkFromNotes(appData.notes),
+      });
+      if (existingApp) {
+        const statusLabel = getStatusLabel(toCanonicalStatus(existingApp.status), targetSystem);
+        toast.info(`Already tracked: ${existingApp.company} (${statusLabel})`);
+        return;
+      }
+
       const now = Date.now();
       const newApp = await addApplication({ ...appData, userId: auth.currentUser.uid, lastManualUpdate: now } as any);
       setApplications(apps => [newApp, ...apps]);
@@ -870,7 +884,7 @@ export function Dashboard({ isDemo = false }: DashboardProps) {
   const handleSave = async (
     appData: Partial<JobApplication>,
     options?: { toastMessage?: string; silentToast?: boolean }
-  ) => {
+  ): Promise<{ duplicate?: boolean; updatedExisting?: boolean; existingStatus?: JobStatus } | void> => {
     if (isDemo) {
       toast.info('Demo Mode: Adding and editing applications is restricted in this portfolio preview.');
       setIsFormOpen(false);
@@ -897,6 +911,46 @@ export function Dashboard({ isDemo = false }: DashboardProps) {
           toast.success(options?.toastMessage || 'Application updated successfully');
         }
       } else {
+        const targetSystem = appData.trackingSystem || trackingSystem;
+        const scopedApps = applications.filter((a) => (a.trackingSystem || 'industry') === targetSystem);
+        const existingApp = findMatchingApplication(scopedApps, {
+          company: appData.company,
+          position: appData.position,
+          url: appData.linkUrl || extractJobLinkFromNotes(appData.notes),
+        });
+
+        if (existingApp) {
+          const existingCanon = toCanonicalStatus(existingApp.status);
+          const incomingCanon = toCanonicalStatus(appData.status);
+
+          if (existingCanon === 'Wishlist' && incomingCanon === 'Applied') {
+            const appliedDate = appData.appliedDate || new Date().toISOString().split('T')[0];
+            const payload: Partial<JobApplication> = {
+              status: 'Applied',
+              appliedDate,
+              ...(appData.linkUrl && !existingApp.linkUrl ? { linkUrl: appData.linkUrl } : {}),
+              userId: auth.currentUser.uid,
+              lastManualUpdate: now,
+            };
+            await updateApplication(existingApp.id, payload);
+            setApplications(apps => apps.map(a => a.id === existingApp.id ? { ...a, ...payload } as JobApplication : a));
+            if (!options?.silentToast) {
+              toast.success(options?.toastMessage || `Moved ${existingApp.company} to Applied`);
+            }
+            setIsFormOpen(false);
+            setEditingApp(null);
+            return { duplicate: true, updatedExisting: true, existingStatus: existingCanon };
+          }
+
+          if (!options?.silentToast) {
+            const statusLabel = getStatusLabel(existingCanon, targetSystem);
+            toast.info(`Already tracked in My Applications: ${existingApp.company} (${statusLabel})`);
+          }
+          setIsFormOpen(false);
+          setEditingApp(null);
+          return { duplicate: true, updatedExisting: false, existingStatus: existingCanon };
+        }
+
         const appliedTime = appData.appliedDate ? (parseDateToMs(appData.appliedDate) || now) : now;
         const newApp = await addApplication({ 
           ...appData, 
@@ -1264,6 +1318,7 @@ export function Dashboard({ isDemo = false }: DashboardProps) {
             {view === 'global-market' && (
               <GlobalMarket
                 isDemo={isDemo}
+                applications={filteredApplications}
                 onAddToWishlist={handleSave}
                 onSendToEvaluator={handleSendToEvaluator}
                 trackingSystem={trackingSystem}
