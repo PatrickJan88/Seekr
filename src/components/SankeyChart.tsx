@@ -1,5 +1,5 @@
-import React, { useMemo, useState, useEffect } from 'react';
-import ReactECharts from 'echarts-for-react';
+import React, { useMemo, useState, useEffect, useRef } from 'react';
+import * as echarts from 'echarts';
 import { JobApplication, JobStatus, getStatusLabel, toCanonicalStatus } from '../types';
 import { NoDataState } from './NoDataState';
 import { buildIndustryRoleSummary, IndustryRoleLink, IndustryRoleNode } from '../lib/sankeyClassification';
@@ -7,6 +7,115 @@ import { SlidingTabs } from './ui/sliding-tabs';
 import { CollapsibleTabsHeader } from './ui/collapsible-tabs-header';
 
 export type OverviewSankeyTab = 'process' | 'industries-roles';
+
+interface SafeSankeyChartProps {
+  option: Record<string, any>;
+  onEvents?: Record<string, (params: any) => void>;
+  minWidth?: number;
+  minHeight?: number;
+}
+
+function SafeSankeyChart({
+  option,
+  onEvents,
+  minWidth = 80,
+  minHeight = 80,
+}: SafeSankeyChartProps) {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const chartRef = useRef<echarts.ECharts | null>(null);
+  const optionRef = useRef(option);
+  const eventsRef = useRef(onEvents);
+  const sizeRef = useRef({ width: 0, height: 0 });
+  const needsOptionSyncRef = useRef(false);
+  const boundEventsRef = useRef<Record<string, (params: any) => void>>({});
+
+  optionRef.current = option;
+  eventsRef.current = onEvents;
+
+  const isRenderableSize = (width: number, height: number) =>
+    Number.isFinite(width) && Number.isFinite(height) && width >= minWidth && height >= minHeight;
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+
+    const bindHandlers = (instance: echarts.ECharts) => {
+      Object.keys(boundEventsRef.current).forEach((eventName) => {
+        const handler = boundEventsRef.current[eventName];
+        if (handler) instance.off(eventName, handler);
+      });
+      boundEventsRef.current = {};
+
+      const eventNames = Object.keys(eventsRef.current || {});
+      eventNames.forEach((eventName) => {
+        const handler = (params: any) => {
+          eventsRef.current?.[eventName]?.(params);
+        };
+        instance.on(eventName, handler);
+        boundEventsRef.current[eventName] = handler;
+      });
+    };
+
+    const syncChartSize = () => {
+      if (!el.isConnected) return;
+      const width = Math.floor(el.clientWidth);
+      const height = Math.floor(el.clientHeight);
+      sizeRef.current = { width, height };
+
+      // Guard against ECharts 6.1.0 Sankey crash when layoutInfo width/height <= 0
+      if (!isRenderableSize(width, height)) {
+        return;
+      }
+
+      let instance = chartRef.current;
+      if (!instance || instance.isDisposed()) {
+        instance = echarts.init(el, undefined, { renderer: 'svg', width, height });
+        chartRef.current = instance;
+        bindHandlers(instance);
+        needsOptionSyncRef.current = false;
+        instance.setOption(optionRef.current, { notMerge: true });
+        return;
+      }
+
+      if (instance.getWidth() !== width || instance.getHeight() !== height) {
+        instance.resize({ width, height });
+      }
+      if (needsOptionSyncRef.current) {
+        needsOptionSyncRef.current = false;
+        instance.setOption(optionRef.current, { notMerge: true });
+      }
+    };
+
+    syncChartSize();
+
+    const observer = new ResizeObserver(() => {
+      syncChartSize();
+    });
+    observer.observe(el);
+
+    return () => {
+      observer.disconnect();
+      const instance = chartRef.current;
+      chartRef.current = null;
+      boundEventsRef.current = {};
+      if (instance && !instance.isDisposed()) {
+        instance.dispose();
+      }
+    };
+  }, [minWidth, minHeight]);
+
+  useEffect(() => {
+    const instance = chartRef.current;
+    if (!instance || instance.isDisposed() || !isRenderableSize(sizeRef.current.width, sizeRef.current.height)) {
+      needsOptionSyncRef.current = true;
+      return;
+    }
+    needsOptionSyncRef.current = false;
+    instance.setOption(option, { notMerge: true });
+  }, [option, minWidth, minHeight]);
+
+  return <div ref={containerRef} className="w-full h-full" />;
+}
 
 export interface OverviewIndustryRoleFilter {
   label: string;
@@ -489,13 +598,12 @@ export function SankeyChart({
               />
             </div>
           ) : (
-            <div className="flex-1 w-full min-h-0 relative">
-              <ReactECharts
+            <div className="flex-1 w-full min-h-[380px] relative">
+              <SafeSankeyChart
                 option={processOption}
-                opts={{ renderer: 'svg' }}
-                style={{ height: '100%', width: '100%' }}
-                notMerge={true}
                 onEvents={processEvents}
+                minWidth={80}
+                minHeight={80}
               />
             </div>
           )
@@ -520,13 +628,12 @@ export function SankeyChart({
                 </span>
               </div>
 
-              <div className="flex-1 w-full min-h-0 relative">
-                <ReactECharts
+              <div className="flex-1 w-full min-h-[360px] relative">
+                <SafeSankeyChart
                   option={industryRoleOption}
-                  opts={{ renderer: 'svg' }}
-                  style={{ height: '100%', width: '100%' }}
-                  notMerge={true}
                   onEvents={industryRoleEvents}
+                  minWidth={480}
+                  minHeight={80}
                 />
               </div>
             </div>
