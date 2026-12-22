@@ -464,3 +464,429 @@ Maya Lindholm`,
     updatedAt: DEMO_NOW - 86400000,
   },
 };
+
+// --- Demo Mode Only: Simulated Academia Seekr (6 positions across University A, B, C) ---
+
+const DEMO_ACADEMIC_CV_TEXT = `Alex Lindqvist
+M.Sc. Researcher · Stockholm, Sweden
+alex.lindqvist.demo@seekr.app · +46 70 555 0192 · orcid.org/0000-0000-0000-0000
+
+Research Summary
+Graduate researcher with strong training in human-centered computing, statistical modeling, and reproducible machine learning workflows. Seeking a funded doctoral or research fellowship in Europe.
+
+Research Skills
+Methods: Experimental Design, Mixed-Methods User Studies, Statistical Inference, Time-Series Modeling, Machine Learning
+Tools: Python, PyTorch, R, MATLAB, LaTeX, Git, Qualtrics
+Domains: Human-Computer Interaction, Applied ML, Computational Modeling, Sustainability Analytics
+
+Research Experience
+Graduate Research Assistant · University A (2023 – Present) · Stockholm, Sweden
+- Designed and executed controlled laboratory and field studies (n = 84) evaluating interactive decision-support tools.
+- Built reproducible Python and R analysis pipelines and co-authored 2 peer-reviewed conference papers.
+
+Teaching Assistant · University A (2022 – 2024) · Stockholm, Sweden
+- Led weekly lab tutorials for graduate coursework in research methodology and applied statistics.
+
+Education
+M.Sc. in Interactive Systems & Data Science · University A (2024)
+B.Sc. in Computer Science · University B (2022)
+`;
+
+export const DEMO_ACADEMIC_RESUME: UserResume = {
+  id: 'demo-academic-resume',
+  userId: 'demo-user',
+  fileName: 'Alex_Lindqvist_Academic_CV.pdf',
+  fileSize: 214560,
+  fileType: 'application/pdf',
+  cvText: DEMO_ACADEMIC_CV_TEXT,
+  uploadedAt: 1700000000000,
+  updatedAt: 1700000000000,
+};
+
+export const DEMO_ACADEMIC_CV_FINGERPRINT = computeCvFingerprint(
+  DEMO_ACADEMIC_RESUME.cvText,
+  DEMO_ACADEMIC_RESUME.updatedAt
+);
+
+export const DEMO_ACADEMIC_MARKET_PREFERENCES: MarketPreferences = {
+  enabled: true,
+  targetRole: 'phd',
+  targetRoles: ['phd', 'postdoc', 'research scientist'],
+  newGradOnly: false,
+  visaSponsorship: false,
+  customFocusNote: 'Ph.D., Machine Learning, HCI, Computational Research',
+  continent: 'Europe',
+  country: '',
+  city: '',
+  locations: [{ continent: 'Europe', country: '', city: '' }],
+  datePosted: '30d',
+  reviewCadence: 'weekdays',
+  reviewDays: [1, 2, 3, 4, 5],
+  reviewTime: '09:00',
+  updatedAt: 1700000000000,
+};
+
+const DEMO_ACADEMIC_JOB_SNAPSHOTS: Record<string, StoredMarketJobSnapshot> = {
+  'demo-ac-1': {
+    id: 'demo-ac-1',
+    url: 'https://example.com/academia/university-a-phd-hci',
+    title: 'Ph.D. Candidate in Human-Computer Interaction',
+    company_name: 'University A',
+    company_logo: '',
+    category: 'Academic',
+    tags: ['Ph.D.', 'HCI', 'Mixed Methods'],
+    job_type: 'Full-time (Funded)',
+    publication_date: new Date(DEMO_NOW - 1 * 86400000).toISOString(),
+    candidate_required_location: 'Stockholm, Sweden',
+    parsed_location: { continent: 'Europe', country: 'Sweden', city: 'Stockholm' },
+    salary: '€38k – €44k stipend',
+    description:
+      'Join the Interactive Systems Lab at University A for a four-year funded Ph.D. investigating human-AI decision support tools. Conduct empirical studies, prototype adaptive interfaces, and publish in top-tier venues.',
+    employer_reply_rate: '88%',
+    employer_reply_speed: '5 days',
+    source: 'demo',
+  },
+  'demo-ac-2': {
+    id: 'demo-ac-2',
+    url: 'https://example.com/academia/university-b-phd-applied-ml',
+    title: 'Ph.D. Researcher in Applied Machine Learning',
+    company_name: 'University B',
+    company_logo: '',
+    category: 'Academic',
+    tags: ['Ph.D.', 'Machine Learning', 'PyTorch'],
+    job_type: 'Full-time (Funded)',
+    publication_date: new Date(DEMO_NOW - 2 * 86400000).toISOString(),
+    candidate_required_location: 'Zurich, Switzerland',
+    parsed_location: { continent: 'Europe', country: 'Switzerland', city: 'Zurich' },
+    salary: 'CHF 52k – CHF 58k',
+    description:
+      'University B invites applications for a doctoral researcher working on interpretable sequence models for real-world scientific datasets. Responsibilities include open-source benchmarking, interdisciplinary collaboration, and light teaching duties.',
+    employer_reply_rate: '82%',
+    employer_reply_speed: '6 days',
+    source: 'demo',
+  },
+  'demo-ac-3': {
+    id: 'demo-ac-3',
+    url: 'https://example.com/academia/university-c-phd-computational-neuroscience',
+    title: 'Ph.D. Position in Computational Neuroscience',
+    company_name: 'University C',
+    company_logo: '',
+    category: 'Academic',
+    tags: ['Ph.D.', 'Computational Modeling', 'Python'],
+    job_type: 'Full-time (Funded)',
+    publication_date: new Date(DEMO_NOW - 3 * 86400000).toISOString(),
+    candidate_required_location: 'Amsterdam, Netherlands',
+    parsed_location: { continent: 'Europe', country: 'Netherlands', city: 'Amsterdam' },
+    salary: '€37k – €42k stipend',
+    description:
+      'Develop probabilistic models of neural population dynamics within an interdisciplinary cognitive science group at University C. Strong quantitative skills in Python, MATLAB, or R are expected.',
+    employer_reply_rate: '76%',
+    employer_reply_speed: '7 days',
+    source: 'demo',
+  },
+  'demo-ac-4': {
+    id: 'demo-ac-4',
+    url: 'https://example.com/academia/university-a-postdoc-urban-systems',
+    title: 'Postdoctoral Fellow in Sustainable Urban Systems',
+    company_name: 'University A',
+    company_logo: '',
+    category: 'Academic',
+    tags: ['Postdoc', 'Sustainability', 'Data Science'],
+    job_type: 'Fixed-term (2 years)',
+    publication_date: new Date(DEMO_NOW - 4 * 86400000).toISOString(),
+    candidate_required_location: 'Gothenburg, Sweden',
+    parsed_location: { continent: 'Europe', country: 'Sweden', city: 'Gothenburg' },
+    salary: '€50k – €56k',
+    description:
+      'Lead quantitative simulation studies examining low-carbon mobility and urban infrastructure resilience at University A. Collaborate with municipal planners and mentor doctoral students.',
+    employer_reply_rate: '79%',
+    employer_reply_speed: '5 days',
+    source: 'demo',
+  },
+  'demo-ac-5': {
+    id: 'demo-ac-5',
+    url: 'https://example.com/academia/university-b-phd-robotics-control',
+    title: 'Ph.D. Fellowship in Robotics & Autonomous Control',
+    company_name: 'University B',
+    company_logo: '',
+    category: 'Academic',
+    tags: ['Ph.D.', 'Robotics', 'Control Theory'],
+    job_type: 'Full-time (Funded)',
+    publication_date: new Date(DEMO_NOW - 5 * 86400000).toISOString(),
+    candidate_required_location: 'Munich, Germany',
+    parsed_location: { continent: 'Europe', country: 'Germany', city: 'Munich' },
+    salary: '€46k – €52k',
+    description:
+      'Conduct research on safe adaptive control and perception-action loops for autonomous field robots at University B. Full access to indoor motion-capture labs and international conference funding included.',
+    employer_reply_rate: '74%',
+    employer_reply_speed: '8 days',
+    source: 'demo',
+  },
+  'demo-ac-6': {
+    id: 'demo-ac-6',
+    url: 'https://example.com/academia/university-c-research-associate-climate',
+    title: 'Research Associate in Climate Data Modeling',
+    company_name: 'University C',
+    company_logo: '',
+    category: 'Academic',
+    tags: ['Research', 'Time Series', 'Climate Science'],
+    job_type: 'Full-time (Funded)',
+    publication_date: new Date(DEMO_NOW - 6 * 86400000).toISOString(),
+    candidate_required_location: 'Copenhagen, Denmark',
+    parsed_location: { continent: 'Europe', country: 'Denmark', city: 'Copenhagen' },
+    salary: '€44k – €49k stipend',
+    description:
+      'Contribute to statistical downscaling and uncertainty quantification for regional climate projections at University C. Collaborate across earth science and computer science departments.',
+    employer_reply_rate: '80%',
+    employer_reply_speed: '6 days',
+    source: 'demo',
+  },
+};
+
+export const DEMO_ACADEMIC_FOR_YOU_DIGEST: TailoredMarketDigest = {
+  digestSummary: '6 simulated academic & Ph.D. openings prepared for Demo Mode.',
+  tailoredJobs: [
+    {
+      jobId: 'demo-ac-1',
+      fitScore: 95,
+      extractedWorkModel: 'Hybrid',
+      extractedCompensation: '€38k – €44k stipend',
+      extractedRequirements: ['Mixed-methods studies', 'Experimental design', 'Python / R'],
+      tailoredReason:
+        'Directly matches your graduate research at University A evaluating interactive decision-support tools with empirical user studies.',
+    },
+    {
+      jobId: 'demo-ac-2',
+      fitScore: 92,
+      extractedWorkModel: 'On-site',
+      extractedCompensation: 'CHF 52k – CHF 58k',
+      extractedRequirements: ['PyTorch', 'Statistical modeling', 'Reproducible pipelines'],
+      tailoredReason:
+        'Strong overlap with your machine learning coursework and reproducible Python analysis workflow experience.',
+    },
+    {
+      jobId: 'demo-ac-3',
+      fitScore: 89,
+      extractedWorkModel: 'On-site',
+      extractedCompensation: '€37k – €42k stipend',
+      extractedRequirements: ['Quantitative modeling', 'Python / MATLAB / R', 'Data analysis'],
+      tailoredReason:
+        'Aligns well with your statistical inference training and experience analyzing controlled experimental datasets.',
+    },
+    {
+      jobId: 'demo-ac-4',
+      fitScore: 86,
+      extractedWorkModel: 'Hybrid',
+      extractedCompensation: '€50k – €56k',
+      extractedRequirements: ['Simulation modeling', 'Interdisciplinary work', 'Data science'],
+      tailoredReason:
+        'Builds on your sustainability analytics interest and collaborative research publication record.',
+    },
+    {
+      jobId: 'demo-ac-5',
+      fitScore: 83,
+      extractedWorkModel: 'Hybrid',
+      extractedCompensation: '€46k – €52k',
+      extractedRequirements: ['Applied ML', 'Experimental labs', 'Python'],
+      tailoredReason:
+        'Pairs your technical systems background at University B with structured lab experimentation.',
+    },
+    {
+      jobId: 'demo-ac-6',
+      fitScore: 80,
+      extractedWorkModel: 'Hybrid',
+      extractedCompensation: '€44k – €49k stipend',
+      extractedRequirements: ['Time-series modeling', 'Statistical analysis', 'Git & R'],
+      tailoredReason:
+        'Matches your quantitative time-series modeling skills and cross-departmental collaboration experience.',
+    },
+  ],
+  jobSnapshots: DEMO_ACADEMIC_JOB_SNAPSHOTS,
+  modelUsed: 'demo-preview',
+  generatedAt: DEMO_NOW,
+  windowKey: 'demo-academic-window',
+  prefsSignature: 'demo-academic-phd',
+};
+
+const ACADEMIC_BASE_CONTACT = {
+  email: 'alex.lindqvist.demo@seekr.app',
+  phone: '+46 70 555 0192',
+  location: 'Stockholm, Sweden',
+  linkedin: 'orcid.org/0000-0000-0000-0000',
+};
+
+const ACADEMIC_BASE_EDUCATION = [
+  {
+    degree: 'M.Sc. in Interactive Systems & Data Science',
+    institution: 'University A',
+    year: '2024',
+    details: 'Thesis on reproducible evaluation of human-AI decision support systems',
+  },
+  {
+    degree: 'B.Sc. in Computer Science',
+    institution: 'University B',
+    year: '2022',
+    details: 'Minor in Applied Statistics and Experimental Methodology',
+  },
+];
+
+function buildAcademicDemoKit(
+  jobId: string,
+  titleSubtitle: string,
+  summary: string,
+  skills: { technical: string[]; tools: string[]; domain: string[] },
+  greetingName: string,
+  letterBody: string,
+  qaQuestion: string,
+  qaAnswer: string
+): PreparedApplicationKit {
+  const snap = DEMO_ACADEMIC_JOB_SNAPSHOTS[jobId];
+  return {
+    id: `demo-kit-${jobId}`,
+    userId: 'demo-user',
+    jobId,
+    jobTitle: snap.title,
+    companyName: snap.company_name,
+    jobLocation: snap.candidate_required_location,
+    jobUrl: snap.url,
+    employerReplyRate: snap.employer_reply_rate,
+    employerReplySpeed: snap.employer_reply_speed,
+    cvFingerprint: DEMO_ACADEMIC_CV_FINGERPRINT,
+    trackingSystem: 'academic',
+    tailoredResume: {
+      fullName: 'Alex Lindqvist',
+      title: titleSubtitle,
+      contact: ACADEMIC_BASE_CONTACT,
+      summary,
+      skills,
+      experience: [
+        {
+          role: 'Graduate Research Assistant',
+          company: 'University A',
+          location: 'Stockholm, Sweden',
+          period: '2023 – Present',
+          bullets: [
+            'Designed and ran controlled empirical studies (n = 84) evaluating interactive decision-support tools.',
+            'Built reproducible Python and R analysis pipelines and co-authored 2 peer-reviewed conference papers.',
+          ],
+        },
+        {
+          role: 'Teaching Assistant',
+          company: 'University A',
+          location: 'Stockholm, Sweden',
+          period: '2022 – 2024',
+          bullets: [
+            'Facilitated graduate lab sessions covering experimental design, statistical modeling, and reproducible code.',
+          ],
+        },
+      ],
+      education: ACADEMIC_BASE_EDUCATION,
+    },
+    coverLetter: `Dear ${greetingName},\n\n${letterBody}\n\nSincerely,\nAlex Lindqvist`,
+    qaItems: [
+      {
+        id: `${jobId}-q-1`,
+        question: qaQuestion,
+        answer: qaAnswer,
+        source: 'employer',
+      },
+      {
+        id: `${jobId}-q-2`,
+        question: 'When are you available to begin this academic appointment?',
+        answer: 'I am available to start in the upcoming semester and flexible regarding onboarding dates.',
+        source: 'universal',
+      },
+    ],
+    modelUsed: 'demo-preview',
+    createdAt: DEMO_NOW - 86400000,
+    updatedAt: DEMO_NOW - 86400000,
+  };
+}
+
+export const DEMO_ACADEMIC_APPLICATION_KITS: Record<string, PreparedApplicationKit> = {
+  'demo-ac-1': buildAcademicDemoKit(
+    'demo-ac-1',
+    'Doctoral Applicant · Human-Computer Interaction',
+    'Researcher experienced in controlled user studies, mixed-methods evaluation, and interactive prototypes for human-AI decision support.',
+    {
+      technical: ['Mixed-Methods Research', 'Experimental Design', 'Statistical Inference', 'Prototyping'],
+      tools: ['Python', 'R', 'LaTeX', 'Qualtrics', 'Git'],
+      domain: ['Human-Computer Interaction', 'Human-AI Collaboration', 'Adaptive Interfaces'],
+    },
+    'University A Selection Committee',
+    'I am applying for the Ph.D. Candidate in Human-Computer Interaction position at University A. My graduate work focused on evaluating interactive decision-support interfaces through controlled studies and reproducible quantitative analysis.',
+    'What motivates your interest in human-AI decision support research?',
+    'My master’s research showed how transparency cues affect trust and accuracy in complex tasks, inspiring me to investigate adaptive interfaces over a full doctoral program.'
+  ),
+  'demo-ac-2': buildAcademicDemoKit(
+    'demo-ac-2',
+    'Doctoral Applicant · Applied Machine Learning',
+    'Quantitative researcher with experience building interpretable sequence models and reproducible experimental benchmarks.',
+    {
+      technical: ['Machine Learning', 'Time-Series Modeling', 'Statistical Inference', 'Benchmarking'],
+      tools: ['Python', 'PyTorch', 'R', 'Git', 'LaTeX'],
+      domain: ['Applied ML', 'Interpretable Models', 'Scientific Datasets'],
+    },
+    'University B Admissions Committee',
+    'I am excited to apply for the Ph.D. Researcher in Applied Machine Learning role at University B. My background combines applied statistical modeling with reproducible Python and PyTorch research pipelines.',
+    'How do you ensure reproducibility in machine learning experiments?',
+    'I version datasets and training configs in Git, fix random seeds across runs, document preprocessing steps in notebooks, and validate findings across multiple holdout splits.'
+  ),
+  'demo-ac-3': buildAcademicDemoKit(
+    'demo-ac-3',
+    'Doctoral Applicant · Computational Neuroscience',
+    'M.Sc. graduate skilled in statistical modeling, quantitative experiment design, and multi-language scientific computing.',
+    {
+      technical: ['Computational Modeling', 'Probabilistic Inference', 'Data Analysis', 'Signal Processing Basics'],
+      tools: ['Python', 'MATLAB', 'R', 'LaTeX', 'Git'],
+      domain: ['Computational Neuroscience', 'Cognitive Science', 'Experimental Design'],
+    },
+    'University C Doctoral Committee',
+    'I am writing to apply for the Ph.D. Position in Computational Neuroscience at University C. I bring rigorous training in quantitative analysis and experimental study design using Python, MATLAB, and R.',
+    'Describe your experience analyzing high-dimensional experimental data.',
+    'During my research assistantship, I processed multi-session study logs, performed dimensionality reduction and mixed-effects modeling, and reported reproducible effect sizes.'
+  ),
+  'demo-ac-4': buildAcademicDemoKit(
+    'demo-ac-4',
+    'Research Applicant · Sustainable Urban Systems',
+    'Interdisciplinary researcher combining statistical simulation and empirical methods to study resilient urban infrastructure.',
+    {
+      technical: ['Quantitative Simulation', 'Mixed-Methods Evaluation', 'Statistical Modeling'],
+      tools: ['Python', 'R', 'LaTeX', 'Git'],
+      domain: ['Urban Sustainability', 'Low-Carbon Mobility', 'Policy Analytics'],
+    },
+    'University A Research Committee',
+    'I am applying for the Postdoctoral Fellow in Sustainable Urban Systems position at University A. I am eager to apply quantitative simulation and collaborative evaluation methods to real-world urban sustainability challenges.',
+    'How do you approach collaboration with non-academic stakeholders?',
+    'I translate technical findings into concise visual summaries and iterate on study metrics alongside practitioners so outcomes remain actionable.'
+  ),
+  'demo-ac-5': buildAcademicDemoKit(
+    'demo-ac-5',
+    'Doctoral Applicant · Robotics & Autonomous Control',
+    'Systems-minded graduate researcher with hands-on laboratory experimentation and applied machine learning skills.',
+    {
+      technical: ['Applied ML', 'Experimental Design', 'Systems Evaluation', 'Time-Series Analysis'],
+      tools: ['Python', 'PyTorch', 'MATLAB', 'Git', 'LaTeX'],
+      domain: ['Autonomous Systems', 'Control Research', 'Laboratory Prototyping'],
+    },
+    'University B Robotics Lab Committee',
+    'I am submitting my application for the Ph.D. Fellowship in Robotics & Autonomous Control at University B. My academic training bridges statistical modeling, applied machine learning, and disciplined lab experimentation.',
+    'What strengths do you bring to hardware-in-the-loop experimentation?',
+    'I maintain structured experiment logs, automate post-run telemetry validation in Python, and communicate failure modes systematically with engineering teammates.'
+  ),
+  'demo-ac-6': buildAcademicDemoKit(
+    'demo-ac-6',
+    'Research Associate Applicant · Climate Data Modeling',
+    'Data-focused researcher specializing in time-series modeling, uncertainty quantification, and reproducible open research.',
+    {
+      technical: ['Time-Series Modeling', 'Uncertainty Quantification', 'Statistical Downscaling'],
+      tools: ['Python', 'R', 'Git', 'LaTeX'],
+      domain: ['Climate Analytics', 'Earth Systems Data', 'Reproducible Research'],
+    },
+    'University C Hiring Committee',
+    'I am pleased to apply for the Research Associate in Climate Data Modeling role at University C. My experience in statistical analysis and reproducible Python/R pipelines prepares me to contribute immediately to regional modeling projects.',
+    'How do you communicate model uncertainty across disciplines?',
+    'I pair clear interval estimates and sensitivity plots with plain-language caveats so collaborators in other domains can interpret projections accurately.'
+  ),
+};
+

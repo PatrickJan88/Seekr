@@ -40,6 +40,11 @@ import {
 import { MarketPreferencesModal, MarketPreferenceStep } from './MarketPreferencesModal';
 import { ApplyKitDrawer, ApplyKitJobContext } from './ApplyKitDrawer';
 import {
+  DEMO_ACADEMIC_APPLICATION_KITS,
+  DEMO_ACADEMIC_CV_FINGERPRINT,
+  DEMO_ACADEMIC_FOR_YOU_DIGEST,
+  DEMO_ACADEMIC_MARKET_PREFERENCES,
+  DEMO_ACADEMIC_RESUME,
   DEMO_APPLICATION_KITS,
   DEMO_CV_FINGERPRINT,
   DEMO_FOR_YOU_DIGEST,
@@ -308,7 +313,11 @@ export function GlobalMarket({
   const searchHistoryStorageKey = `seekr_academic_market_search_history_${accountScope}`;
 
   const [marketPrefs, setMarketPrefs] = useState<MarketPreferences>(() =>
-    isDemo ? DEMO_MARKET_PREFERENCES : loadMarketPreferences(accountScope, trackingSystem)
+    isDemo
+      ? trackingSystem === 'academic'
+        ? DEMO_ACADEMIC_MARKET_PREFERENCES
+        : DEMO_MARKET_PREFERENCES
+      : loadMarketPreferences(accountScope, trackingSystem)
   );
   const [showMarketSettings, setShowMarketSettings] = useState(false);
   const [marketSettingsInitialStep, setMarketSettingsInitialStep] = useState<MarketPreferenceStep>(1);
@@ -316,7 +325,11 @@ export function GlobalMarket({
     initialSharedTarget ? 'market' : requestedTab?.tab || 'for-you'
   );
   const [tailoredDigest, setTailoredDigest] = useState<TailoredMarketDigest | null>(() =>
-    isDemo ? DEMO_FOR_YOU_DIGEST : loadCachedDigest(accountScope, trackingSystem)
+    isDemo
+      ? trackingSystem === 'academic'
+        ? DEMO_ACADEMIC_FOR_YOU_DIGEST
+        : DEMO_FOR_YOU_DIGEST
+      : loadCachedDigest(accountScope, trackingSystem)
   );
   const [isTailoringDigest, setIsTailoringDigest] = useState(false);
   const [digestError, setDigestError] = useState<string | null>(null);
@@ -448,18 +461,28 @@ export function GlobalMarket({
     }
   }, [selectedRole, trackingSystem]);
 
-  // CV & Matched Up state (isolated Product Designer persona in Demo Mode only)
+  // CV & Matched Up state (isolated demo personas in Demo Mode only)
   const [storedResume, setStoredResume] = useState<UserResume | null>(() =>
-    isDemo ? DEMO_PRODUCT_DESIGNER_RESUME : getStoredLocalResume(auth.currentUser?.uid)
+    isDemo
+      ? trackingSystem === 'academic'
+        ? DEMO_ACADEMIC_RESUME
+        : DEMO_PRODUCT_DESIGNER_RESUME
+      : getStoredLocalResume(auth.currentUser?.uid)
   );
   const [resumeChecked, setResumeChecked] = useState<boolean>(isDemo);
   const [isMatchedUpActive, setIsMatchedUpActive] = useState<boolean>(false);
   const [isUploadingCv, setIsUploadingCv] = useState<boolean>(false);
 
   useEffect(() => {
+    if (!isDemo) return;
+    setStoredResume(
+      trackingSystem === 'academic' ? DEMO_ACADEMIC_RESUME : DEMO_PRODUCT_DESIGNER_RESUME
+    );
+    setResumeChecked(true);
+  }, [isDemo, trackingSystem]);
+
+  useEffect(() => {
     if (isDemo) {
-      setStoredResume(DEMO_PRODUCT_DESIGNER_RESUME);
-      setResumeChecked(true);
       return;
     }
 
@@ -930,8 +953,12 @@ export function GlobalMarket({
     setIsTailoringDigest(false);
 
     if (isDemo) {
-      setMarketPrefs(DEMO_MARKET_PREFERENCES);
-      setTailoredDigest(DEMO_FOR_YOU_DIGEST);
+      setMarketPrefs(
+        trackingSystem === 'academic' ? DEMO_ACADEMIC_MARKET_PREFERENCES : DEMO_MARKET_PREFERENCES
+      );
+      setTailoredDigest(
+        trackingSystem === 'academic' ? DEMO_ACADEMIC_FOR_YOU_DIGEST : DEMO_FOR_YOU_DIGEST
+      );
       setDigestError(null);
       setForcePreviewDigest(false);
       setLoadedSystemKey(`${accountScope}:${trackingSystem}`);
@@ -1461,9 +1488,11 @@ export function GlobalMarket({
 
   // --- Application Kits State (Auto-prepared for Top 3 Jobs for You matches) ---
   const AUTO_PREP_TOP_COUNT = 3;
+  const activeDemoKits =
+    trackingSystem === 'academic' ? DEMO_ACADEMIC_APPLICATION_KITS : DEMO_APPLICATION_KITS;
   const [kitsByJobId, setKitsByJobId] = useState<Record<string, PreparedApplicationKit>>(() =>
     isDemo
-      ? DEMO_APPLICATION_KITS
+      ? activeDemoKits
       : getStoredLocalResume(auth.currentUser?.uid)
         ? readLocalApplicationKits(accountScope)
         : {}
@@ -1472,7 +1501,7 @@ export function GlobalMarket({
     Record<string, 'idle' | 'generating' | 'ready' | 'error'>
   >(() =>
     isDemo
-      ? Object.fromEntries(Object.keys(DEMO_APPLICATION_KITS).map((id) => [id, 'ready' as const]))
+      ? Object.fromEntries(Object.keys(activeDemoKits).map((id) => [id, 'ready' as const]))
       : {}
   );
   const [kitErrorByJobId, setKitErrorByJobId] = useState<Record<string, string>>({});
@@ -1559,19 +1588,27 @@ export function GlobalMarket({
   const currentCvFingerprint = React.useMemo(
     () =>
       isDemo
-        ? DEMO_CV_FINGERPRINT
+        ? trackingSystem === 'academic'
+          ? DEMO_ACADEMIC_CV_FINGERPRINT
+          : DEMO_CV_FINGERPRINT
         : computeCvFingerprint(storedResume?.cvText, storedResume?.updatedAt),
-    [isDemo, storedResume?.cvText, storedResume?.updatedAt]
+    [isDemo, trackingSystem, storedResume?.cvText, storedResume?.updatedAt]
   );
+
+  // Swap simulated kits cleanly when switching Industry / Academia in Demo Mode only
+  useEffect(() => {
+    if (!isDemo) return;
+    setKitsByJobId(activeDemoKits);
+    setKitsSyncedToCloud(false);
+    setKitStatusByJobId(
+      Object.fromEntries(Object.keys(activeDemoKits).map((id) => [id, 'ready' as const]))
+    );
+    setActiveDrawerJob(null);
+  }, [isDemo, activeDemoKits]);
 
   // Hydrate saved application kits from Firestore (for signed-in users) + local cache ONLY when a CV exists
   useEffect(() => {
     if (isDemo) {
-      setKitsByJobId(DEMO_APPLICATION_KITS);
-      setKitsSyncedToCloud(false);
-      setKitStatusByJobId(
-        Object.fromEntries(Object.keys(DEMO_APPLICATION_KITS).map((id) => [id, 'ready' as const]))
-      );
       return;
     }
 
@@ -2395,7 +2432,9 @@ export function GlobalMarket({
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="font-semibold text-[#121722] truncate min-w-0">
                       {isDemo
-                        ? 'Demo preview · Product Designer persona'
+                        ? trackingSystem === 'academic'
+                          ? 'Demo preview · Ph.D. Researcher persona'
+                          : 'Demo preview · Product Designer persona'
                         : `Job Alert scheduled for ${scheduleEval.scheduleSummary}`}
                     </span>
                     <div className="flex items-center gap-2.5 text-[11px] tabular-nums whitespace-nowrap shrink-0">
