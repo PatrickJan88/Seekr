@@ -288,12 +288,8 @@ export function Dashboard({ isDemo = false }: DashboardProps) {
   };
 
   const filteredApplications = useMemo(() => {
-    if (isDemo) {
-      // In Demo Mode, always display all 12 mock applications with their diverse statuses
-      return applications;
-    }
     return applications.filter(app => (app.trackingSystem || 'industry') === trackingSystem);
-  }, [applications, trackingSystem, isDemo]);
+  }, [applications, trackingSystem]);
   const [editingApp, setEditingApp] = useState<JobApplication | null>(null);
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [hasOpenedJobForm, setHasOpenedJobForm] = useState(false);
@@ -1220,7 +1216,7 @@ export function Dashboard({ isDemo = false }: DashboardProps) {
       toast.info('Demo Mode: Exporting data is restricted in this view-only portfolio preview.');
       return;
     }
-    exportCsv(applications, trackingSystem);
+    exportCsv(isDemo ? filteredApplications : applications, trackingSystem);
   };
 
   const handleOpenNewApp = () => {
@@ -1281,7 +1277,7 @@ export function Dashboard({ isDemo = false }: DashboardProps) {
            </div>
            
            <div className="flex items-center gap-2.5 shrink-0">
-             <CommandSearch applications={applications} onSelectApplication={(app) => { setEditingApp(app); setIsFormOpen(true); }} trackingSystem={trackingSystem} />
+             <CommandSearch applications={isDemo ? filteredApplications : applications} onSelectApplication={(app) => { setEditingApp(app); setIsFormOpen(true); }} trackingSystem={trackingSystem} />
              <NotificationCenter
                onViewAll={() => setView('notifications')}
                onNavigateToGhosted={handleNavigateToGhosted}
