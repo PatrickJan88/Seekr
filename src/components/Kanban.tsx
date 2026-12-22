@@ -65,6 +65,20 @@ export function Kanban({
   const [layoutMode, setLayoutMode] = useState<'kanban' | 'list'>(initialLayoutMode || (statusFilter ? 'list' : 'kanban'));
   const [currentStatusFilter, setCurrentStatusFilter] = useState<JobStatus | null>(statusFilter);
   const [internalFocusedId, setInternalFocusedId] = useState<string | null>(focusedApplicationId);
+  const columnScrollRefs = React.useRef<Record<string, HTMLDivElement | null>>({});
+  const [columnScrollState, setColumnScrollState] = useState<Record<string, { top: boolean; bottom: boolean }>>({});
+
+  const updateColumnScrollState = React.useCallback((status: string, el: HTMLDivElement | null) => {
+    const top = el ? el.scrollTop > 2 : false;
+    const bottom = el ? el.scrollHeight - el.scrollTop - el.clientHeight > 2 : false;
+    setColumnScrollState((prev) => {
+      const current = prev[status];
+      if (current && current.top === top && current.bottom === bottom) {
+        return prev;
+      }
+      return { ...prev, [status]: { top, bottom } };
+    });
+  }, []);
 
   React.useEffect(() => {
     if (requestedTab) {
@@ -216,6 +230,21 @@ export function Kanban({
   
   const displayStatuses = activeTab === 'wishlist' ? WISHLIST_STATUSES : activeTab === 'active' ? ACTIVE_STATUSES : INACTIVE_STATUSES;
 
+  React.useEffect(() => {
+    if (layoutMode !== 'kanban') return;
+    const syncAll = () => {
+      displayStatuses.forEach((status) => {
+        updateColumnScrollState(status, columnScrollRefs.current[status] || null);
+      });
+    };
+    const rafId = window.requestAnimationFrame(syncAll);
+    window.addEventListener('resize', syncAll);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.removeEventListener('resize', syncAll);
+    };
+  }, [layoutMode, activeTab, filteredApplications, updateColumnScrollState]);
+
   return (
     <div className="relative w-full flex-1 flex flex-col min-h-0">
       <div className="bg-white p-2.5 sm:p-3.5 rounded-xl border border-[#efefef] shadow-2xs w-full flex-1 min-h-0 flex flex-col relative overflow-hidden">
@@ -343,7 +372,7 @@ export function Kanban({
             if (appId) onStatusChange(appId, status);
           }}
         >
-          <div className="flex items-center justify-between mb-4">
+          <div className="flex items-center justify-between mb-3 relative z-30 shrink-0">
             <h3 className="text-sm font-bold text-[#121722] flex items-center gap-1.5">
               {getStatusLabel(status, trackingSystem)}
               {status === 'Ghosted' && (
@@ -360,7 +389,14 @@ export function Kanban({
               {(grouped[status] || []).length}
             </span>
           </div>
-          <div className="flex-1 overflow-y-auto flex flex-col gap-3 pr-1 scrollbar-thin min-w-0">
+          <div className="relative flex-1 min-h-0 flex flex-col">
+            <div
+              ref={(el) => {
+                columnScrollRefs.current[status] = el;
+              }}
+              onScroll={(e) => updateColumnScrollState(status, e.currentTarget)}
+              className="flex-1 overflow-y-auto flex flex-col gap-3 pt-1 pb-6 pr-1 scrollbar-thin min-w-0"
+            >
             {(grouped[status] || []).map(app => {
               const isFocused = internalFocusedId === app.id;
               return (
@@ -449,6 +485,47 @@ export function Kanban({
               </div>
             );
             })}
+            </div>
+
+            {(grouped[status] || []).length > 0 && (
+              <>
+                <div
+                  aria-hidden="true"
+                  className={`pointer-events-none absolute inset-x-0 top-0 h-10 sm:h-12 z-20 transition-opacity duration-200 ease-out ${
+                    columnScrollState[status]?.top ? 'opacity-100' : 'opacity-0'
+                  }`}
+                >
+                  <div className="absolute inset-0 seekr-progressive-blur-top-1" />
+                  <div className="absolute inset-0 seekr-progressive-blur-top-2" />
+                  <div className="absolute inset-0 seekr-progressive-blur-top-3" />
+                  <div
+                    className={`absolute inset-0 ${
+                      status === 'Offer'
+                        ? 'bg-gradient-to-t from-[#faf9f7]/0 via-[#faf9f7]/70 via-55% to-[#faf9f7]/95'
+                        : 'bg-gradient-to-t from-white/0 via-white/70 via-55% to-white/95'
+                    }`}
+                  />
+                </div>
+
+                <div
+                  aria-hidden="true"
+                  className={`pointer-events-none absolute inset-x-0 bottom-0 h-12 sm:h-14 z-20 transition-opacity duration-200 ease-out ${
+                    columnScrollState[status]?.bottom ? 'opacity-100' : 'opacity-0'
+                  }`}
+                >
+                  <div className="absolute inset-0 seekr-progressive-blur-1" />
+                  <div className="absolute inset-0 seekr-progressive-blur-2" />
+                  <div className="absolute inset-0 seekr-progressive-blur-3" />
+                  <div
+                    className={`absolute inset-0 ${
+                      status === 'Offer'
+                        ? 'bg-gradient-to-b from-[#faf9f7]/0 via-[#faf9f7]/70 via-55% to-[#faf9f7]/95'
+                        : 'bg-gradient-to-b from-white/0 via-white/70 via-55% to-white/95'
+                    }`}
+                  />
+                </div>
+              </>
+            )}
           </div>
         </div>
       ))}

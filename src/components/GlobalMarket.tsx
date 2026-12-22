@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { createPortal } from 'react-dom';
-import { Loader2, ExternalLink, MapPin, Briefcase, Clock, Sparkles, X, Share2, Check, Copy, Link2, MoreVertical, Zap, FileText, RefreshCw } from 'lucide-react';
+import { Loader2, ExternalLink, MapPin, Briefcase, Clock, Sparkles, X, Share2, Check, Copy, Link2, MoreVertical, Zap, RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
 import locationsData from '../data/locations.json';
 import { UserResume, PreparedApplicationKit, predictWorkType } from '../types';
@@ -2403,8 +2403,7 @@ export function GlobalMarket({
                 ) : tailoredJobCards.length > 0 ? (
                 <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2.5 sm:gap-3 pb-14 sm:pb-16">
                   {tailoredJobCards.map(({ job, insight }) => {
-                    const tailoredMenuId = `tailored-${job.id}`;
-                    const isCardMenuOpen = openCardMenuId === tailoredMenuId;
+                    const tailoredKey = `tailored-${job.id}`;
                     const isSharedHighlight = highlightedSharedJobId === job.id;
                     const displaySalary =
                       (job.salary && job.salary.trim()) ||
@@ -2424,11 +2423,9 @@ export function GlobalMarket({
 
                     return (
                       <div
-                        key={tailoredMenuId}
+                        key={tailoredKey}
                         onClick={() => openApplyKitForJob(job, hasUploadedCv ? insight.fitScore : undefined, !isKitReady && hasUploadedCv)}
-                        className={`bg-[#faf9f7] rounded-xl p-5 hover:border-[#0068f9]/30 hover:shadow-md transition-[border-color,box-shadow] duration-150 flex flex-col h-full group relative w-full border cursor-pointer ${
-                          isCardMenuOpen ? 'z-40' : 'hover:z-30 focus-within:z-30'
-                        } ${
+                        className={`bg-[#faf9f7] rounded-xl p-5 hover:border-[#0068f9]/30 hover:shadow-md transition-[border-color,box-shadow] duration-150 flex flex-col h-full group relative w-full border cursor-pointer hover:z-30 focus-within:z-30 ${
                           isSharedHighlight ? 'border-[#0068f9]/50 ring-1 ring-[#0068f9]/25 bg-[#f5f9ff]/40' : 'border-[#efefef]'
                         }`}
                       >
@@ -2459,8 +2456,8 @@ export function GlobalMarket({
                             />
                           </div>
 
-                          <div className="shrink-0 z-20 flex items-center gap-1.5">
-                            {hasUploadedCv && (
+                          {hasUploadedCv && (
+                            <div className="shrink-0 z-20 flex items-center gap-1.5">
                               <div className={`px-2.5 py-1 rounded-[4px] text-xs font-bold border flex items-center gap-1 shadow-2xs shrink-0 ${
                                 insight.fitScore >= 85
                                   ? 'bg-[#e8f1ff] text-[#0068f9] border-[#0068f9]/25'
@@ -2471,50 +2468,8 @@ export function GlobalMarket({
                                 <Sparkles size={11} className={insight.fitScore >= 70 ? 'text-current' : 'text-[#a5a5a5]'} />
                                 <span>{insight.fitScore}%</span>
                               </div>
-                            )}
-
-                            <div data-card-menu className="relative">
-                              <button
-                                type="button"
-                                aria-label={`Actions for ${job.title}`}
-                                aria-haspopup="menu"
-                                aria-expanded={isCardMenuOpen}
-                                onClick={(e) => {
-                                  e.preventDefault();
-                                  e.stopPropagation();
-                                  setOpenCardMenuId((prev) => (prev === tailoredMenuId ? null : tailoredMenuId));
-                                }}
-                                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0068f9]"
-                              >
-                                <MoreVertical size={16} />
-                              </button>
-
-                              {isCardMenuOpen && (
-                                <div
-                                  role="menu"
-                                  onClick={(e) => {
-                                    e.preventDefault();
-                                    e.stopPropagation();
-                                  }}
-                                  className="absolute right-0 top-full mt-1.5 w-max bg-white border border-[#efefef] rounded-2xl shadow-xl z-50 p-1.5 space-y-0.5 overflow-hidden animate-in fade-in-50 zoom-in-95 duration-150"
-                                >
-                                  <button
-                                    type="button"
-                                    role="menuitem"
-                                    onClick={(e) => {
-                                      e.preventDefault();
-                                      e.stopPropagation();
-                                      setOpenCardMenuId(null);
-                                      handleOpenShareJob(job);
-                                    }}
-                                    className="w-full flex items-center px-3 py-2 rounded-[10px] text-[13px] font-medium text-[#121722] hover:bg-[#faf9f7] transition-colors cursor-pointer text-left whitespace-nowrap"
-                                  >
-                                    <span>Share</span>
-                                  </button>
-                                </div>
-                              )}
                             </div>
-                          </div>
+                          )}
                         </div>
 
                         {/* Why match? insight */}
@@ -2625,7 +2580,7 @@ export function GlobalMarket({
 
                           {/* Application Kit Readiness & Drawer Trigger */}
                           <div className="pt-2.5 border-t border-[#efefef] flex items-center justify-between gap-2 relative z-20">
-                            <div className="min-w-0 text-[11px] tabular-nums truncate">
+                            <div className="min-w-0 text-[13px] tabular-nums truncate">
                               {isKitGenerating ? (
                                 <span className="inline-flex items-center gap-1 text-[#0068f9] font-medium">
                                   <Loader2 size={11} className="animate-spin shrink-0" />
@@ -2649,12 +2604,11 @@ export function GlobalMarket({
                               onClick={(e) => {
                                 e.preventDefault();
                                 e.stopPropagation();
-                                openApplyKitForJob(job, hasUploadedCv ? insight.fitScore : undefined, !isKitReady && hasUploadedCv);
+                                handleOpenShareJob(job);
                               }}
-                              className="h-7 px-2.5 rounded-md text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer transition-[background-color,transform] duration-150 active:scale-[0.97] bg-[#0068f9] hover:bg-[#024bb1] text-white"
+                              className="inline-flex items-center px-1 py-0.5 rounded text-[13px] font-semibold text-[#0068f9] hover:text-[#024bb1] hover:underline underline-offset-2 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
                             >
-                              <FileText size={11} className="shrink-0" />
-                              <span>View CV & Letter</span>
+                              <span>Share</span>
                             </button>
                           </div>
                         </div>
@@ -2665,10 +2619,8 @@ export function GlobalMarket({
               ) : digestError && fallbackAlertJobs.length > 0 ? (
                 <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2.5 sm:gap-3 pb-14 sm:pb-16">
                   {fallbackAlertJobs.map((job) => {
-                    const fallbackMenuId = `for-you-fallback-${job.id}`;
-                    const isCardMenuOpen = openCardMenuId === fallbackMenuId;
-                    const isSharedHighlight = highlightedSharedJobId === job.id;
                     const fallbackKey = String(job.id);
+                    const isSharedHighlight = highlightedSharedJobId === job.id;
                     const fallbackKit = hasUploadedCv ? kitsByJobId[fallbackKey] : undefined;
                     const fallbackKitState = hasUploadedCv
                       ? kitStatusByJobId[fallbackKey] || (fallbackKit ? 'ready' : 'idle')
@@ -2678,11 +2630,9 @@ export function GlobalMarket({
 
                     return (
                       <div
-                        key={fallbackMenuId}
+                        key={`for-you-fallback-${job.id}`}
                         onClick={() => openApplyKitForJob(job, undefined, !fallbackKit && hasUploadedCv)}
-                        className={`bg-[#faf9f7] rounded-xl p-5 hover:border-[#0068f9]/30 hover:shadow-md transition-[border-color,box-shadow] duration-150 flex flex-col h-full group relative w-full border cursor-pointer ${
-                          isCardMenuOpen ? 'z-40' : 'hover:z-30 focus-within:z-30'
-                        } ${
+                        className={`bg-[#faf9f7] rounded-xl p-5 hover:border-[#0068f9]/30 hover:shadow-md transition-[border-color,box-shadow] duration-150 flex flex-col h-full group relative w-full border cursor-pointer hover:z-30 focus-within:z-30 ${
                           isSharedHighlight ? 'border-[#0068f9]/50 ring-1 ring-[#0068f9]/25 bg-[#f5f9ff]/40' : 'border-[#efefef]'
                         }`}
                       >
@@ -2712,50 +2662,6 @@ export function GlobalMarket({
                                 }
                               }}
                             />
-                          </div>
-
-                          <div className="shrink-0 z-20 flex items-center gap-1.5">
-                            <div data-card-menu className="relative">
-                              <button
-                                type="button"
-                                aria-label={`Actions for ${job.title}`}
-                                aria-haspopup="menu"
-                                aria-expanded={isCardMenuOpen}
-                                onClick={(e) => {
-                                  e.preventDefault();
-                                  e.stopPropagation();
-                                  setOpenCardMenuId((prev) => (prev === fallbackMenuId ? null : fallbackMenuId));
-                                }}
-                                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0068f9]"
-                              >
-                                <MoreVertical size={16} />
-                              </button>
-
-                              {isCardMenuOpen && (
-                                <div
-                                  role="menu"
-                                  onClick={(e) => {
-                                    e.preventDefault();
-                                    e.stopPropagation();
-                                  }}
-                                  className="absolute right-0 top-full mt-1.5 w-max bg-white border border-[#efefef] rounded-2xl shadow-xl z-50 p-1.5 space-y-0.5 overflow-hidden animate-in fade-in-50 zoom-in-95 duration-150"
-                                >
-                                  <button
-                                    type="button"
-                                    role="menuitem"
-                                    onClick={(e) => {
-                                      e.preventDefault();
-                                      e.stopPropagation();
-                                      setOpenCardMenuId(null);
-                                      handleOpenShareJob(job);
-                                    }}
-                                    className="w-full flex items-center px-3 py-2 rounded-[10px] text-[13px] font-medium text-[#121722] hover:bg-[#faf9f7] transition-colors cursor-pointer text-left whitespace-nowrap"
-                                  >
-                                    <span>Share</span>
-                                  </button>
-                                </div>
-                              )}
-                            </div>
                           </div>
                         </div>
 
@@ -2850,7 +2756,7 @@ export function GlobalMarket({
                             const isFallbackApplied = Boolean(fallbackKit?.appliedAt || appliedAtByJobId[fallbackKey]);
                             return (
                               <div className="pt-2.5 border-t border-[#efefef] flex items-center justify-between gap-2 relative z-20">
-                                <div className="min-w-0 text-[11px] tabular-nums truncate">
+                                <div className="min-w-0 text-[13px] tabular-nums truncate">
                                   {isFallbackGenerating ? (
                                     <span className="inline-flex items-center gap-1 text-[#0068f9] font-medium">
                                       <Loader2 size={11} className="animate-spin shrink-0" />
@@ -2874,12 +2780,11 @@ export function GlobalMarket({
                                   onClick={(e) => {
                                     e.preventDefault();
                                     e.stopPropagation();
-                                    openApplyKitForJob(job, undefined, !fallbackKit && hasUploadedCv);
+                                    handleOpenShareJob(job);
                                   }}
-                                  className="h-7 px-2.5 rounded-md text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer transition-[background-color,transform] duration-150 active:scale-[0.97] bg-[#0068f9] hover:bg-[#024bb1] text-white"
+                                  className="inline-flex items-center px-1 py-0.5 rounded text-[13px] font-semibold text-[#0068f9] hover:text-[#024bb1] hover:underline underline-offset-2 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
                                 >
-                                  <FileText size={11} className="shrink-0" />
-                                  <span>View CV & Letter</span>
+                                  <span>Share</span>
                                 </button>
                               </div>
                             );

@@ -341,7 +341,7 @@ export function SidebarNav({
           />
         ))}
 
-        <div className="flex items-center gap-3 px-2.5 py-[7px] mt-2 rounded-lg cursor-pointer transition-colors hover:bg-[#faf9f7]">
+        <div className="flex items-center gap-3 px-2.5 py-[7px] mt-2">
           {(() => {
             const isAnon = auth.currentUser?.isAnonymous;
             const email = auth.currentUser?.email;
